@@ -947,6 +947,16 @@ function initializeModelComparison() {
     });
 
     refreshModelDropdowns();
+    // Metadata filters apply across tabs; Wayback/completedness stay benchmark-only.
+    var lastMetadataFilters = window.CompareDashboard
+        ? JSON.stringify(window.CompareDashboard.getState().metadataFilters) : '';
+    if (window.CompareDashboard) window.CompareDashboard.subscribe(function (_resolved, state) {
+        var next = JSON.stringify(state.metadataFilters);
+        if (next !== lastMetadataFilters) {
+            lastMetadataFilters = next;
+            refreshModelDropdowns();
+        }
+    });
 
     // Re-render on resize (debounced) so the charts track the container width
     // instead of freezing at load-time size. Slightly longer delay than the

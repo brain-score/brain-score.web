@@ -125,9 +125,10 @@ class TestCompareDashboardPayload(SimpleTestCase):
         self.assertEqual(context["comparison_data"], "[]")
         self.assertEqual(metadata["7"]["name"], "example")
 
+    @patch("benchmarks.views.compare.load_model_facets")
     @patch("benchmarks.views.compare.get_datetime_range")
     @patch("benchmarks.views.compare.get_context")
-    def test_dashboard_data_endpoint_returns_payload(self, get_context, get_datetime_range):
+    def test_dashboard_data_endpoint_returns_payload(self, get_context, get_datetime_range, load_facets):
         benchmarks = [self._benchmark("average_vision")]
         models = [self._model(7, "example", [])]
         get_context.return_value = {
@@ -140,6 +141,7 @@ class TestCompareDashboardPayload(SimpleTestCase):
             "max": "2026-08-02T00:00:00+00:00",
         }
 
+        load_facets.return_value = {'7': {'architecture': ['CNN'], 'training_data': ['ImageNet']}}
         from benchmarks.views.compare import dashboard_data
 
         response = dashboard_data(SimpleNamespace(method="GET"), "vision")
@@ -148,3 +150,6 @@ class TestCompareDashboardPayload(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(payload["models"][0]["id"], 7)
         self.assertEqual(payload["domain"], "vision")
+        self.assertEqual(payload["models"][0]["metadata"]["architecture"], ["CNN"])
+        get_context.assert_called_once_with(show_public=True, domain="vision")
+        load_facets.assert_called_once_with(models, "vision")

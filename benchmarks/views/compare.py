@@ -15,6 +15,7 @@ from .compare_models import (
 )
 from .model_trends import load_and_build_comparison_trend
 from ..models import FinalModelContext
+from ..model_metadata.comparison import load_model_facets
 
 
 def view(request, domain: str):
@@ -55,6 +56,9 @@ def dashboard_data(request, domain: str):
         domain,
         _serialized_datetime_range(domain),
     )
+    facets = load_model_facets(context["models"], domain)
+    for model in payload["models"]:
+        model["metadata"] = facets.get(str(model["id"]), {})
     return JsonResponse(
         payload,
         json_dumps_params={"separators": (",", ":")},

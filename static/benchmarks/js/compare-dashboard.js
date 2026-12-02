@@ -1,7 +1,8 @@
 (function (root, factory) {
     'use strict';
 
-    var core = factory();
+    var metadataCore = root.CompareMetadataCore || (typeof require === 'function' ? require('./compare-metadata.js') : null);
+    var core = factory(metadataCore);
     if (typeof module === 'object' && module.exports) {
         module.exports = core;
     }
@@ -20,6 +21,7 @@
         root.compare_dashboard_data = payload;
         root.CompareDashboard = core.createDashboard(payload, root);
         core.initializeDashboardUi(root);
+        metadataCore.initializeControls(root);
         setLoadState(null);
         var loading = root.document && root.document.getElementById('compare-dashboard-loading');
         if (loading) loading.style.display = 'none';
@@ -57,7 +59,7 @@
     }
 
     if (root.document) load();
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (metadataCore) {
     'use strict';
 
     function parseTimestamp(value) {
@@ -247,10 +249,12 @@
         (payload.models || []).forEach(function (model) {
             var submittedAt = parseTimestamp(model.submission_timestamp);
             if (submittedAt !== null && submittedAt > cutoffMs) return;
+            if (!metadataCore.matches(model.metadata, state.metadataFilters)) return;
 
             var row = {
                 model_id: model.id,
                 model: model.name,
+                metadata: model.metadata || {},
                 rank: model.rank,
                 submission_timestamp: model.submission_timestamp
             };
@@ -385,18 +389,21 @@
         var minimumDate = String(range.min || dateFromUnix(range.min_unix)).slice(0, 10);
         var maximumDate = String(range.max || dateFromUnix(range.max_unix)).slice(0, 10);
         var params = new browserRoot.URLSearchParams(browserRoot.location.search);
+        var urlFilters = {};
+        metadataCore.FIELDS.forEach(function (field) { urlFilters[field] = params.getAll(field); });
         var state = {
             asOfDate: clampDate(params.get('as_of'), minimumDate, maximumDate),
             minimumCompleteness: 0,
-            comparisonBenchmarkIds: []
+            comparisonBenchmarkIds: [],
+            metadataFilters: metadataCore.sanitizeFilters(urlFilters, payload.models),
+            colorBy: metadataCore.FIELDS.indexOf(params.get('color_by')) !== -1 ? params.get('color_by') : 'none'
         };
         var resolved = resolveCohort(payload, state);
-        var latestResolved = state.asOfDate === maximumDate && state.minimumCompleteness === 0
-            ? resolved
-            : resolveCohort(payload, {
-                asOfDate: maximumDate,
-                minimumCompleteness: 0
-            });
+        function resolveLatest() {
+            return resolveCohort(payload, {asOfDate: maximumDate, minimumCompleteness: 0,
+                metadataFilters: state.metadataFilters});
+        }
+        var latestResolved = resolveLatest();
         var subscribers = [];
 
         function updateUrl() {
@@ -404,6 +411,12 @@
             if (state.asOfDate === maximumDate) current.searchParams.delete('as_of');
             else current.searchParams.set('as_of', state.asOfDate);
             current.searchParams.delete('min_complete');
+            metadataCore.FIELDS.forEach(function (field) {
+                current.searchParams.delete(field);
+                state.metadataFilters[field].forEach(function (value) { current.searchParams.append(field, value); });
+            });
+            if (state.colorBy === 'none') current.searchParams.delete('color_by');
+            else current.searchParams.set('color_by', state.colorBy);
             browserRoot.history.replaceState({}, '', current.pathname + current.search + current.hash);
         }
 
@@ -423,10 +436,14 @@
         }
 
         function getState() {
+            var filters = {};
+            metadataCore.FIELDS.forEach(function (field) { filters[field] = state.metadataFilters[field].slice(); });
             return {
                 asOfDate: state.asOfDate,
                 minimumCompleteness: state.minimumCompleteness,
                 comparisonBenchmarkIds: state.comparisonBenchmarkIds.slice(),
+                metadataFilters: filters,
+                colorBy: state.colorBy,
                 cutoffMs: resolved.cutoffMs
             };
         }
@@ -511,9 +528,32 @@
                 state.comparisonBenchmarkIds = next;
                 notify();
             },
+            setMetadataFilter: function (field, selected) {
+                if (metadataCore.FIELDS.indexOf(field) === -1) return;
+                var filters = Object.assign({}, state.metadataFilters);
+                filters[field] = selected;
+                var next = metadataCore.sanitizeFilters(filters, payload.models);
+                if (JSON.stringify(next) === JSON.stringify(state.metadataFilters)) return;
+                state.metadataFilters = next;
+                latestResolved = resolveLatest();
+                notify();
+            },
+            clearMetadataFilters: function () {
+                state.metadataFilters = metadataCore.sanitizeFilters({}, payload.models);
+                latestResolved = resolveLatest();
+                notify();
+            },
+            setColorBy: function (field) {
+                var next = metadataCore.FIELDS.indexOf(field) === -1 ? 'none' : field;
+                if (next === state.colorBy) return;
+                state.colorBy = next;
+                notify();
+            },
             reset: function () {
                 state.asOfDate = maximumDate;
                 state.minimumCompleteness = 0;
+                state.metadataFilters = metadataCore.sanitizeFilters({}, payload.models);
+                latestResolved = resolveLatest();
                 notify();
             },
             subscribe: function (subscriber) {

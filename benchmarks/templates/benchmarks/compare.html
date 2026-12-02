@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block page_head_scripts %}
+    <script defer src="{% static '/benchmarks/js/compare-metadata.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-dashboard.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-correlation.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-stability.js' %}" charset="utf-8"></script>
@@ -34,6 +35,25 @@
             <li id="tab-models"><a>Compare Models</a></li>
         </ul>
     </div>
+
+    <section class="box compare-metadata-controls" aria-labelledby="compare-metadata-title">
+        <div class="compare-dashboard-heading">
+            <div>
+                <h2 id="compare-metadata-title" class="subtitle is-4">Filter models</h2>
+                <p class="help">Filters apply to both tabs. Match any selected value within each filter, and satisfy every active filter. Wayback uses current published metadata.</p>
+            </div>
+            <button id="compare-metadata-clear" class="button is-small is-outlined" type="button" disabled>Clear filters</button>
+        </div>
+        <div id="compare-metadata-filters" class="compare-metadata-filter-row"></div>
+        <div class="compare-metadata-footer">
+            <label class="is-sr-only" for="compare-metadata-add">Add a metadata filter</label>
+            <div class="select is-small">
+                <select id="compare-metadata-add"><option value="">Add filter…</option></select>
+            </div>
+            <span id="compare-metadata-summary" class="help" aria-live="polite">Loading metadata filters&hellip;</span>
+        </div>
+        <p class="help">Counts beside filter options show all loaded models. Missing values are listed as Not documented. Training data includes all training stages; licenses retain their documented code/weights scope.</p>
+    </section>
 
     {# ==================== Tab 1: Compare Benchmarks ==================== #}
     <div id="panel-benchmarks">
@@ -91,7 +111,7 @@
                 <div id="compare-completeness-histogram" class="compare-completeness-histogram"></div>
             </details>
             <div id="compare-dashboard-empty" class="notification is-warning is-light" style="display:none;">
-                No models meet this cohort. Move the date forward or lower the completedness threshold.
+                No models meet this cohort. Clear metadata filters, move the date forward, or lower the completedness threshold.
             </div>
         </section>
 
@@ -130,7 +150,19 @@
                         </div>
                     </div>
 
+                    <div class="compare-scatter-style-control">
+                        <label class="label" for="compare-color-by">Color points by</label>
+                        <div class="select is-small">
+                            <select id="compare-color-by">
+                                <option value="none">Default</option>
+                                <option value="architecture">Architecture</option>
+                                <option value="training_data">Training data</option>
+                            </select>
+                        </div>
+                        <span class="help">Colors change this plot only; correlations use the full filtered cohort.</span>
+                    </div>
                     <div id="comparison-scatter" class="compare-analysis-plot" aria-live="polite"></div>
+                    <details id="compare-color-legend" class="compare-color-legend" open hidden></details>
                     <div id="benchmark-compare-empty" class="notification is-light" style="display:none;">
                         Fewer than two models have valid scores for this benchmark pair in the selected cohort.
                     </div>

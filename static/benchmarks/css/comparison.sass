@@ -852,3 +852,119 @@ body.benchmark-correlation-expanded
 
   .model-difference-leaf-count
     display: none
+
+.compare-metadata-controls
+  .compare-dashboard-heading
+    display: flex
+    justify-content: space-between
+    gap: 1rem
+    align-items: flex-start
+  .subtitle
+    margin-bottom: .35rem
+
+.compare-metadata-filter-row
+  display: flex
+  flex-wrap: wrap
+  align-items: flex-start
+  gap: .75rem
+  margin: 1rem 0 .5rem
+
+.compare-metadata-filter
+  flex: 1 1 240px
+  min-width: 0
+  border: 1px solid #dce5df
+  border-radius: 6px
+  &.has-selection
+    border-color: #078930
+  summary
+    cursor: pointer
+    padding: .7rem .85rem
+    font-weight: 600
+    span
+      margin-left: .75rem
+      font-weight: 400
+      font-size: .85rem
+      color: #58675f
+
+.compare-metadata-footer
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: .75rem
+  margin-bottom: .5rem
+  .help
+    margin: 0
+
+.compare-metadata-remove
+  float: right
+  margin-top: .2rem
+
+.compare-metadata-filter-body
+  padding: 0 .85rem .75rem
+
+.compare-metadata-options
+  max-height: 260px
+  overflow-y: auto
+  margin-top: .5rem
+
+.compare-metadata-option
+  display: flex
+  align-items: flex-start
+  gap: .6rem
+  padding: .4rem 0
+  cursor: pointer
+  overflow-wrap: anywhere
+  input
+    margin-top: .3rem
+    flex-shrink: 0
+  &[hidden]
+    display: none
+  .compare-metadata-option-count
+    margin-left: auto
+    color: #64746a
+    padding-left: .5rem
+    flex-shrink: 0
+
+.compare-scatter-style-control
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: .6rem
+  margin: .75rem 0
+  .label, .help
+    margin: 0
+  .label
+    font-size: .9rem
+
+.compare-color-legend
+  border-top: 1px solid #edf1ee
+  padding-top: .75rem
+  summary
+    cursor: pointer
+    font-size: .85rem
+    font-weight: 600
+  &[hidden]
+    display: none
+
+.compare-color-legend-items
+  display: flex
+  flex-wrap: wrap
+  gap: .5rem 1rem
+  max-height: 180px
+  overflow-y: auto
+  padding: .5rem 0
+
+.compare-color-legend-item
+  display: flex
+  align-items: flex-start
+  gap: .45rem
+  font-size: .8rem
+  max-width: 100%
+  overflow-wrap: anywhere
+
+.compare-color-swatch
+  width: .75rem
+  height: .75rem
+  flex-shrink: 0
+  border-radius: 50%
+  margin-top: .2rem

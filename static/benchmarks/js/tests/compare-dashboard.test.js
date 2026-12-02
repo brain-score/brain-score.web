@@ -298,6 +298,7 @@ test('initializes the UI after a deferred script creates the dashboard API', () 
     ].forEach(element);
 
     const context = {
+        CompareMetadataCore: require('../compare-metadata.js'),
         compare_dashboard_data: payload(),
         document: {
             readyState: 'interactive',
@@ -338,6 +339,7 @@ test('fetches dashboard data and announces when asynchronous initialization comp
     };
     const events = [];
     const context = {
+        CompareMetadataCore: require('../compare-metadata.js'),
         compare_dashboard_data: null,
         compare_dashboard_data_url: '/vision/compare/data/',
         document: {

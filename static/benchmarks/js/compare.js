@@ -139,6 +139,7 @@ function initializeBenchmarkComparison() {
 
         const [filtered_data, xValues, yValues] = getDeduplicatedValues();
         if (filtered_data.length < 2) {
+            window.CompareMetadataCore.renderLegend(document.getElementById('compare-color-legend'), []);
             setEmpty(true);
             return;
         }
@@ -156,11 +157,18 @@ function initializeBenchmarkComparison() {
             + "    " + pValueStr
             + "    n=" + filtered_data.length + " paired models";
         if (!window.Plotly || !window.CompareCorrelationCore) return;
+        const points = filtered_data.map(function (row) {
+            return {model: row[idKey], model_id: row.model_id, metadata: row.metadata,
+                x: Number(row[xKey]), y: Number(row[yKey])};
+        });
+        const colorBy = window.CompareDashboard.getState().colorBy;
+        const groups = window.CompareMetadataCore.groupPoints(points, colorBy,
+            window.CompareMetadataCore.colorCategories(window.compare_dashboard_data.models, colorBy));
+        window.CompareMetadataCore.renderLegend(document.getElementById('compare-color-legend'), groups);
         const plot = window.CompareCorrelationCore.buildPlotlyBenchmarkScatter(
-            filtered_data.map(function (row) {
-                return {model: row[idKey], x: Number(row[xKey]), y: Number(row[yKey])};
-            }),
+            points,
             {
+                pointGroups: groups,
                 xLabel: xName,
                 yLabel: yName,
                 statsText: statsText,

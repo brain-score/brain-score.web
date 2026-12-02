@@ -567,35 +567,32 @@
             layer: 'above'
         }] : [];
 
+        function escapeText(value) {
+            return String(value || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+        var groups = options.pointGroups && options.pointGroups.length ? options.pointGroups : [
+            {label: null, color: '#078930', points: points}
+        ];
+        var traces = [{
+            x: regressionX, y: regressionY, type: 'scatter', mode: 'lines',
+            line: {color: '#c8ceca', width: 2, dash: 'dot'}, hoverinfo: 'skip', showlegend: false
+        }].concat(groups.map(function (group) {
+            return {
+                x: group.points.map(function (point) { return point.x; }),
+                y: group.points.map(function (point) { return point.y; }),
+                customdata: group.points.map(function (point) { return escapeText(point.model); }),
+                type: 'scatter', mode: 'markers',
+                marker: {color: group.color, opacity: group.label ? 0.75 : 0.48, size: 11,
+                    line: {color: group.color, width: 1}},
+                hovertemplate: '<b>%{customdata}</b>' +
+                    '<br>' + escapeText(options.xLabel) + ': %{x:.4f}' +
+                    '<br>' + escapeText(options.yLabel) + ': %{y:.4f}' +
+                    (group.label ? '<br>' + escapeText(group.label) : '') + '<extra></extra>',
+                showlegend: false
+            };
+        }));
         return {
-            data: [
-                {
-                    x: regressionX,
-                    y: regressionY,
-                    type: 'scatter',
-                    mode: 'lines',
-                    line: {color: '#c8ceca', width: 2, dash: 'dot'},
-                    hoverinfo: 'skip',
-                    showlegend: false
-                },
-                {
-                    x: xValues,
-                    y: yValues,
-                    customdata: points.map(function (point) { return point.model; }),
-                    type: 'scatter',
-                    mode: 'markers',
-                    marker: {
-                        color: '#078930',
-                        opacity: 0.48,
-                        size: 11,
-                        line: {color: 'rgba(7, 137, 48, 0.22)', width: 1}
-                    },
-                    hovertemplate: '<b>%{customdata}</b>' +
-                        '<br>' + options.xLabel + ': %{x:.4f}' +
-                        '<br>' + options.yLabel + ': %{y:.4f}<extra></extra>',
-                    showlegend: false
-                }
-            ],
+            data: traces,
             layout: {
                 title: {
                     text: options.statsText || '',

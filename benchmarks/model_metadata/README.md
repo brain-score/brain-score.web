@@ -65,6 +65,55 @@ The YAML conversion and staging/production bootstrap are unfinished; retain this
 snapshot until complete parity is verified and these consumers are migrated.
 See the infrastructure bootstrap guide for the retirement checklist.
 
+## Comparison filters and scatter colors
+
+`comparison.py` supplies facets for architecture, supervision, recurrence,
+parameter count, input resolution and modality, visual angle, training datasets
+(all stages, pretraining, or fine-tuning), evaluation datasets, license,
+organizations, weights provider, lineage relationship, and metadata source.
+Canonical records take precedence, including missing values; only models
+without a canonical record use submission metadata. Evaluation datasets combine
+test and validation roles and remain separate from training datasets. License
+labels preserve explicit code/weights scope using the model-card license parser.
+Missing recurrence is not treated as false, and relationships are not inferred
+from model names or the absence of lineage records.
+
+The lookup uses four batched queries for any nonempty set of matching records:
+records, datasets, organizations, and lineage. It keeps duplicate model names
+keyed by model ID. Free-text descriptions, objectives, losses, schedules,
+limitations, and source URLs are not categorical facets; they require explicit
+structured categories before they can provide useful comparison controls.
+
+Checkboxes use OR within each field and AND across fields. They restrict the
+benchmark cohort, its statistics and downloads, and eligible model selections
+and branch-rank distributions in the model tab. Wayback and completedness remain
+benchmark-only controls. Metadata facets always reflect current published
+records, rather than historical metadata revisions.
+
+Scatter coloring is independent of filtering. Each distinct sorted dataset
+combination gets one color, stable across filter and benchmark changes on the
+loaded page. Missing values appear as Not documented, colored grey. The legend
+shows counts of plotted paired models and cannot hide points independently of
+the shared cohort. Filter counts describe all loaded models. Filters and color
+choices are preserved in the page URL.
+
+Architecture and training-data controls are initially visible. Add filter opens
+another searchable checkbox control; removing it also clears its selections.
+Saved URL filters restore their controls. Parameter counts use non-overlapping
+ranges: under 10M, 10M–<50M, 50M–<100M, 100M–<500M, 500M–<1B, and 1B or more.
+Visual angles use under 4°, 4–<8°, 8–<12°, and 12° or more. Lower boundaries are
+inclusive. Zero is valid; missing, negative, or non-finite values are undocumented.
+Approximate parameter counts use their reported numeric value. Numeric ranges
+also define the scatter color groups, and do not alter stored metadata.
+
+To add another facet, extend the small payload in `comparison.py` and add a
+field definition in `compare-metadata.js`, including numeric bands if needed.
+The picker, scatter styles, filter state, and URL serialization use that registry;
+no template control or separate dashboard state entry is required. Test canonical
+precedence, missing values, range boundaries, and cohort consistency. Model-card
+content and the metadata schema do not need to change when an existing field
+becomes a comparison facet.
+
 ## Tests
 
 Install the approved core revision through `requirements-metadata.txt`.
@@ -75,9 +124,11 @@ Use disposable PostgreSQL configured with `METADATA_TEST_HOST`,
 ```sh
 python manage.py test benchmarks.tests.test_metadata_github_settings benchmarks.tests.test_metadata_bootstrap benchmarks.tests.test_metadata_edit benchmarks.tests.test_model_metadata --settings=web.metadata_test_settings --noinput
 python manage.py makemigrations --check --dry-run --settings=web.metadata_test_settings
+npm run test:compare-dashboard
 ```
 
 The `Model metadata` GitHub Actions workflow also rehearses both existing
-migration histories. Shared `web_tests` deliberately skips tests requiring empty
-catalog tables; those run against disposable PostgreSQL instead. The shared test
-runner never applies migrations automatically.
+migration histories and runs the comparison JavaScript tests. Shared `web_tests`
+deliberately skips tests requiring empty catalog tables; those run against
+disposable PostgreSQL instead. The shared test runner never applies migrations
+automatically.
