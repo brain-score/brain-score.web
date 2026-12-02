@@ -19,7 +19,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.views import View
 from benchmarks.forms import SignupForm, LoginForm, UploadFileForm
-from benchmarks.models import Model, BenchmarkInstance, BenchmarkType, FileUploadTracker
+from benchmarks.models import GitHubIdentity, Model, BenchmarkInstance, BenchmarkType, FileUploadTracker
 from benchmarks.ratelimit import DAILY_LIMIT, check_and_record_upload, get_recent_upload_count
 from benchmarks.tokens import account_activation_token
 from benchmarks.utils import load_news
@@ -341,6 +341,19 @@ class FinalizeUpload(View):
         })
 
 
+def get_github_submission_attribution(user):
+    identity = GitHubIdentity.objects.filter(user=user).values(
+        'github_user_id',
+        'login',
+    ).first()
+    if not identity:
+        return {}
+    return {
+        'github_user_id': identity['github_user_id'],
+        'github_login': identity['login'],
+    }
+
+
 class Upload(View):
     domain = None
 
@@ -413,6 +426,7 @@ class Upload(View):
             "domain": self.domain,
             "model_size": model_size,
         }
+        json_info.update(get_github_submission_attribution(user_instance))
 
         config_bytes = json.dumps(json_info).encode('utf-8')
 
@@ -767,6 +781,7 @@ class ProfileAccount(View):
                 "files_submitted": files_submitted,
                 "total_used_gb": round(total_size_used / 1024**3, 3),
                 'quota_gb': 5.0,
+                'github_identity': GitHubIdentity.objects.filter(user=request.user).first(),
                 "domain": "vision"}  # Default domain for navigation links
             return render(request, 'benchmarks/central_profile.html', context)
 
@@ -800,6 +815,7 @@ class ProfileAccount(View):
                 "files_submitted": files_submitted,
                 "total_used_gb": round(total_size_used / 1024 ** 3, 3),
                 'quota_gb': 5.0,
+                'github_identity': GitHubIdentity.objects.filter(user=request.user).first(),
             }
             return render(request, 'benchmarks/central_profile.html', context)
         else:

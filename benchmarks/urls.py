@@ -2,7 +2,7 @@ from functools import partial
 from django.conf import settings
 from django.urls import path
 from django.views.generic import RedirectView
-from .views import user, model, competition2022, competition2024, compare, community, \
+from .views import user, model, competition2022, competition2024, compare, community, github, \
     release2_0, brain_model, content_utils, benchmark, explore, leaderboard, report_issue, blog, tutorials
 from .utils import show_token, refresh_cache, refresh_score_trends
 
@@ -33,6 +33,9 @@ non_domain_urls = [
     path('display-name/', user.DisplayName.as_view(), name='display-name'),
     path('password/', user.Password.as_view(), name='password'),
     path('password-change/<str:uidb64>/<str:token>', user.ChangePassword.as_view(), name=f'change-password'),
+    path('account/github/connect/', github.connect, name='github-connect'),
+    path('account/github/callback/', github.callback, name='github-callback'),
+    path('account/github/disconnect/', github.disconnect, name='github-disconnect'),
 
     # central profile page, constant across all Brain-Score domains
     path('profile/', user.ProfileAccount.as_view(), name='default-profile'),

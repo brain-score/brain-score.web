@@ -79,6 +79,25 @@ class User(AbstractBaseUser, PermissionsMixin):
         db_table = 'brainscore_user'
 
 
+class GitHubIdentity(models.Model):
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name='github_identity',
+    )
+    github_user_id = models.BigIntegerField(unique=True)
+    login = models.CharField(max_length=255)
+    avatar_url = models.URLField(blank=True)
+    connected_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __repr__(self):
+        return generic_repr(self)
+
+    class Meta:
+        db_table = 'brainscore_github_identity'
+
+
 def generic_repr(obj):
     return obj.__class__.__name__ \
            + "[" + ",".join(f"{field}={value}" for field, value in vars(obj).items()) + "]"
@@ -641,4 +660,3 @@ class FileUploadTracker(models.Model):
 
     class Meta:
         db_table = 'brainscore_fileuploadtracker'
-

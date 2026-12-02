@@ -18,6 +18,14 @@
     <div class="box leaderboard-table-component">
         <h3 class="benefits_heading is-size-3-mobile">Welcome, {{ user.email }}</h3>
 
+        {% if messages %}
+            {% for message in messages %}
+                <div class="notification {% if message.tags == 'error' %}is-danger{% else %}is-success{% endif %}">
+                    {{ message }}
+                </div>
+            {% endfor %}
+        {% endif %}
+
         <form action="{% url 'display-name' %}" method="post">
             {% csrf_token %}
             <br>
@@ -32,6 +40,33 @@
             </div>
         </form>
         <br>
+        <div class="box">
+            <h4 class="benefits_info is-size-5-mobile"><strong>GitHub account</strong></h4>
+            {% if github_identity %}
+                <div class="is-flex is-align-items-center">
+                    {% if github_identity.avatar_url %}
+                        <img src="{{ github_identity.avatar_url }}"
+                             alt=""
+                             width="32"
+                             height="32"
+                             class="mr-3">
+                    {% endif %}
+                    <a href="https://github.com/{{ github_identity.login }}"
+                       target="_blank"
+                       rel="noopener noreferrer">@{{ github_identity.login }}</a>
+                </div>
+                <form action="{% url 'github-disconnect' %}" method="post" class="mt-3">
+                    {% csrf_token %}
+                    <button type="submit" class="button is-light">Disconnect GitHub</button>
+                </form>
+            {% else %}
+                <p class="mb-3">Connect GitHub to attribute future model and metadata contributions to your account.</p>
+                <a href="{% url 'github-connect' %}" class="button">
+                    <span class="icon"><i class="fa-brands fa-github"></i></span>
+                    <span>Connect GitHub</span>
+                </a>
+            {% endif %}
+        </div>
         {% for domain in domains %}
             <div class="box">
                 <p class="benefits_info is-size-5-mobile">

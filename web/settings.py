@@ -340,6 +340,35 @@ COMPRESS_OFFLINE = os.getenv("DJANGO_ENV") != "test"
 
 AUTH_USER_MODEL = 'benchmarks.User'
 
+github_app_secret = {}
+github_app_secret_name = os.getenv('GITHUB_APP_SECRET_NAME', '')
+if github_app_secret_name:
+    try:
+        github_app_secret = get_secret(github_app_secret_name, REGION_NAME)
+    except Exception as error:
+        logger.warning('Could not load GitHub App credentials: %s', error)
+
+GITHUB_APP_CLIENT_ID = os.getenv(
+    'GITHUB_APP_CLIENT_ID',
+    github_app_secret.get('client_id', ''),
+)
+GITHUB_APP_CLIENT_SECRET = os.getenv(
+    'GITHUB_APP_CLIENT_SECRET',
+    github_app_secret.get('client_secret', ''),
+)
+GITHUB_APP_CALLBACK_URL = os.getenv('GITHUB_APP_CALLBACK_URL', '')
+GITHUB_OAUTH_AUTHORIZE_URL = os.getenv(
+    'GITHUB_OAUTH_AUTHORIZE_URL',
+    'https://github.com/login/oauth/authorize',
+)
+GITHUB_OAUTH_TOKEN_URL = os.getenv(
+    'GITHUB_OAUTH_TOKEN_URL',
+    'https://github.com/login/oauth/access_token',
+)
+GITHUB_API_URL = os.getenv('GITHUB_API_URL', 'https://api.github.com')
+GITHUB_API_VERSION = os.getenv('GITHUB_API_VERSION', '2022-11-28')
+GITHUB_HTTP_TIMEOUT_SECONDS = int(os.getenv('GITHUB_HTTP_TIMEOUT_SECONDS', '10'))
+
 # Logging
 log_level = 'DEBUG' if DEBUG else 'INFO'
 LOGGING = {
