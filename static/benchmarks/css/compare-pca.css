@@ -1,0 +1,51 @@
+#compare-embedding-panel .column {
+    min-width: 0;
+}
+#compare-embedding-panel .select,
+#compare-embedding-panel select {
+    display: block;
+    max-width: 100%;
+    width: 100%;
+}
+.compare-embedding-details {
+    margin-top: 0.75rem;
+}
+.compare-embedding-loadings {
+    margin-top: 0.5rem;
+    overflow-x: auto;
+}
+.compare-embedding-loadings table {
+    font-size: 0.8rem;
+    table-layout: fixed;
+}
+.compare-embedding-loadings th:first-child,
+.compare-embedding-loadings td:first-child {
+    width: 6rem;
+}
+.compare-embedding-loadings th:last-child,
+.compare-embedding-loadings td:last-child {
+    width: 5rem;
+    text-align: right;
+}
+.compare-embedding-loadings meter {
+    display: block;
+    width: 100%;
+}
+.compare-embedding-loadings td {
+    overflow-wrap: anywhere;
+}
+
+.compare-pca-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(54rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    margin: auto;
+    padding: 1rem;
+    overflow: auto;
+    border: 1px solid #ced9d2;
+    border-radius: 6px;
+}
+.compare-pca-dialog::backdrop {
+    background: rgb(0 0 0 / 45%);
+}

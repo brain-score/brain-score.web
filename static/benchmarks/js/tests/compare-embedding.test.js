@@ -1,0 +1,182 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const embedding = require('../compare-embedding.js');
+const benchmarks = [{id: 'a'}, {id: 'b'}, {id: 'constant'}];
+const rows = [
+    {model_id: 1, model: 'one', 'a-score': -3, 'b-score': -2, 'constant-score': 1},
+    {model_id: 2, model: 'two', 'a-score': -1, 'b-score': 0, 'constant-score': 1},
+    {model_id: 3, model: 'three', 'a-score': 1, 'b-score': 0, 'constant-score': 1},
+    {model_id: 4, model: 'four', 'a-score': 3, 'b-score': 2, 'constant-score': 1}
+];
+function near(a, b, tolerance = 1e-7) { assert.ok(Math.abs(a - b) < tolerance, `${a} != ${b}`); }
+
+test('PCA agrees with analytic eigenvalues and reconstructs a full-rank two-feature matrix', () => {
+    const result = embedding.project(rows, benchmarks);
+    assert.equal(result.error, undefined);
+    assert.equal(result.benchmarks.length, 2);
+    // Standardized two-feature covariance has eigenvalues 1 +/- Pearson r.
+    const r = 12 / Math.sqrt(20 * 8);
+    near(result.explainedVariance[0], (1 + r) / 2);
+    near(result.explainedVariance[1], (1 - r) / 2);
+    near(result.components[0].reduce((sum, weight, i) => sum + weight * result.components[1][i], 0), 0);
+    result.points.forEach((point, i) => {
+        result.benchmarks.forEach((benchmark, j) => {
+            const reconstructed = point.x * result.components[0][j] + point.y * result.components[1][j];
+            near(reconstructed, (rows[i][benchmark.id + '-score'] - result.means[j]) / result.scales[j]);
+        });
+    });
+    assert.deepEqual(embedding.project(rows, benchmarks), result);
+});
+
+test('mean imputation, zero scores, coverage, and metadata survive projection', () => {
+    const data = rows.map(row => ({...row, architecture_family: 'vision_transformer'}));
+    data.push({model_id: 5, model: 'incomplete', 'a-score': 2});
+    const expandedBenchmarks = [...benchmarks, {id: 'c'}];
+    data.forEach((row, i) => { row['c-score'] = [2, 1, 4, 3, 0][i]; });
+    const result = embedding.project(data, expandedBenchmarks, 0.5);
+    assert.equal(result.error, undefined);
+    assert.equal(result.points.length, 5);
+    near(result.imputedFraction, 1 / 15);
+    assert.equal(result.points[0].architecture_family, 'vision_transformer');
+    assert.ok(result.points.every(point => Number.isFinite(point.x) && Number.isFinite(point.y)));
+    const complete = embedding.project(data, expandedBenchmarks, 1);
+    assert.equal(complete.points.length, 4);
+    assert.equal(complete.excludedModels, 1);
+    assert.equal(complete.imputedFraction, 0);
+});
+
+test('PCA reports sparse, constant, and rank-one inputs instead of fabricating axes', () => {
+    assert.ok(embedding.project([], benchmarks).error);
+    assert.ok(embedding.project(rows.slice(0, 2), benchmarks).error);
+    assert.ok(embedding.project(rows.map(row => ({...row, 'b-score': row['a-score']})), benchmarks).error);
+    assert.ok(embedding.project(rows.map(row => ({...row, 'a-score': 1, 'b-score': 1})), benchmarks).error);
+});
+
+test('projection CSV includes coordinates and escapes model metadata', () => {
+    const csv = embedding.projectionToCsv({points: [{model_id: 7, model: 'model, "test"', x: 1.25, y: -2, training_data: 'ImageNet + THINGS'}]});
+    assert.ok(csv.startsWith('"model_id","model","PC1","PC2"'));
+    assert.ok(csv.includes('"7","model, ""test""","1.25","-2"'));
+    assert.ok(csv.includes('"ImageNet + THINGS"'));
+});
+
+function sixDimensionalFixture() {
+    const features = Array.from({length: 6}, (_, i) => ({id: 'feature' + i}));
+    const data = Array.from({length: 8}, (_, i) => {
+        const row = {model_id: i, model: 'model ' + i};
+        features.forEach((feature, j) => {
+            let bits = i & (j + 1), parity = 0;
+            while (bits) { parity ^= bits & 1; bits >>= 1; }
+            row[feature.id + '-score'] = parity ? -1 : 1;
+        });
+        return row;
+    });
+    return {features, data};
+}
+
+test('six-component PCA is orthonormal, preserves PC1/PC2 and reconstructs full-rank data', () => {
+    const {data, features} = sixDimensionalFixture();
+    const result = embedding.project(data, features, 1, 6);
+    const baseline = embedding.project(data, features, 1);
+    assert.equal(result.error, undefined);
+    assert.equal(result.components.length, 6);
+    assert.deepEqual(result.components.slice(0, 2), baseline.components);
+    near(result.explainedVariance.reduce((sum, value) => sum + value, 0), 1);
+    result.components.forEach((a, i) => result.components.forEach((b, j) => {
+        near(a.reduce((sum, value, k) => sum + value * b[k], 0), i === j ? 1 : 0);
+    }));
+    result.points.forEach((point, i) => {
+        assert.equal(point.coordinates.length, 6);
+        features.forEach((feature, j) => {
+            const reconstructed = point.coordinates.reduce((sum, value, k) => sum + value * result.components[k][j], 0);
+            near(reconstructed, (data[i][feature.id + '-score'] - result.means[j]) / result.scales[j]);
+        });
+    });
+});
+
+test('requesting higher components keeps a valid lower-rank projection', () => {
+    const features = [{id: 'a'}, {id: 'b'}, {id: 'duplicate'}];
+    const data = rows.map(row => ({...row, 'duplicate-score': row['a-score']}));
+    const result = embedding.project(data, features, 1, 6);
+    assert.equal(result.error, undefined);
+    assert.equal(result.components.length, 2);
+    assert.ok(result.componentWarning);
+    assert.throws(() => embedding.buildHigherPlot(result, [], 3), /unavailable/);
+});
+
+test('higher-dimensional views retain category membership, colors, and component coordinates', () => {
+    const {data, features} = sixDimensionalFixture();
+    const result = embedding.project(data, features, 1, 6);
+    const base = [{mode: 'markers', ids: ['0', '2'], uid: 'safe0', legendgroup: 'group0', name: 'Example (2)', showlegend: true, marker: {color: ['red', 'blue']}}];
+    const three = embedding.buildHigherPlot(result, base, 3);
+    assert.equal(three.data[0].type, 'scatter3d');
+    assert.deepEqual(three.data[0].z, [result.points[0].coordinates[2], result.points[2].coordinates[2]]);
+    assert.deepEqual(three.data[0].marker.color, ['red', 'blue']);
+    assert.equal(three.data[0].legendgroup, 'group0');
+    assert.equal(three.layout.legend.itemdoubleclick, 'toggleothers');
+    assert.equal(three.layout.scene.camera.projection.type, 'orthographic');
+    ['xaxis', 'yaxis', 'zaxis'].forEach((axis, i) => {
+        assert.equal(three.layout.scene[axis].title.text, 'PC' + (i + 1) + ' (' + (result.explainedVariance[i] * 100).toFixed(1) + '%)');
+    });
+    assert.throws(() => embedding.buildHigherPlot(result, base, 4), /unavailable/);
+});
+
+test('CSV exports all calculated component scores for higher-dimensional analysis', () => {
+    const {data, features} = sixDimensionalFixture();
+    const result = embedding.project(data, features, 1, 6);
+    const csv = embedding.projectionToCsv(result);
+    assert.ok(csv.split('\n')[0].includes('"PC1","PC2","PC3","PC4","PC5","PC6"'));
+    assert.ok(csv.split('\n')[1].includes('"' + result.points[0].coordinates[5] + '"'));
+});
+
+test('benchmark subsets use active leaf domains from the dashboard payload', () => {
+    const leaf = {is_leaf: true, is_engineering: false, display_domain: 'Neural'};
+    const payload = [
+        {...leaf, id: 'active'},
+        {...leaf, id: 'inactive'},
+        {...leaf, id: 'behavior', display_domain: 'Behavioral'},
+        {...leaf, id: 'parent', is_leaf: false},
+        {...leaf, id: 'engineering', is_engineering: true}
+    ];
+    const active = {active: true, behavior: true, parent: true, engineering: true};
+    assert.deepEqual(embedding.selectBenchmarks(payload, active, 'Neural').map(b => b.id), ['active']);
+    assert.deepEqual(embedding.selectBenchmarks(payload, active, 'all').map(b => b.id), ['active', 'behavior']);
+});
+
+test('permutation PCA agrees with the plotted spectrum and detects shared variation', () => {
+    const {permutationTest} = require('../compare-embedding-worker.js');
+    const data = Array.from({length: 24}, (_, i) => ({
+        ...rows[i % rows.length],
+        'a-score': i - 12,
+        'b-score': i === 12 ? null : (i - 12) + Math.sin(i)
+    }));
+    const featureSet = [...benchmarks, {id: 'c'}];
+    data.forEach((row, i) => { row['c-score'] = Math.cos(i); });
+    const result = embedding.project(data, featureSet, 0.6, 3);
+    const {matrix, observed} = result;
+    const before = JSON.stringify(matrix);
+    const stats = permutationTest(matrix, observed, 3, 99);
+    assert.equal(observed[12][1], false);
+    assert.equal(matrix[12][1], 0);
+    assert.equal(JSON.stringify(matrix), before);
+    stats.forEach((axis, i) => near(axis.observed, result.explainedVariance[i]));
+    assert.equal(stats[0].p, 0.01);
+    assert.ok(stats[0].observed > stats[0].null95);
+    assert.deepEqual(permutationTest(matrix, observed, 3, 99), stats);
+});
+
+test('benchmark subsets include vision region labels and legacy branch IDs', () => {
+    const payload = [
+        {id: 'benchmark-a', is_leaf: true, display_domain: 'V4'},
+        {id: 'benchmark-b', is_leaf: true, parent_id: 'IT_v0', display_domain: 'Unknown'},
+        {id: 'benchmark-c', is_leaf: true, parent_id: 'subgroup_v0'},
+        {id: 'subgroup_v0', parent_id: 'neural_vision_v0'},
+        {id: 'benchmark-d', is_leaf: true, parent_id: 'behavior'},
+        {id: 'benchmark-e', is_leaf: true, display_domain: 'V1', is_engineering: true},
+        {id: 'benchmark-f', is_leaf: true, display_domain: 'V2'}
+    ];
+    const active = {'benchmark-a': true, 'benchmark-b': true, 'benchmark-c': true, 'benchmark-d': true, 'benchmark-e': true};
+    assert.deepEqual(embedding.selectBenchmarks(payload, active, 'Neural').map(b => b.id),
+        ['benchmark-a', 'benchmark-b', 'benchmark-c']);
+    assert.deepEqual(embedding.selectBenchmarks(payload, active, 'Behavioral').map(b => b.id),
+        ['benchmark-d']);
+});
