@@ -6,6 +6,8 @@
     <script defer src="{% static '/benchmarks/js/compare-dashboard.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-filters.js' %}?v=4" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-correlation.js' %}" charset="utf-8"></script>
+    <link rel="stylesheet" href="{% static '/benchmarks/css/compare-pca.css' %}">
+    <script defer src="{% static '/benchmarks/js/compare-embedding.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-stability.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-model-difference-tree.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-model-branch-ranks.js' %}" charset="utf-8"></script>
@@ -305,6 +307,11 @@
                 </div>
             </div>
         </section>
+        <div class="columns benchmark-scatter-layout">
+            <div class="comparison column is-two-thirds">
+                {% include "benchmarks/components/compare-embedding.html" %}
+            </div>
+        </div>
     </div>
 
     {# ==================== Tab 2: Compare Models ==================== #}

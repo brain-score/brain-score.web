@@ -1,0 +1,74 @@
+{% load static %}
+<section id="compare-embedding-panel" class="box compare-analysis-panel" aria-labelledby="compare-embedding-title">
+    <div class="compare-analysis-heading">
+        <div>
+            <h2 id="compare-embedding-title" class="subtitle is-4">PCA</h2>
+            <p class="help">Compare model score profiles across benchmarks.</p>
+        </div>
+        <button class="button is-small is-outlined compare-analysis-expand-button js-compare-analysis-expand"
+                data-expand-panel="compare-embedding-panel" type="button" aria-pressed="false" aria-label="Expand" title="Expand">
+            <span class="icon" aria-hidden="true"><i class="fa-solid fa-up-right-and-down-left-from-center"></i></span>
+        </button>
+    </div>
+
+    <div class="compare-analysis-control-surface">
+        <div class="columns is-vcentered">
+            <div class="column">
+                <label class="label" for="compare-embedding-subset">Benchmarks</label>
+                <div class="select is-small is-fullwidth">
+                    <select id="compare-embedding-subset">
+                        <option value="all">All eligible benchmarks</option>
+                        <option value="Neural">Neural only</option>
+                        <option value="Behavioral">Behavioral only</option>
+                    </select>
+                </div>
+            </div>
+            <div class="column">
+                <div class="field">
+                    <label class="label" for="compare-embedding-color">Color by</label>
+                    <div class="select is-small is-fullwidth">
+                        <select id="compare-embedding-color">
+                            <option value="architecture">Architecture</option>
+                            <option value="training_data">Training data</option>
+                            <option value="supervision">Supervision</option>
+                            <option value="parameter_count">Parameter count</option>
+                            <option value="none">None</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <p id="compare-embedding-summary" class="help" role="status">Preparing PCA…</p>
+    <div id="compare-embedding-plot" class="compare-analysis-plot"></div>
+    <details class="compare-embedding-details">
+        <summary>Benchmarks contributing most to each axis</summary>
+        <p class="help">Bars show the magnitude of the five largest eigenvector coefficients per component. The numbers show their signs.</p>
+        <div id="compare-embedding-loadings" class="compare-embedding-loadings"></div>
+    </details>
+    <details id="compare-embedding-analysis" class="compare-embedding-details"
+             data-worker-url="{% static 'benchmarks/js/compare-embedding-worker.js' %}">
+        <summary>PCA permutation test</summary>
+        <p class="help">The permutation test independently shuffles observed scores within each benchmark, preserving missing entries. The 95th percentile is a reference for how much variance an axis can explain under this null model.</p>
+        <p id="compare-embedding-analysis-status" class="help" role="status"></p>
+        <table id="compare-embedding-null" class="table is-fullwidth is-narrow" hidden>
+            <thead><tr><th scope="col">Component</th><th scope="col">Observed variance</th><th scope="col">Null 95th percentile</th><th scope="col">p-value</th></tr></thead>
+            <tbody></tbody>
+        </table>
+    </details>
+    <div class="buttons are-small compare-analysis-downloads">
+        <button id="compare-embedding-png" class="button is-outlined" type="button">Download plot as PNG</button>
+        <button id="compare-embedding-svg" class="button is-outlined" type="button">Download plot as SVG</button>
+        <button id="compare-embedding-csv" class="button is-outlined" type="button">Download data as CSV</button>
+    </div>
+    <p id="compare-embedding-export-status" class="help" role="status" aria-live="polite"></p>
+    <dialog id="compare-pca-info" class="compare-pca-dialog" aria-labelledby="compare-pca-info-title">
+        <div class="compare-analysis-heading">
+            <h3 id="compare-pca-info-title" class="subtitle is-5">About PCA</h3>
+            <form method="dialog"><button class="button is-small" autofocus>Close</button></form>
+        </div>
+        {% include "benchmarks/components/compare-embedding-methodology.html" %}
+        {% include "benchmarks/components/compare-embedding-higher.html" %}
+    </dialog>
+</section>
