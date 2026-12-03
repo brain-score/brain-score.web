@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import Any, Dict, List
 
 from benchmarks.models import FinalBenchmarkContext, FinalModelContext
+from benchmarks.model_metadata.architecture import get_csv_architecture, get_csv_compare_tags
 
 _logger = logging.getLogger(__name__)
 
@@ -247,8 +248,12 @@ def _build_compare_dashboard_payload(
 
             serialized_scores[type_id] = sorted(versions, key=lambda item: item["version"])
 
+        architecture = get_csv_architecture(domain, model.name)
         model_payload.append({
             "id": model.model_id,
+            "architecture_family": architecture,
+            **get_csv_compare_tags(domain, model.name),
+            "architecture_source": "csv_catalog" if architecture else None,
             "name": model.name,
             "rank": getattr(model, "rank", None),
             "submission_timestamp": _isoformat(getattr(model, "timestamp", None)),

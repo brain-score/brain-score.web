@@ -75,6 +75,30 @@ class TestCompareDashboardPayload(SimpleTestCase):
             [0.6, ".700"],
         )
 
+    def test_csv_architecture_attaches_to_exact_checkpoint_only(self):
+        models = [
+            self._model(1, 'vit_base_patch16_clip_224:openai_ft_in1k', []),
+            self._model(2, 'vit_base_patch16_clip_224:openai_ft_in12k_in1k', []),
+        ]
+        payload = _build_compare_dashboard_payload([], models, 'vision', {})
+        self.assertEqual(payload['models'][0]['architecture_family'], 'vision_transformer')
+        self.assertEqual(payload['models'][0]['architecture_source'], 'csv_catalog')
+        self.assertIsNone(payload['models'][1]['architecture_family'])
+        self.assertEqual([row['id'] for row in payload['models']], [1, 2])
+
+    @patch("benchmarks.views.compare_models.get_csv_compare_tags")
+    def test_dashboard_includes_documented_filter_tags(self, tags):
+        tags.return_value = {
+            "parameter_count": "25000000",
+            "supervision": "supervised",
+            "training_data": "ImageNet",
+        }
+        payload = _build_compare_dashboard_payload(
+            [], [self._model(1, "checkpoint", [])], "vision", {})
+        tags.assert_called_once_with("vision", "checkpoint")
+        for key, value in tags.return_value.items():
+            self.assertEqual(payload["models"][0][key], value)
+
     def test_model_metadata_uses_ids_when_names_collide(self):
         models = [
             self._model(1, "same-name", []),
