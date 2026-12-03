@@ -60,6 +60,69 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
 
+    // Semantic signatures deliberately ignore prose length and documentation qualifiers.
+    // Dataset aliases and distinct training additions determine family and shade.
+    function trainingDataSignature(description) {
+        var text = String(description || '').toLowerCase();
+        if (!text.trim() || /^(unknown|n\/a|none|not documented)$/.test(text.trim())) {
+            return {family: 'Unknown', extensions: 0};
+        }
+        var datasets = [
+            ['ImageNet-21K', /imagenet[\s_-]*(?:21k|22k|21,?000|22,?000)/],
+            ['ImageNet', /imagenet|ilsvrc/],
+            ['Instagram', /instagram|ig[\s_-]*940m/],
+            ['JFT', /\bjft(?:[\s_-]*\d+[mb]?)?\b/],
+            ['LAION', /laion/], ['WebImageText', /webimagetext|web image text|\bwit[\s_-]*400m/],
+            ['THINGS', /\bthings(?:[\s_-]*eeg2)?\b/],
+            ['COCO', /\bcoco\b/], ['CIFAR', /cifar/],
+            ['Places', /places(?:365)?/], ['OpenImages', /open[\s_-]*images/]
+        ];
+        var found = datasets.filter(function (entry) { return entry[1].test(text); })
+            .map(function (entry) { return entry[0]; });
+        // The larger ImageNet label already implies the ImageNet family.
+        if (found.indexOf('ImageNet-21K') >= 0) found = found.filter(function (name) { return name !== 'ImageNet'; });
+        var additions = [
+            /adversarial|advprop|robustness[ -]library/,
+            /stylized|stylised/, /noisy[ -]student/, /cutmix/, /augmix/,
+            /(?:\bsam\b|sharpness.aware)/, /human.*eeg|eeg.*human/,
+            /distill/, /pseudo[ -]label/,
+            /imagenet[ -]*(?:c|a|r|sketch)\b/
+        ].filter(function (pattern) { return pattern.test(text); }).length;
+        if (!found.length) {
+            // Conservative fallback: merge formatting aliases, never guess an unknown dataset.
+            return {family: text.split(/[;(]/)[0].trim().replace(/[\s_-]+/g, ' '), extensions: additions};
+        }
+        return {family: found[0], extensions: found.length - 1 + additions};
+    }
+
+    function trainingDataCategories(description) {
+        var text = String(description || '');
+        // Protect numeric commas, then split training stages and dataset lists.
+        var parts = text.replace(/(\d),(?=\d{3}\b)/g, '$1')
+            .split(/\+|,|;|->|→|\bfine[ -]?tun(?:e|ing)\b\s*:?/i);
+        var known = ['ImageNet', 'ImageNet-21K', 'Instagram', 'JFT', 'LAION',
+            'WebImageText', 'THINGS', 'COCO', 'CIFAR', 'Places', 'OpenImages'];
+        var families = parts.map(trainingDataSignature).map(function (signature) { return signature.family; })
+            .filter(function (family) { return known.indexOf(family) >= 0; });
+        return families.length ? Array.from(new Set(families)) : [trainingDataSignature(text).family];
+    }
+
+    function metadataValue(row, field) {
+        var value = row[field];
+        if (value === null || value === undefined || String(value).trim() === '') return 'Unknown';
+        if (field === 'parameter_count') {
+            var count = Number(value);
+            if (!Number.isFinite(count) || count <= 0) return 'Unknown';
+            return count < 10000000 ? '<10M' : count < 100000000 ? '10M–100M' : count < 1000000000 ? '100M–1B' : '≥1B';
+        }
+        return String(value).trim();
+    }
+
+    function metadataFilterValue(row, field) {
+        var value = metadataValue(row, field);
+        return field === 'training_data' ? trainingDataCategories(value).join(' + ') : value;
+    }
+
     function parseTimestamp(value) {
         if (!value) return null;
         var timestamp = new Date(value).getTime();
@@ -250,6 +313,11 @@
 
             var row = {
                 model_id: model.id,
+                architecture_family: model.architecture_family || null,
+                architecture_source: model.architecture_source || null,
+                parameter_count: model.parameter_count,
+                supervision: model.supervision,
+                training_data: model.training_data,
                 model: model.name,
                 rank: model.rank,
                 submission_timestamp: model.submission_timestamp
@@ -323,7 +391,13 @@
             availableRows.push(row);
         });
 
-        var rows = filterRowsByCompleteness(availableRows, minimumCompleteness);
+        var rows = filterRowsByCompleteness(availableRows, minimumCompleteness).filter(function (row) {
+            return Object.keys(state.metadataFilters || {}).every(function (field) {
+                return field === 'training_data'
+                    ? trainingDataCategories(row.training_data).indexOf(state.metadataFilters[field]) >= 0
+                    : metadataFilterValue(row, field) === state.metadataFilters[field];
+            });
+        });
         var aggregateBenchmark = benchmarks.find(function (benchmark) {
             return benchmark.type_id === 'average_' + payload.domain;
         });
@@ -388,6 +462,7 @@
         var state = {
             asOfDate: clampDate(params.get('as_of'), minimumDate, maximumDate),
             minimumCompleteness: 0,
+            metadataFilters: {},
             comparisonBenchmarkIds: []
         };
         var resolved = resolveCohort(payload, state);
@@ -426,6 +501,7 @@
             return {
                 asOfDate: state.asOfDate,
                 minimumCompleteness: state.minimumCompleteness,
+                metadataFilters: Object.assign({}, state.metadataFilters),
                 comparisonBenchmarkIds: state.comparisonBenchmarkIds.slice(),
                 cutoffMs: resolved.cutoffMs
             };
@@ -482,6 +558,15 @@
                 var version = resolved.activeVersionById[benchmarkId];
                 return version ? version.version : null;
             },
+            setMetadataFilters: function (filters) {
+                state.metadataFilters = {};
+                Object.keys(filters || {}).forEach(function (field) {
+                    if (['architecture_family', 'parameter_count', 'supervision', 'training_data'].indexOf(field) >= 0 && filters[field]) {
+                        state.metadataFilters[field] = String(filters[field]);
+                    }
+                });
+                notify();
+            },
             setAsOfDate: function (dateValue) {
                 var next = clampDate(String(dateValue || '').slice(0, 10), minimumDate, maximumDate);
                 if (next === state.asOfDate) return;
@@ -512,6 +597,7 @@
                 notify();
             },
             reset: function () {
+                state.metadataFilters = {};
                 state.asOfDate = maximumDate;
                 state.minimumCompleteness = 0;
                 notify();
@@ -649,6 +735,10 @@
     }
 
     return {
+        metadataValue: metadataValue,
+        metadataFilterValue: metadataFilterValue,
+        trainingDataSignature: trainingDataSignature,
+        trainingDataCategories: trainingDataCategories,
         activeVersionAt: activeVersionAt,
         completenessLeavesForSelection: completenessLeavesForSelection,
         dateToUtcDay: dateToUtcDay,

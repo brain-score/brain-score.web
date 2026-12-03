@@ -852,3 +852,36 @@ body.benchmark-correlation-expanded
 
   .model-difference-leaf-count
     display: none
+
+// Keep cohort metadata alongside date/completedness, and styling beside plot controls.
+.compare-cohort-filters
+  margin-bottom: 1.25rem
+
+.compare-metadata-filter-grid
+  display: grid
+  gap: .75rem 1.25rem
+  grid-template-columns: repeat(4, minmax(0, 1fr))
+
+  .field
+    margin-bottom: 0
+    min-width: 0
+
+  select
+    max-width: 100%
+
+.compare-styling-controls
+  text-align: center
+
+  .field
+    margin-bottom: 0
+
+  select
+    text-align: center
+
+@media screen and (max-width: 1023px)
+  .compare-metadata-filter-grid
+    grid-template-columns: repeat(2, minmax(0, 1fr))
+
+@media screen and (max-width: 600px)
+  .compare-metadata-filter-grid
+    grid-template-columns: minmax(0, 1fr)

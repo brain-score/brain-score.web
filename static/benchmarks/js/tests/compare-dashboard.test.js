@@ -375,3 +375,88 @@ test('fetches dashboard data and announces when asynchronous initialization comp
     assert.equal(elements['compare-dashboard-loading'].style.display, 'none');
     assert.deepEqual(events, ['compare-dashboard:ready']);
 });
+
+test('retains CSV architecture through historical cohort resolution without changing scores', () => {
+    const data = payload();
+    data.models[0].architecture_family = 'vision_transformer';
+    data.models[0].architecture_source = 'csv_catalog';
+    const current = dashboard.resolveCohort(data, {asOfDate: '2023-06-01'});
+    const historical = dashboard.resolveCohort(data, {asOfDate: '2021-06-01'});
+    for (const result of [current, historical]) {
+        const row = result.rows.find(row => row.model_id === 1);
+        assert.equal(row.architecture_family, 'vision_transformer');
+        assert.equal(row.architecture_source, 'csv_catalog');
+        assert.equal(row['neural-leaf_v1-score'], 0.8);
+    }
+});
+
+test('combines metadata cohort filters with completeness and preserves unknown models', () => {
+    const data = payload();
+    Object.assign(data.models[0], {parameter_count: '10000000', supervision: 'supervised', training_data: 'ImageNet'});
+    const result = dashboard.resolveCohort(data, {
+        asOfDate: '2023-06-01', minimumCompleteness: 100,
+        metadataFilters: {parameter_count: '10M–100M', supervision: 'supervised', training_data: 'ImageNet'}
+    });
+    assert.deepEqual(result.rows.map(row => row.model_id), [1]);
+    assert.equal(result.rows[0].training_data, 'ImageNet');
+    assert.deepEqual(dashboard.resolveCohort(data, {
+        asOfDate: '2023-06-01', metadataFilters: {supervision: 'Unknown'}
+    }).rows.map(row => row.model_id), [2, 3]);
+    assert.equal(dashboard.metadataValue({parameter_count: 1000000000}, 'parameter_count'), '≥1B');
+});
+
+test('training cohort filter includes aliases and extensions from the same family', () => {
+    const data = payload();
+    data.models.forEach((model, i) => {
+        model.training_data = i === 0 ? 'ImageNet ILSVRC-2012' : 'ImageNet-1k + THINGS EEG2 human EEG data';
+    });
+    const state = {asOfDate: '2023-06-01', minimumCompleteness: 0};
+    const all = dashboard.resolveCohort(data, state);
+    const filtered = dashboard.resolveCohort(data, {...state, metadataFilters: {training_data: 'ImageNet'}});
+    assert.ok(all.rows.length > 0);
+    assert.deepEqual(filtered.rows.map(row => row.model_id), all.rows.map(row => row.model_id));
+    assert.equal(dashboard.metadataFilterValue({training_data: 'ImageNet (ILSVRC2012), full training set'}, 'training_data'), 'ImageNet');
+    assert.equal(dashboard.metadataValue({training_data: 'ImageNet + THINGS'}, 'training_data'), 'ImageNet + THINGS');
+    assert.equal(dashboard.metadataFilterValue({training_data: 'LAION-2B'}, 'training_data'), 'LAION');
+});
+
+
+test('training categories split dataset lists and fine-tuning stages without prose categories', () => {
+    assert.deepEqual(dashboard.trainingDataCategories('ImageNet-1k + THINGS EEG2'), ['ImageNet', 'THINGS']);
+    assert.deepEqual(dashboard.trainingDataCategories('Pretrain: LAION-2B; Fine-tune: ImageNet-1k'), ['LAION', 'ImageNet']);
+    assert.deepEqual(dashboard.trainingDataCategories('ImageNet-21k -> ImageNet-1k'), ['ImageNet-21K', 'ImageNet']);
+    assert.deepEqual(dashboard.trainingDataCategories('ImageNet (ILSVRC2012), full training set'), ['ImageNet']);
+    assert.deepEqual(dashboard.trainingDataCategories('ImageNet, COCO, ImageNet-1k'), ['ImageNet', 'COCO']);
+    assert.deepEqual(dashboard.trainingDataCategories('Unknown'), ['Unknown']);
+    const data = payload();
+    data.models[0].training_data = 'ImageNet-1k + THINGS EEG2';
+    const result = dashboard.resolveCohort(data, {asOfDate: '2023-06-01', metadataFilters: {training_data: 'THINGS'}});
+    assert.deepEqual(result.rows.map(row => row.model_id), [1]);
+});
+
+test('changing dashboard completedness changes the fitted PCA sample', () => {
+    const embedding = require('../compare-embedding.js');
+    const data = addLaterNeuralLeaf(payload());
+    const timestamp = '2022-03-01T00:00:00Z';
+    data.models = Array.from({length: 5}, (_, i) => ({
+        id: i + 1,
+        name: 'model ' + i,
+        submission_timestamp: timestamp,
+        scores: {
+            'neural-leaf': [{version: 1, value: (i + 1) / 5, timestamp}],
+            'behavior-leaf': [{version: 0, value: (i % 2 + 1) / 2, timestamp}],
+            'neural-late': i === 4 ? [] : [{version: 0, value: (i % 3 + 1) / 3, timestamp}]
+        }
+    }));
+    const controller = dashboard.createDashboard(data, {
+        URL, URLSearchParams, location: new URL('https://example.com/compare/'),
+        history: {replaceState() {}}
+    });
+    const samples = [];
+    controller.subscribe(resolved => {
+        const eligible = embedding.selectBenchmarks(data.benchmarks, resolved.activeBenchmarkIds, 'all');
+        samples.push(embedding.project(resolved.rows, eligible, 0).points.length);
+    });
+    controller.setMinimumCompleteness(100);
+    assert.deepEqual(samples, [5, 4]);
+});

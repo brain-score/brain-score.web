@@ -15,6 +15,14 @@ function initializeBenchmarkComparison() {
         yKey = null;
     const scatterElement = document.querySelector(container_selector);
     const scatterPanel = document.getElementById('benchmark-scatter-panel');
+    let previousColorBy = null;
+    let exportInProgress = false;
+    const scatterRenderer = window.CompareCorrelationCore.createScatterRenderer(window.Plotly, scatterElement);
+
+    function reportPlotError(error) {
+        console.error('Comparison plot failed:', error);
+        $('#scatter-export-status').text('Plot update failed. ' + (error.message || 'See the browser Console for details.'));
+    }
 
     function scatterIsExpanded() {
         return !!(scatterPanel && scatterPanel.classList.contains('is-expanded-plot'));
@@ -126,8 +134,11 @@ function initializeBenchmarkComparison() {
 
     function setEmpty(isEmpty) {
         $('#benchmark-compare-empty').toggle(isEmpty);
+        $('.compare-scatter-search').toggle(!isEmpty);
         $(container_selector).toggle(!isEmpty);
-        if (isEmpty && window.Plotly && scatterElement) window.Plotly.purge(scatterElement);
+        if (isEmpty) $('#scatter-architecture-coverage').text('');
+        if (isEmpty) $('#scatter-model-search-status').text('No paired models available to search.');
+
     }
 
     function updatePlot() {
@@ -140,7 +151,7 @@ function initializeBenchmarkComparison() {
         const [filtered_data, xValues, yValues] = getDeduplicatedValues();
         if (filtered_data.length < 2) {
             setEmpty(true);
-            return;
+            return scatterRenderer.render(null).catch(reportPlotError);
         }
         setEmpty(false);
         const {correlation, rSquared, pValue} = calculateCorrelation(xValues, yValues);
@@ -156,11 +167,32 @@ function initializeBenchmarkComparison() {
             + "    " + pValueStr
             + "    n=" + filtered_data.length + " paired models";
         if (!window.Plotly || !window.CompareCorrelationCore) return;
+        const colorBy = $('#scatter-color-by').val();
+        const legendVisibility = {};
+        if (previousColorBy === colorBy) {
+            (scatterElement.data || []).forEach(function (trace) {
+                if (trace.showlegend && trace.legendgroup) legendVisibility[trace.legendgroup] = trace.visible === 'legendonly' ? 'legendonly' : true;
+            });
+        }
+        previousColorBy = colorBy;
+        const colorByArchitecture = colorBy === 'architecture';
+        const metadataField = colorByArchitecture ? 'architecture_family' : colorBy;
+        const knownCount = filtered_data.filter(row => window.CompareDashboardCore.metadataValue(row, metadataField) !== 'Unknown').length;
+        $('#scatter-architecture-coverage').text(colorBy !== 'none'
+            ? `${knownCount} of ${filtered_data.length} paired models have documented metadata. Gray = unknown.${colorBy === 'training_data' ? ' Dataset families share a hue; darker shades indicate more added datasets or training modifications.' : ''} Colors use current metadata, including for historical dates.`
+            : '');
         const plot = window.CompareCorrelationCore.buildPlotlyBenchmarkScatter(
             filtered_data.map(function (row) {
-                return {model: row[idKey], x: Number(row[xKey]), y: Number(row[yKey])};
+                return {model: row[idKey], model_id: row.model_id, architecture_family: row.architecture_family,
+                    architecture_source: row.architecture_source, metadata_category: window.CompareDashboardCore.metadataValue(row, metadataField), x: Number(row[xKey]), y: Number(row[yKey])};
             }),
             {
+                legendVisibility: legendVisibility,
+                modelSearch: $('#scatter-model-search').val(),
+                colorByArchitecture: colorByArchitecture,
+                colorByMetadata: colorBy !== 'none' && !colorByArchitecture,
+                metadataField: metadataField,
+                metadataLabel: $('#scatter-color-by option:selected').text(),
                 xLabel: xName,
                 yLabel: yName,
                 statsText: statsText,
@@ -169,10 +201,20 @@ function initializeBenchmarkComparison() {
                 height: currentScatterHeight()
             }
         );
-        Promise.resolve(window.Plotly.react(scatterElement, plot.data, plot.layout, plot.config))
-            .then(function () {
+        // Both PNG controls use the same awaited export and error handling.
+        plot.config.modeBarButtonsToRemove.push('toImage');
+        plot.config.modeBarButtonsToAdd = [{
+            name: 'Download plot as PNG', icon: window.Plotly.Icons.camera,
+            click: function () { downloadScatter('png'); }
+        }];
+        $('#scatter-model-search-status').text($('#scatter-model-search').val().trim()
+            ? `${plot.searchMatchCount} matching model${plot.searchMatchCount === 1 ? '' : 's'} in the current plot. Matches have a square outline.` : '');
+        return scatterRenderer.render(plot).then(function (isCurrent) {
+            if (isCurrent) {
                 rememberCollapsedScatterSize(plot.layout.height);
-            });
+                if (!exportInProgress) $('#scatter-export-status').text('');
+            }
+        }).catch(reportPlotError);
     }
 
     function syncComparisonBenchmarks() {
@@ -285,6 +327,9 @@ function initializeBenchmarkComparison() {
         window.CompareDashboard.subscribe(refreshBenchmarkOptions);
     }
 
+    $('#scatter-color-by').on('change', updatePlot);
+    $('#scatter-model-search').on('input', updatePlot);
+
     // download functionality
 
     function getFileName(extension) {
@@ -293,24 +338,46 @@ function initializeBenchmarkComparison() {
         return xlabel + "_VS_" + ylabel + extension
     }
 
-    $("#downloadSVGButton").click(function () {
-        if (!window.Plotly || !scatterElement) return;
-        window.Plotly.downloadImage(scatterElement, {
-            format: 'svg',
-            filename: getFileName('')
-        });
-    });
+    async function downloadScatter(format) {
+        if (!window.Plotly || !scatterElement || exportInProgress) return;
+        exportInProgress = true;
+        $('#downloadPNGButton, #downloadSVGButton').prop('disabled', true);
+        $('#scatter-export-status').text('Preparing ' + format.toUpperCase() + '…');
+        try {
+            // Re-read the input and wait for the newest query before snapshotting.
+            await updatePlot();
+            await scatterRenderer.whenIdle();
+            if (!scatterElement.data || !scatterElement.data.length) throw new Error('No plotted models to export.');
+            await scatterRenderer.withPlot(function () {
+                return window.Plotly.downloadImage(scatterElement, {
+                    format: format, filename: getFileName(''), scale: format === 'png' ? 2 : 1
+                });
+            });
+            $('#scatter-export-status').text('');
+        } catch (error) {
+            console.error('Comparison ' + format.toUpperCase() + ' export failed:', error);
+            $('#scatter-export-status').text('Could not download ' + format.toUpperCase() + '. ' +
+                (error.message || 'The browser could not render the snapshot. See the Console for details.'));
+        } finally {
+            exportInProgress = false;
+            $('#downloadPNGButton, #downloadSVGButton').prop('disabled', false);
+        }
+    }
+
+    $('#downloadPNGButton').click(function () { downloadScatter('png'); });
+    $('#downloadSVGButton').click(function () { downloadScatter('svg'); });
 
     function makeCSV() {
         // only data for selected benchmarks
         const [filtered_data] = getDeduplicatedValues();
-        const fields = ['model', xKey, yKey];
+        const fields = ['model', xKey, yKey, 'model_id', 'architecture_family', 'architecture_source', 'parameter_count', 'supervision', 'training_data'];
         const headers = [
             'model',
             $(xlabel_selector).find('option:selected').text(),
-            $(ylabel_selector).find('option:selected').text()
+            $(ylabel_selector).find('option:selected').text(),
+            'model_id', 'architecture_family', 'architecture_source', 'parameter_count', 'supervision', 'training_data'
         ];
-        const rows = filtered_data.map(row => fields.map(field => JSON.stringify(row[field])).join(','));
+        const rows = filtered_data.map(row => fields.map(field => '"' + String(row[field] == null ? '' : row[field]).replace(/"/g, '""') + '"').join(','));
         return [headers.join(','), ...rows].join('\n');
     }
 
