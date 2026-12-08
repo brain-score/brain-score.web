@@ -77,7 +77,11 @@ def publish_pull_request(
             .values_list("metadata_name", flat=True)
         )
     result = []
-    for item in candidates:
+    # A benchmark that moves between two files of this PR is published after the
+    # file that it leaves; such a file goes once to the end of the list.
+    pending, requeued = list(candidates), set()
+    candidate_paths = {item["filename"] for item in candidates}
+    for item in pending:
         path = item["filename"]
         content, merged_blob = github.file(repo, path, pr["merge_commit_sha"])
         # Legacy files continue through their existing adapter until converted.
@@ -205,6 +209,7 @@ def publish_pull_request(
             previous_documents = {
                 record.identifier: record.document for record in existing
             }
+            moved = False
             for identifier, entry in document[root].items():
                 publication = (
                     kind.active(
@@ -216,11 +221,24 @@ def publish_pull_request(
                 if publication and (
                     publication.repository != repo or publication.path != path
                 ):
+                    if (
+                        kind.key_set_may_change
+                        and publication.repository == repo
+                        and publication.path in candidate_paths
+                        and path not in requeued
+                    ):
+                        moved = True
+                        break
                     raise ProposalError(
                         f"{kind.name.capitalize()} is already bound to a different repository file."
                     )
                 if publication and publication.blob_sha == merged_blob:
                     continue
+            if moved:
+                # Nothing of this file is written yet.
+                requeued.add(path)
+                pending.append(item)
+                continue
             # Validate the complete file and repository mapping before canonical writes.
             if not was_v2 and kind.complete_bootstrap:
                 from .bootstrap import require_complete_bootstrap
@@ -274,7 +292,7 @@ def publish_pull_request(
                 )
                 publication.pull_request, publication.document = number, entry
                 publication.save()
-                Revision.objects.get_or_create(
+                revision, created = Revision.objects.get_or_create(
                     publication=publication,
                     commit_sha=pr["merge_commit_sha"],
                     defaults={
@@ -283,6 +301,10 @@ def publish_pull_request(
                         "merged_by": merged_by,
                     },
                 )
+                if not created and revision.document is None:
+                    # A benchmark that left one file of this commit for another.
+                    revision.document = entry
+                    revision.save()
             # The publication row and its revisions stay as the audit trail.
             for publication in removed:
                 setattr(publication, kind.removed_field, timezone.now())

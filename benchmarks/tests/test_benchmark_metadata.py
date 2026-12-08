@@ -404,6 +404,52 @@ class BenchmarkPublicationTests(TestCase):
         with self.assertRaisesRegex(ProposalError, "Example.IT.public-pls"):
             self.publish(FakeGitHub(document(**{CARD: entry})))
 
+    def move_between_files(self, order):
+        """Publish CARD and MINIMUM in file X, then move MINIMUM to file Y in one PR."""
+        from brainscore_core.metadata import dump
+
+        Record, Publication, _ = self.models()
+        both = document(CARD, **{MINIMUM: minimum_entry()})
+        self.publish(FakeGitHub(both))
+        other_folder = "brainscore_vision/benchmarks/other"
+        other = other_folder + "/metadata.yaml"
+        files = {PATH: {"filename": PATH, "status": "modified"},
+                 other: {"filename": other, "status": "added"}}
+        github = FakeGitHub(document(CARD), base=both, number=11, merge="b" * 40, blob="two",
+                            files=[files[path] for path in (PATH, other)[::order]])
+        moved = dump(document(**{MINIMUM: minimum_entry()}))
+        github.contents.update({
+            (other, "b" * 40): (moved, "y"), (other, HEAD): (moved, "y"),
+            (other, "master"): (moved, "y"),
+            (other_folder + "/__init__.py", "b" * 40): (registration(MINIMUM), "init"),
+        })
+        result = self.publish(github)
+        self.assertEqual(sorted(item["status"] for item in result), ["published", "published"])
+        publication = Publication.objects.get(identifier=MINIMUM)
+        self.assertEqual((publication.path, publication.removed_at), (other, None))
+        # One revision per commit: the move revision holds the new document.
+        history = list(publication.revisions.order_by("id").values_list("commit_sha", "document"))
+        self.assertEqual([sha for sha, _ in history], [MERGE, "b" * 40])
+        self.assertEqual(history[1][1]["common"]["dataset"], "Example2002")
+        self.assertEqual(Record.objects.count(), 2)
+
+    def test_move_between_files_in_one_pr_left_file_first(self):
+        self.move_between_files(1)
+
+    def test_move_between_files_in_one_pr_new_file_first(self):
+        self.move_between_files(-1)
+
+    def test_identifier_bound_to_a_file_outside_the_pr_is_still_rejected(self):
+        _, Publication, _ = self.models()
+        Publication.objects.create(domain="vision", identifier=CARD, repository="brain-score/vision",
+                                   path=FOLDER + "2/metadata.yaml", commit_sha="f" * 40,
+                                   blob_sha="x", pull_request=1, document={})
+        github = FakeGitHub(document(CARD), files=[{"filename": PATH, "status": "added"},
+                                                   {"filename": FOLDER + "2/notes.txt",
+                                                    "status": "modified"}])
+        with self.assertRaisesRegex(ProposalError, "already bound"):
+            self.publish(github)
+
     def test_model_publisher_ignores_benchmark_files(self):
         from benchmarks.model_metadata.publishing import publish_pull_request
         from benchmarks.models import ModelMetadataPublication

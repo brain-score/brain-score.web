@@ -55,6 +55,8 @@ that leaves its file loses its record; its publication row gets `removed_at`
 and its revisions stay. Deleted legacy files are skipped. New identifiers must
 be literal `benchmark_registry` keys of the plugin folder; no identifier is
 deferred and no `BenchmarkType` row is needed.
+A benchmark may move between two files of one PR: the file that it leaves is
+published first, in the same transaction.
 `BENCHMARK_METADATA_SYNC_ENABLED` (default off) and
 `BENCHMARK_METADATA_SYNC_START_AT` control the benchmark sync only. The cron
 script runs each enabled sync; a failure of one does not stop the other. The
