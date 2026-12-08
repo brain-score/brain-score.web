@@ -406,11 +406,17 @@ except Exception as e:  # Catch all exceptions, not just NoCredentialsError
 from .metadata_github_settings import load_metadata_github_settings
 globals().update(load_metadata_github_settings(os.environ))
 MODEL_METADATA_REPOSITORIES = json.loads(os.getenv('MODEL_METADATA_REPOSITORIES', json.dumps({
-    'vision': {'repository': 'brain-score/vision', 'branch': 'master', 'model_root': 'brainscore_vision/models'},
-    'language': {'repository': 'brain-score/language', 'branch': 'main', 'model_root': 'brainscore_language/models'},
+    'vision': {'repository': 'brain-score/vision', 'branch': 'master', 'model_root': 'brainscore_vision/models',
+               'benchmark_root': 'brainscore_vision/benchmarks'},
+    'language': {'repository': 'brain-score/language', 'branch': 'main', 'model_root': 'brainscore_language/models',
+                 'benchmark_root': 'brainscore_language/benchmarks'},
 })))
 MODEL_METADATA_SYNC_ENABLED = os.getenv('MODEL_METADATA_SYNC_ENABLED', '0') == '1'
 MODEL_METADATA_SYNC_START_AT = os.getenv('MODEL_METADATA_SYNC_START_AT', '')
+# Benchmark metadata synchronization has its own switch and start time; it shares
+# the database guard, the GitHub App and the metric settings with the model sync.
+BENCHMARK_METADATA_SYNC_ENABLED = os.getenv('BENCHMARK_METADATA_SYNC_ENABLED', '0') == '1'
+BENCHMARK_METADATA_SYNC_START_AT = os.getenv('BENCHMARK_METADATA_SYNC_START_AT', '')
 MODEL_METADATA_SYNC_EXPECTED_DATABASE = os.getenv('MODEL_METADATA_SYNC_EXPECTED_DATABASE', '')
 MODEL_METADATA_SYNC_METRICS_ENABLED = os.getenv('MODEL_METADATA_SYNC_METRICS_ENABLED', '0') == '1'
 MODEL_METADATA_SYNC_METRICS_ENVIRONMENT = os.getenv('MODEL_METADATA_SYNC_METRICS_ENVIRONMENT', '')
