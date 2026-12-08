@@ -30,8 +30,20 @@ def target(domain):
     return config
 
 
-def allowed_path(config, path):
-    root = config["model_root"].strip("/") + "/"
+def kind_target(domain, kind):
+    """The domain configuration, with the plugin root of the document kind."""
+    config = target(domain)
+    root = config.get(kind.root_key)
+    if not isinstance(root, str) or not root.strip("/"):
+        raise ProposalError(
+            f"{kind.root_key} is not configured for the domain {domain}."
+        )
+    return config
+
+
+def allowed_path(config, path, root_key="model_root"):
+    """A metadata file exactly two parts below the root of ``root_key``."""
+    root = config[root_key].strip("/") + "/"
     return (
         path.startswith(root)
         and path.rsplit("/", 1)[-1] in {"metadata.yaml", "metadata.yml"}

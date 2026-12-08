@@ -5,8 +5,9 @@ import json
 from typing import Any, Callable
 
 from .github import ProposalError, allowed_path
+from .kinds import MODEL
 
-STATE_KEY = "metadata-synchronization-v1"
+STATE_KEY = MODEL.state_key
 OVERLAP = timedelta(minutes=10)
 MAX_PAGES = 10
 
@@ -22,9 +23,10 @@ def timestamp(value):
 
 
 class RedisState:
-    def __init__(self, backend):
+    def __init__(self, backend, key=STATE_KEY):
+        # One Redis hash per document kind keeps the two syncs independent.
         self.client = backend.client.get_client(write=True)
-        self.key = backend.make_key(STATE_KEY)
+        self.key = backend.make_key(key)
         self.client.ping()
 
     def read(self, domain):
@@ -71,6 +73,7 @@ def sync_domain(
     now: datetime,
     publish: Callable,
     dry_run: bool = False,
+    kind=MODEL,
 ) -> dict:
     """Publish new PRs and retry deferred files independently of the watermark."""
     previous = state.read(domain)
@@ -126,8 +129,10 @@ def sync_domain(
                     f"/repos/{config['repository']}/pulls/{number}/files"
                 )
                 relevant = any(
-                    allowed_path(config, item["filename"])
-                    or allowed_path(config, item.get("previous_filename", ""))
+                    allowed_path(config, item["filename"], kind.root_key)
+                    or allowed_path(
+                        config, item.get("previous_filename", ""), kind.root_key
+                    )
                     for item in files
                 )
             if relevant:
