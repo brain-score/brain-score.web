@@ -266,6 +266,22 @@ class BenchmarkPublicationTests(TestCase):
                          ("Renamed.IT-pls", "Example.IT.public-pls"))
         self.assertIsNotNone(Publication.objects.get(identifier=CARD).removed_at)
 
+    def test_removed_publication_gets_no_new_revision_on_a_later_change(self):
+        # Only active publications of a file are compared (design 5.3).
+        _, Publication, _ = self.models()
+        both = document(CARD, **{MINIMUM: minimum_entry()})
+        self.publish(FakeGitHub(both))
+        self.publish(FakeGitHub(document(CARD), base=both, number=11, merge="b" * 40, blob="two"))
+        changed = document(CARD)
+        changed["benchmarks"][CARD]["common"]["summary"] = "Changed."
+        result = self.publish(FakeGitHub(changed, base=document(CARD), number=12,
+                                         merge="c" * 40, blob="three"))
+        self.assertNotIn("removed", result[0])
+        removed = Publication.objects.get(identifier=MINIMUM)
+        self.assertEqual(removed.revisions.count(), 2)
+        self.assertEqual(removed.commit_sha, MERGE)
+        self.assertEqual(Publication.objects.get(identifier=CARD).revisions.count(), 3)
+
     def test_key_added_again_reuses_its_publication(self):
         Record, Publication, Revision = self.models()
         both = document(CARD, **{MINIMUM: minimum_entry()})
