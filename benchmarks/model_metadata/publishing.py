@@ -225,8 +225,11 @@ def publish_pull_request(
             if not was_v2 and kind.complete_bootstrap:
                 from .bootstrap import require_complete_bootstrap
                 require_complete_bootstrap(document)
+            tables = kind.to_tables(document)
+            if kind.removed_field:
+                _require_free_score_identifiers(tables[root], removed, kind)
             write_tables(
-                kind.to_tables(document),
+                tables,
                 kind=kind,
                 removed=[(record.domain, record.identifier) for record in removed],
             )
@@ -339,6 +342,31 @@ def _without_legacy_removals(candidates, config, repo, pr, github, kind):
         ):
             result.append(dict(item, status="added"))
     return result
+
+
+def _require_free_score_identifiers(rows, removed, kind):
+    """A score identifier (``coalesce(score_identifier, identifier)``) of another file
+    is a clear error, not a raw unique index violation."""
+    from django.db.models.functions import Coalesce
+
+    record_model = kind.tables[kind.document_key][0]
+    leaving = {record.identifier.lower() for record in removed}
+    for row in rows:
+        alias = row["score_identifier"] or row["identifier"]
+        other = (
+            record_model.objects.annotate(
+                score_key=Lower(Coalesce("score_identifier", "identifier"))
+            )
+            .filter(domain__iexact=row["domain"], score_key=alias.lower())
+            .exclude(identifier__iexact=row["identifier"])
+            .values_list("identifier", flat=True)
+        )
+        other = [identifier for identifier in other if identifier.lower() not in leaving]
+        if other:
+            raise ProposalError(
+                f"The score identifier {alias} of {row['identifier']} is already "
+                f"used by the benchmark {other[0]}."
+            )
 
 
 def _require_registered(entries, existing, repo, path, pr, github, kind):

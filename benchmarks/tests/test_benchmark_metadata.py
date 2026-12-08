@@ -387,6 +387,23 @@ class BenchmarkPublicationTests(TestCase):
         self.publish(FakeGitHub(document(**{CARD: entry})))
         self.assertEqual(Record.objects.get().score_identifier, "Example.IT.public-pls")
 
+    def test_score_identifier_of_another_file_is_a_clear_error(self):
+        Record, Publication, _ = self.models()
+        Record.objects.create(domain="vision", identifier="Other.IT-pls",
+                              score_identifier="Example.IT.public-pls", template="neural",
+                              dataset="Other", has_card=True, fields={})
+        entry = card_entry()
+        entry["score_identifier"] = "Example.IT.public-pls"
+        with self.assertRaisesRegex(ProposalError,
+                                    "Example.IT.public-pls of Example.IT-pls .* Other.IT-pls"):
+            self.publish(FakeGitHub(document(**{CARD: entry})))
+        self.assertEqual(Record.objects.count(), 1)
+        self.assertFalse(Publication.objects.exists())
+        # An identifier of another file that equals the alias is the same collision.
+        Record.objects.update(identifier="Example.IT.public-pls", score_identifier=None)
+        with self.assertRaisesRegex(ProposalError, "Example.IT.public-pls"):
+            self.publish(FakeGitHub(document(**{CARD: entry})))
+
     def test_model_publisher_ignores_benchmark_files(self):
         from benchmarks.model_metadata.publishing import publish_pull_request
         from benchmarks.models import ModelMetadataPublication
