@@ -42,11 +42,31 @@ Computed registrations and model additions to existing v2 files require maintain
 curation. Submission rechecks the current file before creating the branch and PR;
 neither the editor nor PR preview publishes database changes.
 
+## Benchmark metadata
+
+Benchmark metadata is a second document kind of the same flow. `kinds.py` holds
+one descriptor per kind: plugin root (`benchmark_root` in
+`MODEL_METADATA_REPOSITORIES`), tables, locks, Redis state key, view and metric.
+`publish_benchmark_metadata_pr` and `sync_benchmark_metadata` are the twins of
+the model commands. The benchmark publisher writes one row per benchmark to
+`brainscore_benchmark_metadata` (typed filter columns and the `fields` JSON of
+core `benchmarks.to_tables`), with publication and revision rows. A benchmark
+that leaves its file loses its record; its publication row gets `removed_at`
+and its revisions stay. Deleted legacy files are skipped. New identifiers must
+be literal `benchmark_registry` keys of the plugin folder; no identifier is
+deferred and no `BenchmarkType` row is needed.
+`BENCHMARK_METADATA_SYNC_ENABLED` (default off) and
+`BENCHMARK_METADATA_SYNC_START_AT` control the benchmark sync only. The cron
+script runs each enabled sync; a failure of one does not stop the other. The
+benchmark sync reports `BenchmarkRunSuccessful`; the model metric is unchanged.
+No page reads the benchmark tables yet.
+
 ## Code and documentation
 
 - `repository.py` formats database records for model cards.
 - `editor.py` and `github.py` prepare and submit contributor PRs.
 - `proposal_source.py` validates first-time destinations and preserves existing files.
+- `kinds.py` describes the model and benchmark document kinds.
 - `publishing.py` validates publication; `writer.py` persists related tables.
 - `catalog.py` validates the temporary CSV import format.
 
