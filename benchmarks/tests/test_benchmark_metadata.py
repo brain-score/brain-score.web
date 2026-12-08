@@ -251,6 +251,21 @@ class BenchmarkPublicationTests(TestCase):
         self.assertIsNone(Publication.objects.get(identifier=CARD).removed_at)
         self.assertEqual(Revision.objects.count(), 4)
 
+    def test_renamed_key_keeps_its_score_identifier(self):
+        Record, Publication, _ = self.models()
+        old = card_entry()
+        old["score_identifier"] = "Example.IT.public-pls"
+        self.publish(FakeGitHub(document(**{CARD: old}), registered=(CARD, "Renamed.IT-pls")))
+        renamed = document(**{"Renamed.IT-pls": deepcopy(old)})
+        result = self.publish(FakeGitHub(renamed, base=document(**{CARD: old}), number=11,
+                                         merge="b" * 40, blob="two",
+                                         registered=(CARD, "Renamed.IT-pls")))
+        self.assertEqual(result[0]["removed"], [CARD])
+        record = Record.objects.get()
+        self.assertEqual((record.identifier, record.score_identifier),
+                         ("Renamed.IT-pls", "Example.IT.public-pls"))
+        self.assertIsNotNone(Publication.objects.get(identifier=CARD).removed_at)
+
     def test_key_added_again_reuses_its_publication(self):
         Record, Publication, Revision = self.models()
         both = document(CARD, **{MINIMUM: minimum_entry()})

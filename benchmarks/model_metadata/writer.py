@@ -25,6 +25,11 @@ def write_tables(tables, wipe=False, kind=MODEL, removed=()):
     record_model = kind.tables[root][0]
     if wipe:
         record_model.objects.all().delete()
+    # Removed records go first: a renamed key may keep the alias of the old key.
+    for domain, identifier in removed:
+        record_model.objects.filter(
+            domain__iexact=domain, identifier__iexact=identifier
+        ).delete()
     records = {}
     for row in tables[root]:
         values = dict(row)
@@ -51,7 +56,3 @@ def write_tables(tables, wipe=False, kind=MODEL, removed=()):
             key = model_key(values.pop("domain"), values.pop("identifier"))
             children.append(model(record=records[key], **values))
         model.objects.bulk_create(children)
-    for domain, identifier in removed:
-        record_model.objects.filter(
-            domain__iexact=domain, identifier__iexact=identifier
-        ).delete()
