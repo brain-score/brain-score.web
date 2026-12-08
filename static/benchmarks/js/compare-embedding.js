@@ -38,11 +38,16 @@
             plot.data = plot.data.slice(1);
             return plot;
         }
+        var collapsedBaseHeight = null;
         function style() {
             if (!result || result.error) return;
-            var height = panel.classList.contains('is-expanded-plot') && root.CompareAnalysisExpandCore
+            // Same rule as the benchmark scatter: collapsed, the legend band adds to the figure height.
+            var expanded = panel.classList.contains('is-expanded-plot') && root.CompareAnalysisExpandCore;
+            var legendBand = color.value !== 'none' ? root.CompareCorrelationCore.scatterLegendBand : 0;
+            if (!expanded) collapsedBaseHeight = root.CompareCorrelationCore.responsiveScatterHeight(plotElement.clientWidth);
+            var height = expanded
                 ? root.CompareAnalysisExpandCore.expandedPlotHeight(root.innerHeight)
-                : root.CompareCorrelationCore.responsiveScatterHeight(plotElement.clientWidth);
+                : collapsedBaseHeight + legendBand;
             function label(axis) {
                 return 'PC' + (axis + 1) + ' (' + (result.explainedVariance[axis] * 100).toFixed(1) + '%)';
             }
@@ -64,8 +69,9 @@
             ];
             plot.config.toImageButtonOptions.filename = 'brain-score-pca';
             return renderer.render(plot).then(function (isCurrent) {
-                if (isCurrent && !panel.classList.contains('is-expanded-plot') && root.CompareAnalysisExpandCore) {
-                    root.CompareAnalysisExpandCore.rememberCollapsedPlotSize(plotElement, {height: plot.layout.height, autosize: true});
+                if (isCurrent && root.CompareAnalysisExpandCore && (!expanded || collapsedBaseHeight !== null)) {
+                    root.CompareAnalysisExpandCore.rememberCollapsedPlotSize(plotElement, {
+                        height: expanded ? collapsedBaseHeight + legendBand : plot.layout.height, autosize: true});
                 }
             }).catch(reportError);
         }
@@ -418,7 +424,9 @@
 
     function projectionToCsv(result) {
         var extra = Array.from({length: Math.max(0, (result.components || []).length - 2)}, function (_, i) { return 'PC' + (i + 3); });
-        var fields = ['model_id', 'model', 'x', 'y'].concat(extra, ['architecture_family', 'parameter_count', 'supervision', 'training_data']);
+        var dashboard = typeof module === 'object' && module.exports
+            ? require('./compare-dashboard.js') : globalThis.CompareDashboardCore;
+        var fields = ['model_id', 'model', 'x', 'y'].concat(extra, dashboard.metadataFieldNames());
         var rows = [fields.map(function (field) { return field === 'x' ? 'PC1' : field === 'y' ? 'PC2' : field; })];
         result.points.forEach(function (point) {
             rows.push(fields.map(function (field) {

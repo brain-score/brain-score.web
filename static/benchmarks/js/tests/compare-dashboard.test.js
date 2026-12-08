@@ -376,16 +376,16 @@ test('fetches dashboard data and announces when asynchronous initialization comp
     assert.deepEqual(events, ['compare-dashboard:ready']);
 });
 
-test('retains CSV architecture through historical cohort resolution without changing scores', () => {
+test('retains documented architecture through historical cohort resolution without changing scores', () => {
     const data = payload();
     data.models[0].architecture_family = 'vision_transformer';
-    data.models[0].architecture_source = 'csv_catalog';
+    data.models[0].architecture_source = 'metadata_record';
     const current = dashboard.resolveCohort(data, {asOfDate: '2023-06-01'});
     const historical = dashboard.resolveCohort(data, {asOfDate: '2021-06-01'});
     for (const result of [current, historical]) {
         const row = result.rows.find(row => row.model_id === 1);
         assert.equal(row.architecture_family, 'vision_transformer');
-        assert.equal(row.architecture_source, 'csv_catalog');
+        assert.equal(row.architecture_source, 'metadata_record');
         assert.equal(row['neural-leaf_v1-score'], 0.8);
     }
 });
@@ -403,6 +403,39 @@ test('combines metadata cohort filters with completeness and preserves unknown m
         asOfDate: '2023-06-01', metadataFilters: {supervision: 'Unknown'}
     }).rows.map(row => row.model_id), [2, 3]);
     assert.equal(dashboard.metadataValue({parameter_count: 1000000000}, 'parameter_count'), '≥1B');
+});
+
+test('every listed metadata field reaches the cohort rows and works as a filter', () => {
+    const data = payload();
+    dashboard.metadataFieldNames().forEach(field => { data.models[0][field] = field === 'parameter_count' ? 5000000 : 'value-' + field; });
+    const state = {asOfDate: '2023-06-01', minimumCompleteness: 0};
+    const row = dashboard.resolveCohort(data, state).rows.find(item => item.model_id === data.models[0].id);
+    dashboard.metadataFieldNames().forEach(field => {
+        assert.equal(row[field], data.models[0][field]);
+        const value = dashboard.metadataFilterValue(row, field);
+        assert.deepEqual(dashboard.resolveCohort(data, {...state, metadataFilters: {[field]: [value]}}).rows.map(item => item.model_id), [row.model_id]);
+    });
+    assert.ok(dashboard.metadataFieldNames().includes('recurrent'));
+    assert.equal(dashboard.metadataFields.find(entry => entry.field === 'architecture_family').colorValue, 'architecture');
+});
+
+test('metadata filters accept several values per field and apply before the completedness threshold', () => {
+    const data = payload();
+    data.models.forEach((model, i) => { model.supervision = ['supervised', 'self_supervised', 'weakly_supervised'][i % 3]; });
+    const state = {asOfDate: '2023-06-01', minimumCompleteness: 0};
+    const all = dashboard.resolveCohort(data, state);
+    const two = dashboard.resolveCohort(data, {...state, metadataFilters: {supervision: ['supervised', 'self_supervised']}});
+    assert.deepEqual(two.rows.map(row => row.model_id),
+        all.rows.filter(row => row.supervision !== 'weakly_supervised').map(row => row.model_id));
+    assert.ok(two.rows.length < all.rows.length);
+    assert.deepEqual(all.metadataRows, all.availableRows);
+    // The histogram source keeps the metadata filter but ignores the completedness threshold.
+    const filters = {supervision: ['supervised']};
+    const loose = dashboard.resolveCohort(data, {...state, metadataFilters: filters});
+    const strict = dashboard.resolveCohort(data, {...state, minimumCompleteness: 100, metadataFilters: filters});
+    assert.ok(strict.metadataRows.length > 0);
+    assert.ok(strict.metadataRows.every(row => row.supervision === 'supervised'));
+    assert.deepEqual(strict.metadataRows.map(row => row.model_id), loose.rows.map(row => row.model_id));
 });
 
 test('training cohort filter includes aliases and extensions from the same family', () => {

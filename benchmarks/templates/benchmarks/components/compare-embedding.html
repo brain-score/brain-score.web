@@ -27,13 +27,8 @@
                 <div class="field">
                     <label class="label" for="compare-embedding-color">Color by</label>
                     <div class="select is-small is-fullwidth">
-                        <select id="compare-embedding-color">
-                            <option value="architecture">Architecture</option>
-                            <option value="training_data">Training data</option>
-                            <option value="supervision">Supervision</option>
-                            <option value="parameter_count">Parameter count</option>
-                            <option value="none">None</option>
-                        </select>
+                        {# compare-dashboard.js fills the options from its metadata field list. #}
+                        <select id="compare-embedding-color" data-compare-color-by></select>
                     </div>
                 </div>
             </div>

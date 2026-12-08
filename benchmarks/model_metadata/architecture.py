@@ -1,54 +1,28 @@
 """Read the model metadata used for Compare filters and plot colors."""
-import csv
-from functools import lru_cache
-from pathlib import Path
-
-CATALOG_PATH = Path(__file__).parent / 'data' / 'models.csv'
+from benchmarks.models import ModelMetadataRecord
 
 
-@lru_cache(maxsize=1)
-def _load_architectures(path, modified_ns):
-    # The timestamp invalidates the projection when the catalog is replaced.
-    with path.open(newline='', encoding='utf-8-sig') as stream:
-        return {
-            (row['domain'].strip().casefold(), row['identifier'].strip().casefold()):
-                row['architecture_family'].strip() or None
-            for row in csv.DictReader(stream)
-        }
+def _text(value):
+    return (value or '').strip() or None
 
 
-def get_csv_architecture(domain, identifier):
-    """Return the architecture family for one checkpoint, or None if it is not listed.
+def get_compare_metadata(domain):
+    """Return the Compare filter and color fields for each documented checkpoint.
 
-    The catalog is keyed by domain and identifier. Ignore case and surrounding
-    whitespace, but do not guess matches between different checkpoints.
+    The result is keyed by casefolded identifier within one domain. Ignore case
+    and surrounding whitespace, but do not guess matches between different
+    checkpoints.
     """
-    try:
-        modified_ns = CATALOG_PATH.stat().st_mtime_ns
-    except FileNotFoundError:
-        return None
-    return _load_architectures(CATALOG_PATH, modified_ns).get(
-        (domain.strip().casefold(), (identifier or '').strip().casefold()))
-
-
-@lru_cache(maxsize=1)
-def _load_compare_tags(path, modified_ns):
-    with path.open(newline='', encoding='utf-8-sig') as stream:
-        return {
-            (row['domain'].strip().casefold(), row['identifier'].strip().casefold()): {
-                'parameter_count': row.get('parameter_count', '').strip() or None,
-                'supervision': row.get('supervision_type', '').strip() or None,
-                'training_data': row.get('dataset_summary', '').strip() or None,
-            }
-            for row in csv.DictReader(stream)
+    rows = ModelMetadataRecord.objects.filter(domain__iexact=domain.strip()).values_list(
+        'identifier', 'architecture_family', 'parameter_count', 'supervision_type', 'dataset_summary',
+        'recurrent')
+    return {
+        identifier.strip().casefold(): {
+            'architecture_family': _text(architecture_family),
+            'parameter_count': parameter_count,
+            'supervision': _text(supervision_type),
+            'training_data': _text(dataset_summary),
+            'recurrent': None if recurrent is None else 'Recurrent' if recurrent else 'Not recurrent',
         }
-
-
-def get_csv_compare_tags(domain, identifier):
-    """Return the catalog fields used to filter and color models in Compare."""
-    try:
-        modified_ns = CATALOG_PATH.stat().st_mtime_ns
-    except FileNotFoundError:
-        return {}
-    return _load_compare_tags(CATALOG_PATH, modified_ns).get(
-        (domain.strip().casefold(), (identifier or '').strip().casefold()), {})
+        for identifier, architecture_family, parameter_count, supervision_type, dataset_summary, recurrent in rows
+    }

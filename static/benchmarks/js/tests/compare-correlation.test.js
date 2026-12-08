@@ -490,8 +490,8 @@ test('deselecting behavior retains neural and its four selected regions', () => 
 
 test('architecture coloring preserves all points, ranges and the global regression', () => {
     const points = [
-        {model_id: 1, model: 'same-name', x: 0.1, y: 0.2, architecture_family: 'vision_transformer', architecture_source: 'csv_catalog'},
-        {model_id: 2, model: 'same-name', x: 0.1, y: 0.2, architecture_family: 'convolutional_neural_network', architecture_source: 'csv_catalog'},
+        {model_id: 1, model: 'same-name', x: 0.1, y: 0.2, architecture_family: 'vision_transformer', architecture_source: 'metadata_record'},
+        {model_id: 2, model: 'same-name', x: 0.1, y: 0.2, architecture_family: 'convolutional_neural_network', architecture_source: 'metadata_record'},
         {model_id: 3, model: 'missing', x: 0.3, y: 0.4},
     ];
     const options = {xLabel: 'X', yLabel: 'Y', regression: {slope: 2, intercept: 0.1}, statsText: 'n=3'};
@@ -505,9 +505,13 @@ test('architecture coloring preserves all points, ranges and the global regressi
     assert.equal(colored.data.at(-1).name, 'Unknown (1)');
     assert.equal(colored.layout.legend.itemclick, 'toggle');
     assert.equal(colored.layout.legend.itemdoubleclick, 'toggleothers');
+    // The legend band is a fixed addition to the margin, so the plot area does not depend on the legend size.
+    assert.equal(colored.layout.margin.b - plain.layout.margin.b, correlation.scatterLegendBand);
+    assert.equal(colored.layout.legend.yref, 'container');
+    assert.ok(colored.layout.legend.maxheight < correlation.scatterLegendBand);
     const subset = correlation.buildPlotlyBenchmarkScatter(points.slice(0, 1), {...options, colorByArchitecture: true});
     assert.equal(subset.data[1].marker.color, colored.data[2].marker.color);
-    assert.equal(subset.data[1].customdata[0][2], 'CSV catalog');
+    assert.equal(subset.data[1].customdata[0][2], 'Metadata record');
 });
 
 test('metadata coloring groups models without changing regression or dropping unknowns', () => {

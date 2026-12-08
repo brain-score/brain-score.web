@@ -542,6 +542,18 @@
         return Math.max(480, Math.min(760, Math.round((Number(width) || 0) * 2 / 3)));
     }
 
+    // The legend gets a band of fixed height below the x axis and scrolls
+    // inside it, so the number of categories never changes the plot area.
+    var SCATTER_LEGEND_BAND = 110;
+
+    function reserveScatterLegendBand(layout) {
+        layout.showlegend = true;
+        layout.legend = {orientation: 'h', x: 0, xanchor: 'left', yref: 'container', y: 0, yanchor: 'bottom',
+            maxheight: SCATTER_LEGEND_BAND - 10,
+            itemclick: 'toggle', itemdoubleclick: 'toggleothers', groupclick: 'togglegroup'};
+        layout.margin.b += SCATTER_LEGEND_BAND;
+    }
+
     // Plotly.react mutates shared layers asynchronously. Serialize it and skip
     // obsolete queued searches so mouseout/export never sees overlapping rebuilds.
     function createScatterRenderer(plotly, element) {
@@ -699,8 +711,8 @@
                     y: members.map(function (point) { return point.y; }),
                     ids: members.map(function (point) { return String(point.model_id); }),
                     customdata: members.map(function (point) {
-                        return [point.model, family[1], point.architecture_source === 'csv_catalog'
-                            ? 'CSV catalog' : 'Not documented'];
+                        return [point.model, family[1], point.architecture_source === 'metadata_record'
+                            ? 'Metadata record' : 'Not documented'];
                     }),
                     type: 'scatter', mode: 'markers', showlegend: true,
                     marker: {color: family[2], opacity: 0.65, size: 11},
@@ -710,10 +722,7 @@
                 };
             }).filter(Boolean);
             plot.data = [plot.data[0]].concat(traces);
-            plot.layout.showlegend = true;
-            plot.layout.legend = {orientation: 'h', x: 0, y: -0.22,
-                itemclick: 'toggle', itemdoubleclick: 'toggleothers', groupclick: 'togglegroup'};
-            plot.layout.margin.b = 150;
+            reserveScatterLegendBand(plot.layout);
         }
         if (options.colorByMetadata) {
             var palette = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9', '#6A51A3'];
@@ -740,9 +749,7 @@
                 };
             });
             plot.data = [plot.data[0]].concat(traces);
-            plot.layout.showlegend = true;
-            plot.layout.legend = {orientation: 'h', x: 0, y: -0.22, itemclick: 'toggle', itemdoubleclick: 'toggleothers', groupclick: 'togglegroup'};
-            plot.layout.margin.b = 150;
+            reserveScatterLegendBand(plot.layout);
         }
         // Search overlays share the category's legendgroup so Plotly hides both together.
         var queryText = String(options.modelSearch || '').trim();
@@ -1279,6 +1286,7 @@
         DESELECT: DESELECT,
         aggregateRows: aggregateRows,
         buildPlotlyBenchmarkScatter: buildPlotlyBenchmarkScatter,
+        scatterLegendBand: SCATTER_LEGEND_BAND,
         createScatterRenderer: createScatterRenderer,
         buildCorrelationMatrix: buildCorrelationMatrix,
         buildHierarchy: buildHierarchy,

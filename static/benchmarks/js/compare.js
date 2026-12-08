@@ -38,15 +38,34 @@ function initializeBenchmarkComparison() {
         );
     }
 
+    // Collapsed, the legend band adds to the figure height so the plot area
+    // keeps its shape. Expanded, the figure must still fit the viewport.
+    let collapsedScatterBaseHeight = null;
+
+    function scatterLegendBand() {
+        return $('#scatter-color-by').val() !== 'none' ? window.CompareCorrelationCore.scatterLegendBand : 0;
+    }
+
+    function currentScatterFigureHeight() {
+        if (scatterIsExpanded()) return currentScatterHeight();
+        collapsedScatterBaseHeight = currentScatterHeight();
+        return collapsedScatterBaseHeight + scatterLegendBand();
+    }
+
+    // While expanded, keep the remembered collapsed height in step with the
+    // legend, so a "Color by" change does not leave a stale height on collapse.
     function rememberCollapsedScatterSize(height) {
         const expandCore = window.CompareAnalysisExpandCore;
-        if (!scatterIsExpanded() && expandCore && scatterElement) {
-            expandCore.rememberCollapsedPlotSize(scatterElement, {
-                height: height,
-                width: null,
-                autosize: true
-            });
+        if (!expandCore || !scatterElement) return;
+        if (scatterIsExpanded()) {
+            if (collapsedScatterBaseHeight === null) return;
+            height = collapsedScatterBaseHeight + scatterLegendBand();
         }
+        expandCore.rememberCollapsedPlotSize(scatterElement, {
+            height: height,
+            width: null,
+            autosize: true
+        });
     }
 
     function currentComparisonData() {
@@ -198,7 +217,7 @@ function initializeBenchmarkComparison() {
                 statsText: statsText,
                 regression: {slope: slope, intercept: intercept},
                 logoSource: window.logo_url || '/static/benchmarks/img/logo.png',
-                height: currentScatterHeight()
+                height: currentScatterFigureHeight()
             }
         );
         // Both PNG controls use the same awaited export and error handling.
@@ -275,7 +294,7 @@ function initializeBenchmarkComparison() {
         _cmpResizeTimer = setTimeout(function () {
             if (!window.Plotly || !scatterElement || !scatterElement.layout) return;
             const generation = ++_cmpResizeGeneration;
-            const height = currentScatterHeight();
+            const height = currentScatterFigureHeight();
             Promise.resolve(window.Plotly.relayout(scatterElement, {
                 height: height,
                 width: null,
@@ -370,12 +389,14 @@ function initializeBenchmarkComparison() {
     function makeCSV() {
         // only data for selected benchmarks
         const [filtered_data] = getDeduplicatedValues();
-        const fields = ['model', xKey, yKey, 'model_id', 'architecture_family', 'architecture_source', 'parameter_count', 'supervision', 'training_data'];
+        const metadataFields = window.CompareDashboardCore.metadataFieldNames()
+            .flatMap(field => field === 'architecture_family' ? [field, 'architecture_source'] : [field]);
+        const fields = ['model', xKey, yKey, 'model_id', ...metadataFields];
         const headers = [
             'model',
             $(xlabel_selector).find('option:selected').text(),
             $(ylabel_selector).find('option:selected').text(),
-            'model_id', 'architecture_family', 'architecture_source', 'parameter_count', 'supervision', 'training_data'
+            'model_id', ...metadataFields
         ];
         const rows = filtered_data.map(row => fields.map(field => '"' + String(row[field] == null ? '' : row[field]).replace(/"/g, '""') + '"').join(','));
         return [headers.join(','), ...rows].join('\n');

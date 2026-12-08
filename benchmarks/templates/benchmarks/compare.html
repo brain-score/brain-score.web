@@ -7,9 +7,9 @@
 {% endblock %}
 
 {% block page_head_scripts %}
-    <link rel="stylesheet" href="{% static '/benchmarks/css/compare-filters.css' %}?v=12">
+    <link rel="stylesheet" href="{% static '/benchmarks/css/compare-filters.css' %}">
     <script defer src="{% static '/benchmarks/js/compare-dashboard.js' %}" charset="utf-8"></script>
-    <script defer src="{% static '/benchmarks/js/compare-filters.js' %}?v=4" charset="utf-8"></script>
+    <script defer src="{% static '/benchmarks/js/compare-filters.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-correlation.js' %}" charset="utf-8"></script>
     <link rel="stylesheet" href="{% static '/benchmarks/css/compare-pca.css' %}">
     <script defer src="{% static '/benchmarks/js/compare-embedding.js' %}" charset="utf-8"></script>
@@ -98,7 +98,7 @@
             </div>
 
             <details class="compare-completeness-details">
-                <summary>View selected-benchmark completedness before thresholding</summary>
+                <summary>View selected-benchmark completedness before thresholding (metadata filters applied)</summary>
                 <div id="compare-completeness-histogram" class="compare-completeness-histogram"></div>
             </details>
             <div id="compare-dashboard-empty" class="notification is-warning is-light" style="display:none;">

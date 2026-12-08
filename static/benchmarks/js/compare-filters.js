@@ -1,51 +1,102 @@
 (function (root) {
     'use strict';
     function initialize() {
-        var container = root.document.getElementById('compare-metadata-filters');
+        var document = root.document;
+        var container = document.getElementById('compare-metadata-filters');
         if (!container || !root.CompareDashboard || container.dataset.initialized) return;
         container.dataset.initialized = 'true';
-        var fields = [
-            ['architecture_family', 'Architecture'], ['parameter_count', 'Parameter count'],
-            ['supervision', 'Supervision'], ['training_data', 'Training data']
-        ];
+        var core = root.CompareDashboardCore;
+        var fields = core.metadataFields.map(function (entry) { return [entry.field, entry.label]; });
         var controls = {};
+
+        function selectedValues(field) {
+            return controls[field].boxes.filter(function (box) { return box.checked; })
+                .map(function (box) { return box.value; });
+        }
+        function describe(field) {
+            var values = selectedValues(field);
+            controls[field].value.textContent = !values.length ? 'All'
+                : values.length === 1 ? values[0] : values.length + ' selected';
+            controls[field].details.classList.toggle('is-active', values.length > 0);
+        }
+        function closeAll(except) {
+            Object.keys(controls).forEach(function (field) {
+                if (controls[field].details !== except) controls[field].details.open = false;
+            });
+        }
+        function apply() {
+            var filters = {};
+            Object.keys(controls).forEach(function (field) {
+                var values = selectedValues(field);
+                if (values.length) filters[field] = values;
+            });
+            root.CompareDashboard.setMetadataFilters(filters);
+        }
+
         fields.forEach(function (field) {
-            var wrapper = root.document.createElement('div');
-            wrapper.className = 'field';
-            var label = root.document.createElement('label');
-            label.className = 'label';
-            label.htmlFor = 'compare-filter-' + field[0];
-            label.textContent = field[1];
-            var select = root.document.createElement('select');
-            select.id = label.htmlFor;
-            var selectWrapper = root.document.createElement('div');
-            selectWrapper.className = 'select is-fullwidth';
+            var details = document.createElement('details');
+            details.className = 'compare-metadata-filter';
+            var summary = document.createElement('summary');
+            summary.appendChild(document.createTextNode(field[1] + ': '));
+            var value = document.createElement('span');
+            value.textContent = 'All';
+            summary.appendChild(value);
+            var menu = document.createElement('div');
+            menu.className = 'compare-metadata-filter-menu';
+            menu.setAttribute('role', 'group');
+            menu.setAttribute('aria-label', field[1]);
             var values = Array.from(new Set(root.compare_dashboard_data.models.flatMap(function (model) {
                 return field[0] === 'training_data'
-                    ? root.CompareDashboardCore.trainingDataCategories(model.training_data)
-                    : [root.CompareDashboardCore.metadataFilterValue(model, field[0])];
+                    ? core.trainingDataCategories(model.training_data)
+                    : [core.metadataFilterValue(model, field[0])];
             }))).filter(function (value) { return value !== 'Unknown'; }).sort();
-            [['', 'All']].concat(values.map(function (value) { return [value, value]; })).forEach(function (entry) {
-                var option = root.document.createElement('option');
-                option.value = entry[0];
-                option.textContent = entry[1];
-                select.appendChild(option);
+            var boxes = values.map(function (optionValue) {
+                var label = document.createElement('label');
+                var box = document.createElement('input');
+                box.type = 'checkbox';
+                box.value = optionValue;
+                box.addEventListener('change', apply);
+                label.appendChild(box);
+                label.appendChild(document.createTextNode(' ' + optionValue));
+                menu.appendChild(label);
+                return box;
             });
-            controls[field[0]] = select;
-            select.addEventListener('change', function () {
-                var filters = {};
-                Object.keys(controls).forEach(function (key) { if (controls[key].value) filters[key] = controls[key].value; });
-                root.CompareDashboard.setMetadataFilters(filters);
-            });
-            wrapper.appendChild(label);
-            selectWrapper.appendChild(select);
-            wrapper.appendChild(selectWrapper);
-            container.appendChild(wrapper);
+            if (!boxes.length) menu.textContent = 'No documented values';
+            details.addEventListener('toggle', function () { if (details.open) closeAll(details); });
+            details.appendChild(summary);
+            details.appendChild(menu);
+            container.appendChild(details);
+            controls[field[0]] = {details: details, value: value, boxes: boxes};
         });
-        root.CompareDashboard.subscribe(function (_resolved, state) {
-            Object.keys(controls).forEach(function (key) {
-                controls[key].value = state.metadataFilters[key] || '';
+
+        var clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'button is-small is-text compare-metadata-filter-clear';
+        clear.textContent = 'Clear';
+        clear.addEventListener('click', function () { root.CompareDashboard.setMetadataFilters({}); });
+        container.appendChild(clear);
+
+        document.addEventListener('click', function (event) {
+            if (!container.contains(event.target)) closeAll(null);
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key !== 'Escape') return;
+            Object.keys(controls).forEach(function (field) {
+                var details = controls[field].details;
+                if (details.open && details.contains(document.activeElement)) details.querySelector('summary').focus();
             });
+            closeAll(null);
+        });
+
+        root.CompareDashboard.subscribe(function (_resolved, state) {
+            var active = false;
+            Object.keys(controls).forEach(function (field) {
+                var selected = state.metadataFilters[field] || [];
+                controls[field].boxes.forEach(function (box) { box.checked = selected.indexOf(box.value) >= 0; });
+                describe(field);
+                active = active || selected.length > 0;
+            });
+            clear.hidden = !active;
         });
     }
     root.document.addEventListener('compare-dashboard:ready', initialize);
