@@ -6,13 +6,13 @@
 // frame. ``cqi`` is 1 % of the nearest container: the benchmarks part (.explore-benchmarks)
 // for the tiles, the models part (.explore-models) for the model list.
 // The minimum values are the compact values of the narrow page.
-$ex-content-max: 2560px  // the cap of the content (the wide frame): five tiles of about 490 px
+$ex-content-max: $frame-wide  // the cap of the content (--frame-max): four tiles of about 380 px
 
 .explore-page
   container-type: inline-size
   // tiles, against the benchmarks part. The grid adds a column when a tile of at least
-  // --ex-tile-min fits: three tiles at 1,002 px as before, five of about 490 px at the cap.
-  --ex-tile-min: #{fluid(320px, 440px, $frame-narrow, $ex-content-max)}
+  // --ex-tile-min fits: three tiles at 1,002 px as before, four of about 380 px at the cap.
+  --ex-tile-min: #{fluid(320px, 360px, $frame-narrow, $ex-content-max)}
   --ex-tile-gap: #{fluid(14px, 28px, $frame-narrow, $ex-content-max)}
   --ex-tile-pad: #{fluid(15px, 24px, $frame-narrow, $ex-content-max)}
   --ex-stack: #{fluid(8px, 14px, $frame-narrow, $ex-content-max)}

@@ -24,9 +24,8 @@ $frame-wide: 1600px
     initial-value: #{$initial}
 
 :root
-  // content maximum: the standard; the maximum of a page that is one large grid; the side column
+  // content maximum of each frame page (one value: change it here); the side column
   --frame-max: 1600px
-  --frame-max-wide: 2560px
   --frame-side: 360px
   // spacing scale: the only step values
   --space-1: 0.25rem
@@ -63,8 +62,6 @@ $frame-wide: 1600px
   margin-inline: auto
   padding-inline: var(--frame-gutter)
   padding-bottom: var(--frame-section)
-  &.frame-container--wide
-    max-width: calc(var(--frame-max-wide) + 2 * var(--frame-gutter))
 
   > .social-icons
     display: flex

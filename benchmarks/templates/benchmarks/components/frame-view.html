@@ -1,12 +1,11 @@
 {% extends "benchmarks/components/app-view.html" %}
 {# The page frame (_frame.sass): one container in the centre of the area right of the menu,
    for the icons, the banner and the content. A page takes it by extending this file. The
-   default layout is the main plus side column; a full-width page replaces main_content.
-   A page that is one large grid sets frame_width to frame-container--wide. #}
+   default layout is the main plus side column; a full-width page replaces main_content. #}
 
 {% block page %}
 <div class="frame-area">
-  <div class="frame-container {% block frame_width %}{% endblock %}">
+  <div class="frame-container">
     {% include "benchmarks/components/social-icons.html" %}
     <div class="banner box gradient">
       {% block banner %}{% endblock %}
