@@ -277,12 +277,7 @@
                                                 {% if meta %}
                                                     <div>
                                                             <span>
-                                                                {% if meta.number_of_recording_sites %}
-                                                                    recordings from
-                                                                    {{ meta.number_of_recording_sites }}
-                                                                    sites in
-                                                                    {{ meta.recording_sites }}
-                                                                {% endif %}
+                                                                {% include "benchmarks/_benchmark_recording_sentence.html" %}
                                                                 {% if meta.behavioral_task %}
                                                                     {{ meta.behavioral_task }} task
                                                                 {% endif %}

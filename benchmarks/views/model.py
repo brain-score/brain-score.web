@@ -11,7 +11,8 @@ from django.template.defaulttags import register
 from .index import get_context, display_model, display_submitter, get_visibility
 from .leaderboard import get_ag_grid_context
 from .model_trends import load_and_build_score_trend, load_and_build_rank_trend
-from ..models import FinalModelContext, BenchmarkMeta
+from ..benchmark_metadata.filters import model_page_meta
+from ..models import FinalModelContext
 from ..model_metadata import repository as metadata_repository
 from ..utils import cache_page_for_anonymous
 from time import time
@@ -85,13 +86,6 @@ def enrich_model_scores_with_benchmarks(model, benchmarks):
     # Create benchmark lookup by benchmark_type_id
     benchmark_lookup = {bench.benchmark_type_id: bench for bench in benchmarks}
 
-    # Query all BenchmarkMeta objects we'll need
-    meta_ids = [bench.meta_id for bench in benchmarks if bench.meta_id is not None]
-    meta_lookup = {}
-    if meta_ids:
-        metas = BenchmarkMeta.objects.filter(id__in=meta_ids)
-        meta_lookup = {meta.id: meta for meta in metas}
-
     # Enrich each score with full benchmark object
     for score in model.scores:
         if not isinstance(score, dict):
@@ -120,17 +114,8 @@ def enrich_model_scores_with_benchmarks(model, benchmarks):
             'number_of_all_children': bench.number_of_all_children,
         }
 
-        # Add meta if available
-        if bench.meta_id and bench.meta_id in meta_lookup:
-            meta = meta_lookup[bench.meta_id]
-            benchmark_dict['meta'] = {
-                'number_of_stimuli': meta.number_of_stimuli,
-                'number_of_recording_sites': meta.number_of_recording_sites,
-                'recording_sites': meta.recording_sites,
-                'behavioral_task': meta.behavioral_task,
-            }
-        else:
-            benchmark_dict['meta'] = None
+        # v2 benchmark metadata record, if one joins (design 7.3)
+        benchmark_dict['meta'] = model_page_meta(getattr(bench, 'benchmark_metadata', None))
 
         # Add benchmark object to score
         score['benchmark'] = benchmark_dict
@@ -485,20 +470,8 @@ def view(request, id: int, domain: str):
                 else:
                     parent_id = getattr(bench.parent, 'identifier', None)
 
-            # Build combined meta from the three meta fields
-            meta = {}
-            data_meta = getattr(bench, 'benchmark_data_meta', None) or {}
-            stimuli_meta = getattr(bench, 'benchmark_stimuli_meta', None) or {}
-            if isinstance(data_meta, dict):
-                if data_meta.get('num_recording_sites'):
-                    meta['number_of_recording_sites'] = data_meta['num_recording_sites']
-                if data_meta.get('region'):
-                    meta['recording_sites'] = data_meta['region']
-                if data_meta.get('task'):
-                    meta['behavioral_task'] = data_meta['task']
-            if isinstance(stimuli_meta, dict):
-                if stimuli_meta.get('num_stimuli'):
-                    meta['number_of_stimuli'] = stimuli_meta['num_stimuli']
+            # Values of the v2 benchmark metadata record; region as its label (design 7.3)
+            meta = model_page_meta(getattr(bench, 'benchmark_metadata', None))
 
             benchmark_lookup[bench.identifier] = {
                 'short_name': bench.short_name,
