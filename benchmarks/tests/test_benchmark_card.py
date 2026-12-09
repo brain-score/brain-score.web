@@ -263,6 +263,19 @@ class BenchmarkCardPageTests(TestCase):
         self.assertIn('No curated metadata for this benchmark.', html)
         self.assertNotIn('data-path=', html)
 
+    def test_every_container_has_the_model_card_chrome(self):
+        import re
+        for identifier in ('W2CardNeural2026.V1-pls', 'W2CardMinimum2026-cv', 'W2CardNothing2026-none'):
+            with self.subTest(identifier=identifier):
+                html = self.page(identifier)
+                boxes = re.findall(r'class="((?:[^"]* )?box(?: [^"]*)?)"', html)
+                boxes = [classes for classes in boxes if 'banner' not in classes]
+                self.assertGreaterEqual(len(boxes), 4)  # Ceiling, Data, Metric, usage, scores, bibtex
+                for classes in boxes:
+                    self.assertTrue({'model-card-section', 'model-sidebar-card'} & set(classes.split()), classes)
+                side = html[html.index('class="info-section column"'):]
+                self.assertIn('<p class="subtitle is-5 model-sidebar-title">\n                Ceiling', side)
+
     def test_short_summary_is_in_the_banner_and_not_in_the_card(self):
         html = self.page('W2CardNeural2026.V1-pls')
         banner = html[html.index('<h1 class="title">'):html.index('Find on GitHub')]

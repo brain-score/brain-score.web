@@ -6,9 +6,9 @@ alternative of the plot. With fewer than 2 scores there is no distribution, so n
 {% endcomment %}
 {% with d=score_distribution %}
 {% if d.n >= 2 %}
-<div class="box benchmark-score-violin" data-score-violin>
+<div class="box model-sidebar-card benchmark-score-violin" data-score-violin>
     <div class="card-content">
-        <p class="subtitle is-5">Score distribution</p>
+        <p class="subtitle is-5 model-sidebar-title">Score distribution</p>
         <figure class="bmc-violin-figure">
             <div id="benchmark-score-violin" class="bmc-violin" role="img" aria-describedby="benchmark-score-violin-caption"></div>
             <figcaption id="benchmark-score-violin-caption" class="mc-note" data-violin-caption>

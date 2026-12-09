@@ -51,9 +51,9 @@
     {% if benchmark_card.state == 'card' %}
         {% include "benchmarks/_model_metadata_provenance.html" with model_metadata=benchmark_card.card provenance_class="is-hidden-touch" %}
     {% endif %}
-    <div class="box">
+    <div class="box model-sidebar-card">
         <div class="card-content">
-            <p class="subtitle is-5">
+            <p class="subtitle is-5 model-sidebar-title">
                 Ceiling
             </p>
             {% if benchmark.ceiling %}
@@ -68,9 +68,9 @@
     {# score distribution: a side box under the ceiling (Layout round 5) #}
     {% include "benchmarks/_benchmark_score_violin.html" %}
 
-    <div class="box">
+    <div class="box model-sidebar-card">
         <div class="card-content">
-            <p class="subtitle is-5">
+            <p class="subtitle is-5 model-sidebar-title">
                 Data: {{ data_identifier }}
             </p>
             <button class="button">
@@ -82,9 +82,9 @@
         </div>
     </div>
 
-    <div class="box">
+    <div class="box model-sidebar-card">
         <div class="card-content">
-            <p class="subtitle is-5">
+            <p class="subtitle is-5 model-sidebar-title">
                 Metric: {{ metric_identifier }}
             </p>
             <button class="button">
@@ -107,7 +107,7 @@
     {% include "benchmarks/_benchmark_metadata.html" %}
 
     {# Usage #}
-    <div class="box">
+    <div class="box model-card-section benchmark-usage">
         <h4 class="subtitle is-4">
             How to use
         </h4>
@@ -136,7 +136,7 @@ score = benchmark(my_model)</pre>
     </div>
 
     {# Scores #}
-    <div class="">
+    <div class="box model-card-section benchmark-scores-section">
         <div class="columns mb-0">
             <div class="column">
                 <h3 id="scores" class="title is-3">Model scores</h3>
@@ -172,7 +172,7 @@ score = benchmark(my_model)</pre>
     </div>
 
     {# bibtex #}
-    <div class="box">
+    <div class="box model-card-section benchmark-bibtex">
         <h2 class="subtitle is-4">
             Benchmark bibtex
         </h2>

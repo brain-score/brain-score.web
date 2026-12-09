@@ -1283,3 +1283,11 @@ body.benchmark-page:has(dialog.mc-schema-dialog[open])
 .benchmark-card
   .bmc-card-heading
     margin: 0
+
+// Layout round 6: every container of the benchmark page uses the model card chrome
+// (.model-card-section in the main column, .model-sidebar-card in the side column; set in
+// the templates). The side column is a flex item: without min-width 0 its boxes together
+// widen it past the page margin, so the outline ran to the right edge of the window.
+.benchmark-page
+  .info-section
+    min-width: 0
