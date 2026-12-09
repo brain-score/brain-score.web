@@ -7,7 +7,7 @@
         <a class="explore-open" href="#{{ family.slug }}" data-explore-open aria-controls="{{ family.slug }}">{{ family.button }} <span class="caret" aria-hidden="true">&#9662;</span></a>
     </div>
     <h3>{{ family.title }}{% if family.aka %} <span class="aka">{{ family.aka }}</span>{% endif %}</h3>
-    {% if family.citation %}<div class="explore-cite">{{ family.citation }}</div>{% endif %}
+    {% if family.citation %}<div class="explore-cite"><span>{{ family.citation }}</span>{% if family.citation_note %} <span class="explore-cite-note">{{ family.citation_note }}</span>{% endif %}</div>{% endif %}
     <div class="explore-ident">{{ family.ident }}</div>
     {% if family.summary %}<p class="explore-summary">{{ family.summary }}</p>{% endif %}
     {% if family.chips %}

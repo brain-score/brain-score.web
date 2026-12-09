@@ -257,29 +257,79 @@ def layout(variants):
     return {'cells': cells}
 
 
-def _facts(variants):
-    regions = [r for r in REGION_ORDER if any(v['region'] == r for v in variants)]
-    regions += _unique([v['region'] for v in variants if v['region'] not in regions])
-    paradigms = [v['paradigm'] for v in variants if v['paradigm']]
+def dataset_fact(values, show):
+    """The one rule for every dataset-level fact and chip of a tile or panel.
 
-    def whole(key):  # a number chip needs the value of every benchmark
-        return all(v[key] is not None for v in variants)
-    summaries = _unique([v['summary'] for v in variants])
+    ``values`` has one entry for each shown benchmark of the dataset; ``None`` or ``''``
+    means that the benchmark does not state the value. ``show`` makes the text from the
+    stated values (a range of numbers, or a list of words in page order).
+
+    - Every benchmark states it and they agree: the single value.
+    - Every benchmark states it and they differ: the range or the list.
+    - Only some benchmarks state it: the same text with the qualifier
+      "(<stated> of <total> benchmarks)", so the page does not show it as a fact of the
+      whole dataset (``fact_text`` adds it).
+    - No benchmark states it: None, and the fact is left out.
+    """
+    stated = [value for value in values if value not in (None, '')]
+    if not stated:
+        return None
+    value = show(stated)
+    if value in (None, '', []):
+        return None
+    return {'value': value, 'stated': len(stated), 'total': len(values)}
+
+
+def fact_qualifier(fact, short=False):
+    """The qualifier of a fact that only some benchmarks state, else ``''``; ``short`` for a tile."""
+    if not fact or fact['stated'] == fact['total']:
+        return ''
+    return f"({fact['stated']} of {fact['total']}{'' if short else ' benchmarks'})"
+
+
+def fact_text(fact, join=' · ', short=False):
+    """Text of a fact of ``dataset_fact`` with its qualifier."""
+    if not fact:
+        return None
+    value = fact['value']
+    text = join.join(value) if isinstance(value, list) else value
+    return f'{text} {fact_qualifier(fact, short)}'.strip()
+
+
+def _words(fact):
+    """The stated words of a list fact, for the search text and the counts."""
+    return list(fact['value']) if fact and isinstance(fact['value'], list) else []
+
+
+def _facts(variants):
+    def fact(key, show):
+        return dataset_fact([v[key] for v in variants], show)
+
+    def regions(stated):
+        ordered = [r for r in REGION_ORDER if r in stated] + _unique([r for r in stated if r not in REGION_ORDER])
+        return [display_label(r) for r in ordered]
+
+    def species(stated):
+        return [display_label(s) for s in sorted(_unique(stated), key=lambda s: (s not in SPECIES_ORDER, s))]
+
+    def summary(stated):  # prose has no range or list: it shows only when every benchmark agrees
+        texts = _unique(stated)
+        return texts[0] if len(texts) == 1 and len(stated) == len(variants) else None
+    tokens = [token for token, _ in PUBLIC_WORDS]
     return {
-        'regions': [display_label(r) for r in regions],
-        'species': [display_label(s) for s in sorted(_unique([v['species'] for v in variants]),
-                                                    key=lambda s: (s not in SPECIES_ORDER, s))],
+        'regions': fact('region', regions),
+        'species': fact('species', species),
         'species_tokens': _unique([v['species'] for v in variants]),
-        'methods': _unique([v['method'] for v in variants]),
-        'metrics': _unique([v['metric'] for v in variants]),
-        'paradigm': max(paradigms, key=paradigms.count) if paradigms else None,
-        'subjects': _range([v['subjects'] for v in variants], 'subjects') if whole('subjects') else None,
-        'stimuli': _range([v['stimuli'] for v in variants], 'stimuli') if whole('stimuli') else None,
-        'degrees': _range([v['degrees'] for v in variants]),
-        'sites': _range([v['sites'] for v in variants]),
-        'citations': _unique([re.sub(r' \(data\)$', '', v['citation']) for v in variants if v['citation']]),
-        'summary': summaries[0] if len(summaries) == 1 and all(v['summary'] for v in variants) else None,
-        'public': public_chip([v['public'] for v in variants]),
+        'methods': fact('method', _unique),
+        'metrics': fact('metric', _unique),
+        'paradigm': fact('paradigm', _unique),
+        'subjects': fact('subjects', lambda stated: _range(stated, 'subjects')),
+        'stimuli': fact('stimuli', lambda stated: _range(stated, 'stimuli')),
+        'degrees': fact('degrees', lambda stated: _range(stated) and _range(stated) + '°'),
+        'sites': fact('sites', _range),
+        'citations': fact('citation', lambda stated: _unique([re.sub(r' \(data\)$', '', c) for c in stated])),
+        'summary': fact('summary', summary),
+        'public': dataset_fact([v['public'] if v['public'] in tokens else None for v in variants], public_chip),
         'groups': _unique([v['group'] for v in variants]),
         'no_card': sum(1 for v in variants if not v['has_card']),
         'stimuli_vary': len(_unique([v['stimuli'] for v in variants])) > 1,
@@ -289,24 +339,30 @@ def _facts(variants):
 def _chips(kind, facts, plural):
     chips = []
 
-    def add(text, title, css=''):
+    def add(fact, title, css='', text=None):
+        text = text or fact_text(fact, short=True)
+        if fact and fact['stated'] < fact['total']:
+            title += f" (stated by {fact['stated']} of {fact['total']} benchmarks)"
         if text:
             chips.append({'text': text, 'title': title, 'css': css})
-    add(' · '.join(facts['species']), 'Species')
+    add(facts['species'], 'Species')
     if kind == 'behavioral':
         add(facts['paradigm'], 'Behavioral task')
     else:
-        add(' · '.join(facts['regions']), 'Brain region')
-        add(' · '.join(facts['methods']), 'Recording method')
-    metrics = facts['metrics']
-    add(f'{len(metrics)} metrics' if len(metrics) > 2 else ' · '.join(metrics), 'Metric: ' + ', '.join(metrics))
+        add(facts['regions'], 'Brain region')
+        add(facts['methods'], 'Recording method')
+    metrics = _words(facts['metrics'])
+    if metrics:
+        many = len(metrics) > 2 and dict(facts['metrics'], value=f'{len(metrics)} metrics')
+        add(many or facts['metrics'], 'Metric: ' + ', '.join(metrics))
     add(facts['subjects'], 'Number of subjects')
     if kind == 'behavioral':
         add(facts['stimuli'], 'Number of stimuli')
     if facts['public']:
-        add(facts['public'][0], 'Is the data public?', facts['public'][1])
+        text, css = facts['public']['value']
+        add(dict(facts['public'], value=text), 'Is the data public?', css)
     if plural and len(facts['groups']) > 1:
-        add(f"{len(facts['groups'])} {plural}", f"This dataset has {len(facts['groups'])} {plural}")
+        add(None, f"This dataset has {len(facts['groups'])} {plural}", text=f"{len(facts['groups'])} {plural}")
     return chips
 
 
@@ -352,25 +408,26 @@ def _family(title, kind, variants, group_label, plural):
         heading = f'{group_label}: {name} · {len(members)}' if name and len(names) > 1 else None
         groups.append(dict(layout(members), heading=heading))
     panel_facts = [(label, value) for label, value in (
-        ('Subjects', facts['subjects']), ('Stimuli', facts['stimuli']),
-        ('Visual degrees', facts['degrees'] and facts['degrees'] + '°'),
-        ('Recording sites', facts['sites']), ('Metrics', ', '.join(facts['metrics'])),
-        ('Citation', '; '.join(facts['citations']))) if value]
+        ('Subjects', fact_text(facts['subjects'])), ('Stimuli', fact_text(facts['stimuli'])),
+        ('Visual degrees', fact_text(facts['degrees'])), ('Recording sites', fact_text(facts['sites'])),
+        ('Metrics', fact_text(facts['metrics'], ', ')), ('Citation', fact_text(facts['citations'], '; ')))
+        if value]
     note = 'No curated metadata.' if not curated else \
         f"{facts['no_card']} of {len(variants)} benchmarks have no card yet." if facts['no_card'] else None
-    citations = facts['citations']
-    search = [title, ' '.join(prefixes), ' '.join(citations), ' '.join(facts['methods']),
-              ' '.join(facts['metrics']), facts['paradigm'] or '', ' '.join(facts['species']),
-              ' '.join(facts['regions'])] + [v['identifier'] for v in variants]
+    citations = _words(facts['citations'])
+    search = [title, ' '.join(prefixes)] + [' '.join(_words(facts[key])) for key in (
+        'citations', 'methods', 'metrics', 'paradigm', 'species', 'regions')] + [v['identifier'] for v in variants]
     n = len(variants)
     return {
         'title': title, 'aka': ', '.join(aka), 'kind': kind, 'kind_label': KIND_LABELS[kind],
         'n': n, 'label': '1 benchmark' if n == 1 else f'{n} benchmarks',
         'button': 'Details' if n == 1 else f'{n} benchmarks',
         'curated': curated,
+        # the qualifier is its own part of the line, so that the cut of a long citation keeps it
         'citation': citations[0] + (f' +{len(citations) - 1}' if len(citations) > 1 else '') if citations else '',
+        'citation_note': fact_qualifier(facts['citations'], short=True),
         'ident': _ident(variants, prefixes),
-        'summary': facts['summary'],
+        'summary': facts['summary'] and facts['summary']['value'],
         'chips': _chips(kind, facts, plural) if curated else [],
         'facts': panel_facts, 'note': note, 'groups': groups,
         'species': ' '.join(facts['species_tokens']),

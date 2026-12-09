@@ -15,8 +15,9 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
 from benchmarks.benchmark_metadata import families as families_module
-from benchmarks.benchmark_metadata.families import (build_families, family_key, layout, page_counts,
-                                                    public_chip, short_method, short_metric)
+from benchmarks.benchmark_metadata.families import _range
+from benchmarks.benchmark_metadata.families import (build_families, dataset_fact, fact_text, family_key, layout,
+                                                    page_counts, public_chip, short_method, short_metric)
 from benchmarks.benchmark_metadata.paths import PATH_SETS
 from benchmarks.models import BenchmarkInstance, BenchmarkMetadataRecord, BenchmarkType, User
 from benchmarks.tests.test_benchmark_card import core_blocked, stored_field
@@ -121,19 +122,6 @@ class DatasetRuleTests(SimpleTestCase):
         self.assertTrue(all(not f['curated'] and f['kind'] == 'engineering' for f in out))
         self.assertEqual([f['title'] for f in out], ['ExNet', 'ExNet-C'])
 
-    def test_number_chips_need_every_benchmark_and_summary_must_agree(self):
-        benchmarks = [bench('Ex2019.IT-a', 1), bench('Ex2019.V1-a', 2)]
-        records = {'ex2019.it-a': rec('Ex2019', subjects=4, brain_region='it', summary='One'),
-                   'ex2019.v1-a': rec('Ex2019', brain_region='v1', summary='Two')}
-        family = tiles(benchmarks, records)['Ex2019']
-        self.assertIsNone(family['summary'])
-        self.assertNotIn('4 subjects', [c['text'] for c in family['chips']])
-        records['ex2019.v1-a'].update(subjects=10, summary='One')
-        family = tiles(benchmarks, records)['Ex2019']
-        self.assertEqual(family['summary'], 'One')
-        self.assertIn('4–10 subjects', [c['text'] for c in family['chips']])
-        self.assertIn('V1 · IT', [c['text'] for c in family['chips']])
-
     def test_public_chip_is_the_only_place_of_the_rule(self):
         self.assertEqual(public_chip(['yes', 'yes']), ('Public data', ''))
         self.assertEqual(public_chip(['no']), ('Private data', 'is-private'))
@@ -165,6 +153,84 @@ class DatasetRuleTests(SimpleTestCase):
         family = tiles([bench('ExLong2026-a', 1)], {'exlong2026-a': rec(long_name)})[long_name]
         self.assertEqual(family['title'], long_name)
         self.assertTrue(family['slug'].startswith('ds-ex'))
+
+
+class DatasetFactRuleTests(SimpleTestCase):
+    """One rule for every dataset-level fact and chip (``families.dataset_fact``)."""
+    BENCHMARKS = [bench('Ex2019.IT-a', 1), bench('Ex2019.V1-a', 2), bench('Ex2019.V4-a', 3)]
+
+    def family(self, *values):
+        records = {b['identifier'].lower(): rec('Ex2019', **v) for b, v in zip(self.BENCHMARKS, values)}
+        return tiles(self.BENCHMARKS, records)['Ex2019']
+
+    def chips(self, family):
+        return [c['text'] for c in family['chips']]
+
+    def test_the_rule_on_plain_values(self):
+        self.assertEqual(fact_text(dataset_fact([4, 4, 4], _range)), '4')
+        self.assertEqual(fact_text(dataset_fact([4, 10, 6], _range)), '4–10')
+        self.assertEqual(fact_text(dataset_fact(['a', 'b', 'a'], lambda s: sorted(set(s))), ', '), 'a, b')
+        self.assertEqual(fact_text(dataset_fact([4, None, ''], _range)), '4 (1 of 3 benchmarks)')
+        self.assertEqual(fact_text(dataset_fact([4, None, 4], _range), short=True), '4 (2 of 3)')
+        self.assertIsNone(dataset_fact([None, '', None], _range))
+        self.assertIsNone(fact_text(None))
+
+    def test_all_state_and_agree_gives_the_single_value(self):
+        same = dict(subjects=4, stimulus_count=100, degrees=8, sites=50, metric='PLS', modality='Utah array',
+                    brain_region='it', citation='A 2019', summary='One', data_public='yes', species='macaque')
+        family = self.family(same, same, same)
+        for chip in ('Macaque', 'IT', 'Utah array', 'PLS', '4 subjects', 'Public data'):
+            self.assertIn(chip, self.chips(family))
+        self.assertEqual(dict(family['facts']), {
+            'Subjects': '4 subjects', 'Stimuli': '100 stimuli', 'Visual degrees': '8°', 'Recording sites': '50',
+            'Metrics': 'PLS', 'Citation': 'A 2019'})
+        self.assertEqual((family['summary'], family['citation']), ('One', 'A 2019'))
+
+    def test_all_state_and_differ_gives_the_range_or_the_list(self):
+        family = self.family(
+            dict(subjects=4, degrees=5, sites=10, metric='PLS', brain_region='it', data_public='no', species='human',
+                 citation='A 2019', summary='One'),
+            dict(subjects=10, degrees=8, sites=30, metric='RSA', brain_region='v1', data_public='yes',
+                 species='macaque', citation='B 2020', summary='Two'),
+            dict(subjects=6, degrees=8, sites=20, metric='PLS', brain_region='v4', data_public='yes',
+                 species='human', citation='A 2019', summary='One'))
+        for chip in ('Human · Macaque', 'V1 · V4 · IT', 'PLS · RSA', '4–10 subjects', '2 public · 1 private'):
+            self.assertIn(chip, self.chips(family))
+        facts = dict(family['facts'])
+        self.assertEqual((facts['Visual degrees'], facts['Recording sites']), ('5–8°', '10–30'))
+        self.assertEqual((facts['Metrics'], facts['Citation']), ('PLS, RSA', 'A 2019; B 2020'))
+        self.assertEqual(family['citation'], 'A 2019 +1')
+        self.assertIsNone(family['summary'])  # prose has no list: it shows only when all agree
+
+    def test_some_state_gives_the_qualifier(self):
+        family = self.family(
+            dict(subjects=4, degrees=4, sites=10, metric='PLS', brain_region='v1', citation='A 2019', summary='One'),
+            dict(data_public=None, species=None), dict(data_public=None, species=None))
+        for chip in ('Human (1 of 3)', 'V1 (1 of 3)', 'PLS (1 of 3)', '4 subjects (1 of 3)', 'Public data (1 of 3)'):
+            self.assertIn(chip, self.chips(family))
+        chip = next(c for c in family['chips'] if c['text'] == 'V1 (1 of 3)')
+        self.assertEqual(chip['title'], 'Brain region (stated by 1 of 3 benchmarks)')
+        self.assertEqual(dict(family['facts']), {
+            'Subjects': '4 subjects (1 of 3 benchmarks)', 'Visual degrees': '4° (1 of 3 benchmarks)',
+            'Recording sites': '10 (1 of 3 benchmarks)', 'Metrics': 'PLS (1 of 3 benchmarks)',
+            'Citation': 'A 2019 (1 of 3 benchmarks)'})
+        self.assertEqual((family['citation'], family['citation_note']), ('A 2019', '(1 of 3)'))
+        self.assertIsNone(family['summary'])
+
+    def test_none_state_leaves_the_fact_out(self):
+        empty = dict(data_public=None, species=None, summary=None)
+        family = self.family(empty, empty, empty)
+        self.assertEqual((family['chips'], family['facts']), ([], []))
+        self.assertEqual((family['summary'], family['citation']), (None, ''))
+        self.assertTrue(family['curated'])
+
+    def test_behavioral_task_follows_the_rule(self):
+        benchmarks = [bench('Ex2022-a', 1), bench('Ex2022-b', 2)]
+        records = {'ex2022-a': rec('Ex2022', 'behavioral', paradigm='2-AFC', stimulus_count=10),
+                   'ex2022-b': rec('Ex2022', 'behavioral', paradigm='4-AFC')}
+        chips = [c['text'] for c in tiles(benchmarks, records)['Ex2022']['chips']]
+        self.assertIn('2-AFC · 4-AFC', chips)
+        self.assertIn('10 stimuli (1 of 2)', chips)
 
 
 class LayoutTests(SimpleTestCase):

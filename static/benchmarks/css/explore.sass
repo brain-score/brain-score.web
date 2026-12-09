@@ -173,12 +173,18 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
     .caret
       transform: rotate(180deg)
 .explore-cite
+  display: flex
+  gap: .25em
   margin-top: .1rem
   font-size: .78rem
   color: $mc-label
-  overflow: hidden
-  text-overflow: ellipsis
   white-space: nowrap
+  > span:first-child
+    min-width: 0
+    overflow: hidden
+    text-overflow: ellipsis
+  .explore-cite-note
+    flex-shrink: 0
 .explore-ident
   font-family: $ex-mono
   font-size: .72rem
