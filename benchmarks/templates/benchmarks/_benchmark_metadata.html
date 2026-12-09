@@ -10,18 +10,16 @@ requests and are auto-escaped; never mark one safe.
 {% with card=benchmark_card.card %}
 <section class="box model-card-section model-metadata benchmark-card" data-benchmark-card>
     <div class="mc-heading">
-        <div>
-            <p class="mc-kicker">Curated metadata &middot; {{ card.template }} benchmark</p>
-            <h2 class="title is-3 mc-title">{{ card.dataset }}</h2>
-        </div>
+        {# The short summary is in the banner (Layout round 4); the eyebrow is the h2 of the card. #}
+        <h2 class="mc-kicker bmc-card-heading">Curated metadata &middot; {{ card.template }} benchmark</h2>
         {% include "benchmarks/_metadata_actions.html" with model_metadata=benchmark_card.schema schema_only=True %}
     </div>
 
-    {% if card.summary.headline %}
-        <div class="bmc-headline" data-summary>{{ card.summary.headline }}{% include "benchmarks/_mc_field_dot.html" with source=card.summary.dot %}</div>
-    {% endif %}
+    {# The status dot of /common/summary stays in the card, after its description. #}
     {% if card.summary.paragraph %}
-        <p class="mc-panel-lede bmc-summary" data-summary-paragraph>{{ card.summary.paragraph|linebreaksbr }}</p>
+        <div class="mc-panel-lede bmc-summary" data-summary-paragraph>{{ card.summary.paragraph|linebreaksbr }}{% include "benchmarks/_mc_field_dot.html" with source=card.summary.dot %}</div>
+    {% elif card.summary.dot.status == 'probable' or card.summary.dot.status == 'uncertain' %}
+        <div class="mc-note bmc-summary" data-summary-paragraph>Summary in the banner{% include "benchmarks/_mc_field_dot.html" with source=card.summary.dot %}</div>
     {% endif %}
     {% if card.version_notice %}
         <p class="mc-note bmc-version-notice" data-version-notice>{{ card.version_notice }}</p>

@@ -263,6 +263,29 @@ class BenchmarkCardPageTests(TestCase):
         self.assertIn('No curated metadata for this benchmark.', html)
         self.assertNotIn('data-path=', html)
 
+    def test_short_summary_is_in_the_banner_and_not_in_the_card(self):
+        html = self.page('W2CardNeural2026.V1-pls')
+        banner = html[html.index('<h1 class="title">'):html.index('Find on GitHub')]
+        self.assertIn('<p class="benchmark-banner-summary" data-banner-summary>A neural test card</p>', banner)
+        self.assertEqual(html.count('A neural test card'), 1)
+        card = html[html.index('data-benchmark-card'):html.index('data-key-facts')]
+        # No dataset heading in the card; the eyebrow is its h2, the next heading is the h3.
+        self.assertNotIn('mc-title', card)
+        self.assertIn('<h2 class="mc-kicker bmc-card-heading">Curated metadata &middot; Neural benchmark</h2>', card)
+        self.assertIn('<h3 class="title is-5 mc-panel-title bmc-glance-title">At-a-glance</h3>', card)
+        # The dataset value still shows in At-a-glance.
+        self.assertIn('W2Card2026', html[html.index('data-key-facts'):html.index('data-benchmark-details')])
+
+    def test_banner_summary_escapes_and_is_absent_without_a_card(self):
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardNeural2026.V1-pls')
+        record.fields['/common/summary']['value'] = '<b>bold</b> & co'
+        record.save(update_fields=['fields'])
+        html = self.page('W2CardNeural2026.V1-pls')
+        self.assertIn('data-banner-summary>&lt;b&gt;bold&lt;/b&gt; &amp; co</p>', html)
+        for identifier in ('W2CardMinimum2026-cv', 'W2CardNothing2026-none'):
+            with self.subTest(identifier=identifier):
+                self.assertNotIn('data-banner-summary', self.page(identifier))
+
     def test_alias_record_shows_on_the_page_of_its_score_identifier(self):
         html = self.page('W2CardAlias2026.V1.public-pls')
         self.assertIn('data-benchmark-card', html)
@@ -336,7 +359,7 @@ class BenchmarkCardPageTests(TestCase):
 
     def test_layout_summary_then_key_facts_then_details(self):
         html = self.page('W2CardNeural2026.V1-pls')
-        headline = html.index('data-summary>A neural test card')
+        headline = html.index('data-banner-summary>A neural test card</p>')
         key_facts = html.index('data-key-facts')
         details = html.index('data-benchmark-details')
         self.assertLess(headline, key_facts)
@@ -440,7 +463,7 @@ class BenchmarkCardPageTests(TestCase):
 
     def test_schema_badge_and_dialog_show_the_published_entry(self):
         html = self.page('W2CardNeural2026.V1-pls')
-        heading = html[html.index('data-benchmark-card'):html.index('data-summary')]
+        heading = html[html.index('data-benchmark-card'):html.index('data-key-facts')]
         self.assertIn('data-schema-open', heading)
         self.assertIn('>Schema v2.0</button>', heading)
         details = html[html.index('id="bmc-details-dialog"'):]
@@ -687,7 +710,8 @@ class CoreBlockedPageTests(TestCase):
     def test_benchmark_page_with_a_card(self):
         html = self.get(f"/benchmark/vision/{self.benchmarks['W2NoCoreCard2026.V1-pls'].id}")
         self.assertIn('data-benchmark-card', html)
-        self.assertIn('A card stored without core', html)
+        self.assertIn('data-banner-summary>A card stored without core</p>', html)
+        self.assertEqual(html.count('A card stored without core'), 1)
         self.assertIn('2,560 stimuli', html)
         self.assertIn('168 units', html)
         self.assertIn('data-missing="not_applicable"', html)
@@ -703,6 +727,7 @@ class CoreBlockedPageTests(TestCase):
     def test_benchmark_page_with_a_minimum_record(self):
         html = self.get(f"/benchmark/vision/{self.benchmarks['W2NoCoreMinimum2026-cv'].id}")
         self.assertIn('No curated metadata for this benchmark.', html)
+        self.assertNotIn('data-banner-summary', html)
 
     def test_benchmark_page_with_no_record(self):
         html = self.get(f"/benchmark/vision/{self.benchmarks['W2NoCoreNothing2026-none'].id}")

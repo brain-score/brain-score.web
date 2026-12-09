@@ -18,6 +18,10 @@
 
 {% block banner %}
     <h1 class="title">{{ benchmark.benchmark_type.identifier }}</h1>
+    {# Short summary of the curated card (/common/summary), as text; none without a card. #}
+    {% if benchmark_card.state == 'card' and benchmark_card.card.summary.headline %}
+        <p class="benchmark-banner-summary" data-banner-summary>{{ benchmark_card.card.summary.headline }}</p>
+    {% endif %}
     <p>
         {# Paper #}
         {% if reference_identifier %}
