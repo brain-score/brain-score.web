@@ -10,22 +10,26 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
 
-from benchmarks.model_metadata.github import GitHub, ProposalError, domains
+from benchmarks.model_metadata.github import GitHub, ProposalError, domains, kind_target
+from benchmarks.model_metadata.kinds import MODEL
 from benchmarks.model_metadata.monitoring import report_run
 from benchmarks.model_metadata.synchronization import DryRunState, RedisState, sync_domain, timestamp
 
-LOCK_ID = 67256021
+LOCK_ID = MODEL.sync_lock_id
 
 
 class Command(BaseCommand):
     help = "Synchronize merged metadata PRs using the deployed database, App and shared cache."
+    kind = MODEL
+    lock_id = LOCK_ID
 
     def add_arguments(self, parser):
         parser.add_argument("--dry-run", action="store_true")
         parser.add_argument("--since", help="Explicit UTC start for a read-only dry run")
 
     def handle(self, *args, **options):
-        if not options["dry_run"] and not getattr(settings, "MODEL_METADATA_SYNC_ENABLED", False):
+        kind = self.kind
+        if not options["dry_run"] and not getattr(settings, kind.enabled_setting, False):
             self.stdout.write("Metadata synchronization disabled.")
             return
         if options["since"] and not options["dry_run"]:
@@ -33,7 +37,7 @@ class Command(BaseCommand):
         monitor = not options["dry_run"]
         success = False
         try:
-            start = timestamp(options["since"] or getattr(settings, "MODEL_METADATA_SYNC_START_AT", ""))
+            start = timestamp(options["since"] or getattr(settings, kind.start_setting, ""))
             now = datetime.now(timezone.utc)
             if start > now:
                 raise ProposalError("Synchronization start time is in the future.")
@@ -46,7 +50,7 @@ class Command(BaseCommand):
                     raise ProposalError("Synchronization database does not match the configured target.")
                 cursor.execute("SET lock_timeout = '10s'")
                 cursor.execute("SET statement_timeout = '120s'")
-                cursor.execute("SELECT pg_try_advisory_lock(%s)", [LOCK_ID])
+                cursor.execute("SELECT pg_try_advisory_lock(%s)", [self.lock_id])
                 acquired = cursor.fetchone()[0]
             if not acquired:
                 monitor = False
@@ -54,16 +58,19 @@ class Command(BaseCommand):
                 return
             try:
                 # Direct Redis operations fail closed even if cache IGNORE_EXCEPTIONS is enabled.
-                state = DryRunState() if options["dry_run"] else RedisState(caches["redis"])
+                state = (DryRunState() if options["dry_run"]
+                         else RedisState(caches["redis"], kind.state_key))
                 registry = domains()
                 if not registry:
                     raise ProposalError("No metadata repositories are configured.")
                 reports = []
                 for domain, config in registry.items():
                     try:
+                        if kind is not MODEL:
+                            kind_target(domain, kind)
                         with GitHub.reader(config) as github:
                             reports.append(sync_domain(domain, config, github, state, start, now,
-                                                       self.publish, dry_run=options["dry_run"]))
+                                                       self.publish, dry_run=options["dry_run"], kind=kind))
                     except Exception as exc:
                         reports.append({"domain": domain, "errors": [{"error": type(exc).__name__}]})
                 self.stdout.write(json.dumps(reports, sort_keys=True))
@@ -71,7 +78,7 @@ class Command(BaseCommand):
                     raise CommandError("Metadata synchronization has failed PRs; cursors retained for retry.")
             finally:
                 with connection.cursor() as cursor:
-                    cursor.execute("SELECT pg_advisory_unlock(%s)", [LOCK_ID])
+                    cursor.execute("SELECT pg_advisory_unlock(%s)", [self.lock_id])
             success = True
         except CommandError:
             raise
@@ -79,18 +86,22 @@ class Command(BaseCommand):
             raise CommandError("Metadata synchronization failed: " + type(exc).__name__) from None
         finally:
             if monitor:
-                report_run(success)
+                if kind is MODEL:
+                    # The model metric keeps its name and its one dimension.
+                    report_run(success)
+                else:
+                    report_run(success, kind.metric_name)
 
-    @staticmethod
+    @classmethod
     def publish(
-        domain: str, number: int, github: GitHub, paths: list[str] | None = None
+        cls, domain: str, number: int, github: GitHub, paths: list[str] | None = None
     ) -> list[dict]:
         previous = os.environ.get("METADATA_PUBLISH_GITHUB_TOKEN")
         os.environ["METADATA_PUBLISH_GITHUB_TOKEN"] = github.session.headers["Authorization"].split(" ", 1)[1]
         try:
             output = StringIO()
             call_command(
-                "publish_model_metadata_pr",
+                cls.kind.publish_command,
                 domain=domain,
                 pr=number,
                 paths=paths,

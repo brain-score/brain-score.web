@@ -9,7 +9,8 @@ NAMESPACE = "BrainScore/MetadataSynchronization"
 logger = logging.getLogger(__name__)
 
 
-def report_run(success):
+def report_run(success, metric_name="RunSuccessful"):
+    """Send one sample; the benchmark sync passes ``BenchmarkRunSuccessful``."""
     if not getattr(settings, "MODEL_METADATA_SYNC_METRICS_ENABLED", False):
         return
     try:
@@ -20,7 +21,7 @@ def report_run(success):
         client = boto3.client("cloudwatch", region_name=region,
                               config=Config(connect_timeout=3, read_timeout=3, retries={"max_attempts": 0}))
         client.put_metric_data(Namespace=NAMESPACE, MetricData=[{
-            "MetricName": "RunSuccessful",
+            "MetricName": metric_name,
             "Dimensions": [{"Name": "Environment", "Value": environment}],
             "Value": 1 if success else 0,
             "Unit": "Count",

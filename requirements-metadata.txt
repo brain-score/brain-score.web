@@ -1,2 +1,2 @@
 # Core commit for the metadata contract. Bump it by PR.
-brainscore_core @ git+https://github.com/brain-score/core.git@a95e2a7fa30a7e99d845858d669b10373f2317ea
+brainscore_core @ git+https://github.com/brain-score/core.git@f25535e9b3de0760d8a0aad3a4d9684feb0de267

@@ -2,7 +2,7 @@ from django.contrib.auth.models import AbstractBaseUser
 from django.contrib.auth.models import BaseUserManager
 from django.contrib.auth.models import PermissionsMixin
 from django.db import models
-from django.db.models.functions import Lower
+from django.db.models.functions import Coalesce, Lower
 from django.utils.translation import gettext_lazy as _
 import json
 
@@ -788,4 +788,87 @@ class ModelMetadataRevision(models.Model):
 
     class Meta:
         db_table = 'brainscore_model_metadata_revision'
+        unique_together = (('publication', 'commit_sha'),)
+
+
+class BenchmarkMetadataRecord(models.Model):
+    """One published benchmark metadata entry; written only by the publisher.
+
+    Joined to ``BenchmarkType`` by text (domain, identifier or score_identifier),
+    never by a foreign key. ``fields`` is what core ``benchmarks.to_tables``
+    returns for a validated document.
+    """
+    id = models.BigAutoField(primary_key=True)
+    domain = models.CharField(max_length=32)
+    identifier = models.CharField(max_length=200)
+    score_identifier = models.CharField(max_length=200, null=True, default=None)
+    template = models.CharField(max_length=16)
+    dataset = models.CharField(max_length=200)
+    card_version = models.IntegerField(null=True, default=None)
+    summary = models.CharField(max_length=200, blank=True, default="")
+    overall_confidence = models.CharField(max_length=16, null=True, default=None)
+    has_card = models.BooleanField()
+    data_public = models.CharField(max_length=16, null=True, default=None)
+    recorded_data_access = models.CharField(max_length=16, null=True, default=None)
+    stimulus_access = models.CharField(max_length=16, null=True, default=None)
+    brainscore_access = models.CharField(max_length=16, null=True, default=None)
+    species = models.CharField(max_length=32, null=True, default=None)
+    brain_region = models.CharField(max_length=32, null=True, default=None)
+    tasks = models.JSONField(default=list)
+    stimulus_count = models.IntegerField(null=True, default=None)
+    recording_sites = models.CharField(max_length=200, null=True, default=None)
+    fields = models.JSONField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __repr__(self):
+        return generic_repr(self)
+
+    class Meta:
+        db_table = 'brainscore_benchmark_metadata'
+        unique_together = (('domain', 'identifier'),)
+        constraints = [
+            models.UniqueConstraint(Lower('domain'), Lower('identifier'),
+                                    name='benchmark_metadata_domain_identifier_ci'),
+            models.UniqueConstraint(Lower('domain'), Lower(Coalesce('score_identifier', 'identifier')),
+                                    name='benchmark_metadata_score_identifier_ci'),
+        ]
+
+
+class BenchmarkMetadataPublication(models.Model):
+    """Last repository-approved entry of one benchmark; written by the publisher.
+
+    A row is never deleted. ``removed_at`` is set when the benchmark leaves its
+    file and cleared when it comes back.
+    """
+    domain = models.CharField(max_length=200)
+    identifier = models.CharField(max_length=200)
+    repository = models.CharField(max_length=200)
+    path = models.CharField(max_length=1000)
+    commit_sha = models.CharField(max_length=40)
+    blob_sha = models.CharField(max_length=40)
+    pull_request = models.PositiveIntegerField()
+    document = models.JSONField()
+    published_at = models.DateTimeField(auto_now=True)
+    removed_at = models.DateTimeField(null=True, default=None)
+
+    class Meta:
+        db_table = 'brainscore_benchmark_metadata_publication'
+        constraints = [models.UniqueConstraint(Lower('domain'), Lower('identifier'),
+                                               name='metadata_publication_benchmark_ci')]
+
+
+class BenchmarkMetadataRevision(models.Model):
+    """Immutable publication audit; ``document`` is null for a removal."""
+    publication = models.ForeignKey(BenchmarkMetadataPublication, on_delete=models.PROTECT,
+                                    related_name='revisions')
+    commit_sha = models.CharField(max_length=40)
+    pull_request = models.PositiveIntegerField()
+    document = models.JSONField(null=True)
+    override_reviewer = models.CharField(max_length=100, blank=True)
+    reviewer = models.CharField(max_length=100, blank=True)
+    merged_by = models.CharField(max_length=100, blank=True)
+    published_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'brainscore_benchmark_metadata_revision'
         unique_together = (('publication', 'commit_sha'),)

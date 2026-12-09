@@ -2,10 +2,12 @@ import json
 import os
 from django.core.management.base import BaseCommand, CommandError
 from benchmarks.model_metadata.github import GitHub, ProposalError
+from benchmarks.model_metadata.kinds import MODEL
 
 
 class Command(BaseCommand):
     help = "Publish validated model metadata authorized by a merged domain-repository PR."
+    kind = MODEL
 
     def add_arguments(self, parser):
         parser.add_argument("--domain", required=True)
@@ -33,6 +35,7 @@ class Command(BaseCommand):
                 options["pr"],
                 GitHub(token, read_only=True),
                 paths=options["paths"],
+                kind=self.kind,
             )
         except (ProposalError, MetadataError) as exc:
             raise CommandError(str(exc)) from exc
@@ -43,7 +46,7 @@ class Command(BaseCommand):
             from benchmarks.utils import invalidate_domain_cache
 
             with connection.cursor() as cursor:
-                cursor.execute("REFRESH MATERIALIZED VIEW mv_final_model_context")
+                cursor.execute("REFRESH MATERIALIZED VIEW " + self.kind.view)
             refresh = invalidate_domain_cache(options["domain"])
             if refresh.get("status") != "success":
                 raise CommandError("Metadata is published, but shared cache refresh failed. Retry publication.")
