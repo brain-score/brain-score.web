@@ -1,5 +1,5 @@
 {% extends "benchmarks/components/app-view.html" %}
-{% load static %}
+{% load static compress %}
 
 
 {% block banner %}
@@ -7,21 +7,50 @@
 {% endblock %}
 
 
-{% block content %}
+{# Full width, as the compare page: the page has no info column. #}
+{% block main_content %}
+<div class="explore-page">
     <script src="{% static 'benchmarks/js/components/tooltip.js' %}"></script>
-    <div class="columns">
-        <div class="column">
-            <div class="banner box benchmark-box">
-                <h2 class="title is-title-2">{{ benchmarks|length }} public Benchmarks</h2>
-            </div>
-
-            <div>
-                {% for benchmark in benchmarks %}
-                    <a class="tag benchmark-tag" href="{% url 'benchmark-view' domain benchmark.id %}">{{ benchmark.benchmark_type__identifier }}</a>
+    {% compress js %}
+    <script defer src="{% static 'benchmarks/js/explore.js' %}"></script>
+    {% endcompress %}
+    {# Dataset tiles (explore design, round 4): every shown benchmark is a visible type with an instance. #}
+    <section class="explore-benchmarks" aria-labelledby="explore-benchmarks-title" data-explore>
+        <div class="explore-head">
+            <h2 class="title is-4" id="explore-benchmarks-title">Benchmarks</h2>
+            <span class="explore-counts" data-explore-counts aria-live="polite">{{ counts.datasets }} dataset{{ counts.datasets|pluralize }} · {{ counts.benchmarks }} benchmark{{ counts.benchmarks|pluralize }}</span>
+        </div>
+        <p class="explore-sub">One tile for each dataset. Open a tile to see its benchmarks, then click through to the full card.</p>
+        {# The filters need the script; without it every tile shows and each opens by its link. #}
+        <div class="explore-toolbar" data-explore-toolbar hidden>
+            <div class="explore-pills" role="group" aria-label="Benchmark type">
+                <button type="button" class="explore-pill" data-explore-kind="all" aria-pressed="true">All<span class="n">{{ counts.datasets }}</span></button>
+                {% for pill in counts.pills %}
+                <button type="button" class="explore-pill" data-explore-kind="{{ pill.kind }}" aria-pressed="false">{{ pill.label }}<span class="n">{{ pill.count }}</span></button>
                 {% endfor %}
             </div>
+            <input class="explore-search" type="search" data-explore-search placeholder="Search name, region, metric, citation" aria-label="Search datasets">
+            <select class="explore-select" data-explore-species aria-label="Species">
+                <option value="">All species</option>
+                {% for option in species_options %}<option value="{{ option.value }}">{{ option.label }}</option>{% endfor %}
+            </select>
+            <select class="explore-select" data-explore-sort aria-label="Order">
+                <option value="type">Order: type, then name</option>
+                <option value="benchmarks">Order: most benchmarks</option>
+            </select>
         </div>
-        <div class="column">
+        <div class="explore-grid" data-explore-grid>
+            {% for family in families %}
+                {% include "benchmarks/explore/_tile.html" %}
+                {% include "benchmarks/explore/_panel.html" %}
+            {% empty %}
+                <p class="explore-sub">No benchmarks in this domain.</p>
+            {% endfor %}
+        </div>
+        <p class="explore-sub" data-explore-none hidden>No dataset matches the filters.</p>
+    </section>
+
+    <section class="explore-models">
             <div class="banner box model-box">
                 <h2 class="title is-title-2">{{ total_model_count }} public Models</h2>
             </div>
@@ -54,6 +83,6 @@
                     {% endfor %}
                 </div>
             </div>
-        </div>
-    </div>
+    </section>
+</div>
 {% endblock %}

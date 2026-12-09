@@ -1,8 +1,74 @@
+from django.db.models import F
+from django.db.models.fields.json import KeyTextTransform, KeyTransform
+from django.db.models.functions import Coalesce, Lower
 from django.shortcuts import render
 
-from benchmarks.models import Model, BenchmarkInstance
+from benchmarks.benchmark_metadata.families import build_families, page_counts, species_options
+from benchmarks.models import BenchmarkInstance, BenchmarkMetadataRecord, BenchmarkType, Model
+from ..utils import cache_page_for_anonymous
+
+# The seven values of ``fields`` that the tiles use; the rest of ``fields`` (sources,
+# notes, status) stays in the database. Each path is a path of ``paths.PATH_SETS``.
+FIELD_VALUES = {
+    'metric': '/common/metric_type',
+    'modality': '/recording/modality',
+    'subjects': '/subjects/number_of_subjects',
+    'paradigm': '/experimental_paradigm/paradigm',
+    'citation': '/common/citation',
+    'degrees': '/stimulus_presentation/visual_degrees',
+    'sites': '/recording/number_of_neurons_or_sites',
+}
+RECORD_COLUMNS = ('dataset', 'template', 'has_card', 'summary', 'data_public', 'species',
+                  'brain_region', 'stimulus_count')
 
 
+def shown_benchmarks(domain):
+    """The benchmarks of today's explore page: the latest instance of each visible type."""
+    return list(BenchmarkInstance.objects
+                .filter(benchmark_type__domain=domain, benchmark_type__visible=True)
+                .order_by('benchmark_type__identifier', '-version')
+                .distinct('benchmark_type__identifier')
+                .values('id', 'version', 'ceiling', identifier=F('benchmark_type__identifier')))
+
+
+def shown_records(domain, identifiers):
+    """The record values of the shown benchmarks, by lower score identifier (one query).
+
+    A record that joins no shown benchmark is not read. A field counts only when it is stated.
+    """
+    if not identifiers:
+        return {}
+    annotations = {}
+    for name, path in FIELD_VALUES.items():
+        annotations[f'f_{name}'] = KeyTransform('value', KeyTransform(path, 'fields'))
+        annotations[f'm_{name}'] = KeyTextTransform('missing', KeyTransform(path, 'fields'))
+    annotations['sites_unit'] = KeyTextTransform('unit', KeyTransform(FIELD_VALUES['sites'], 'fields'))
+    rows = (BenchmarkMetadataRecord.objects
+            .annotate(score_key=Lower(Coalesce('score_identifier', 'identifier')), **annotations)
+            .filter(domain__iexact=domain, score_key__in=[i.lower() for i in identifiers])
+            .values('score_key', 'sites_unit', *RECORD_COLUMNS, *annotations))
+    records = {}
+    for row in rows:
+        record = {column: row[column] for column in RECORD_COLUMNS}
+        for name in FIELD_VALUES:
+            stated = (row[f'm_{name}'] or 'stated') == 'stated'
+            record[name] = row[f'f_{name}'] if stated else None
+        record['sites_unit'] = row['sites_unit']
+        records[row['score_key']] = record
+    return records
+
+
+def benchmark_context(domain):
+    benchmarks = shown_benchmarks(domain)
+    records = shown_records(domain, [b['identifier'] for b in benchmarks])
+    parents = dict(BenchmarkType.objects.filter(domain=domain, visible=True)
+                   .values_list('identifier', 'parent_id'))
+    families = build_families(domain, benchmarks, records, parents)
+    return {'families': families, 'counts': page_counts(families),
+            'species_options': species_options(families)}
+
+
+@cache_page_for_anonymous(timeout=5 * 60)
 def view(request, domain):
     base_query = Model.objects.filter(domain=domain, public=True)
 
@@ -26,17 +92,11 @@ def view(request, domain):
 
     total_model_count = base_query.count()
 
-    benchmarks = (BenchmarkInstance.objects
-                  .filter(benchmark_type__domain=domain, benchmark_type__visible=True)
-                  .order_by('benchmark_type__identifier', '-version')
-                  .distinct('benchmark_type__identifier')
-                  .values('id', 'benchmark_type__identifier', 'version'))
-
     context = {
         'domain': domain,
         'reference_models': reference_models,
         'other_models': other_models,
         'total_model_count': total_model_count,
-        'benchmarks': benchmarks,
+        **benchmark_context(domain),
     }
     return render(request, 'benchmarks/explore.html', context)

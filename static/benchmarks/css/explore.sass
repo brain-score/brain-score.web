@@ -1,3 +1,4 @@
+// Explore page. Imported after model-card: the dataset tiles use the mc- look and variables.
 .benchmark-box
   background: $brainscore_green
 .model-box
@@ -9,3 +10,353 @@
   background-color: rgba($brainscore_green, .25) !important
 .model-tag
   background-color: rgba($brainscore_blue, .25) !important
+
+// ---------- dataset tiles ----------
+// The site rule ``section > :first-child`` adds 50 px above the first child of every section.
+.explore-page
+  padding: 0 .75rem
+  .explore-benchmarks > :first-child
+    margin-top: .5rem
+  .explore-panel > :first-child, .explore-models > :first-child
+    margin-top: 0
+
+$ex-neural: $brainscore_sky
+$ex-behavioral: #7a5cd6
+$ex-engineering: #66758f
+$ex-ink: $brainscore_gray4
+$ex-text: #55627a
+$ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace
+
+.explore-benchmarks
+  margin-bottom: 2.5rem
+  .kind-neural
+    --ex-type: #{$ex-neural}
+  .kind-behavioral
+    --ex-type: #{$ex-behavioral}
+  .kind-engineering, .kind-other
+    --ex-type: #{$ex-engineering}
+  .aka
+    font-weight: 500
+    color: $mc-label
+    font-size: .85em
+
+.explore-head
+  display: flex
+  align-items: baseline
+  flex-wrap: wrap
+  gap: 4px 14px
+  margin-bottom: 4px
+  .title
+    margin: 0 !important
+    color: $ex-ink
+.explore-counts, .explore-sub
+  color: $mc-label
+  font-size: .9rem
+.explore-sub
+  margin: 0 0 14px
+
+.explore-toolbar
+  display: flex
+  flex-wrap: wrap
+  gap: 10px 12px
+  align-items: center
+  margin-bottom: 16px
+  &[hidden]
+    display: none
+.explore-pills
+  display: flex
+  flex-wrap: wrap
+  gap: 6px
+.explore-pill
+  font: inherit
+  font-size: .82rem
+  font-weight: 600
+  cursor: pointer
+  white-space: nowrap
+  padding: .32rem .8rem
+  border-radius: 999px
+  border: 1px solid $mc-border
+  background: white
+  color: $ex-ink
+  .n
+    color: $mc-label
+    font-weight: 500
+    margin-left: .3rem
+  &[aria-pressed="true"]
+    background: $ex-ink
+    border-color: $ex-ink
+    color: white
+    .n
+      color: #cfd8e6
+.explore-search, .explore-select
+  font: inherit
+  font-size: .85rem
+  color: $ex-ink
+  background: white
+  border: 1px solid $mc-border
+  border-radius: 8px
+  padding: .36rem .65rem
+.explore-search
+  flex: 1 1 200px
+  min-width: 150px
+.explore-pill, .explore-open, .explore-close, .explore-cell, .explore-search, .explore-select, .explore-panel
+  &:focus-visible
+    outline: 2px solid $brainscore_sky
+    outline-offset: 2px
+
+// A panel follows its tile in the markup; dense packing lets the next tiles fill the row.
+.explore-grid
+  display: grid
+  grid-template-columns: repeat(3, minmax(0, 1fr))
+  gap: 14px
+  grid-auto-flow: row dense
+  @media (max-width: 1100px)
+    grid-template-columns: repeat(2, minmax(0, 1fr))
+  @media (max-width: 600px)
+    grid-template-columns: minmax(0, 1fr)
+
+.explore-tile
+  display: flex
+  flex-direction: column
+  min-width: 0
+  background: white
+  border: 1px solid $mc-border
+  border-top: 3px solid var(--ex-type)
+  border-radius: 10px
+  box-shadow: 0 1px 3px rgba(0, 27, 54, .06)
+  padding: .85rem .95rem .7rem
+  &[hidden]
+    display: none
+  &.is-open
+    box-shadow: 0 0 0 2px var(--ex-type)
+  h3
+    margin: .5rem 0 0
+    font-size: 1.08rem
+    font-weight: 700
+    line-height: 1.25
+    color: $ex-ink
+    overflow-wrap: anywhere
+.explore-tile-top
+  display: flex
+  justify-content: space-between
+  align-items: center
+  gap: 8px
+.explore-type
+  font-size: .64rem
+  font-weight: 700
+  letter-spacing: .08em
+  text-transform: uppercase
+  padding: .12rem .5rem
+  border-radius: 999px
+  color: var(--ex-type)
+  background: color-mix(in srgb, var(--ex-type) 12%, white)
+  border: 1px solid color-mix(in srgb, var(--ex-type) 35%, white)
+.explore-open
+  font: inherit
+  font-size: .76rem
+  font-weight: 700
+  cursor: pointer
+  white-space: nowrap
+  flex-shrink: 0
+  color: $ex-ink
+  background: white
+  border: 1px solid $mc-border
+  border-radius: 999px
+  padding: .2rem .65rem
+  &:hover
+    border-color: var(--ex-type)
+    color: $ex-ink
+  .caret
+    display: inline-block
+    transition: transform .15s
+  .is-open &
+    .caret
+      transform: rotate(180deg)
+.explore-cite
+  margin-top: .1rem
+  font-size: .78rem
+  color: $mc-label
+  overflow: hidden
+  text-overflow: ellipsis
+  white-space: nowrap
+.explore-ident
+  font-family: $ex-mono
+  font-size: .72rem
+  color: $mc-label
+  overflow-wrap: anywhere
+  margin-top: .1rem
+.explore-summary
+  font-size: .8rem
+  color: $ex-text
+  margin: .45rem 0 0
+  display: -webkit-box
+  -webkit-line-clamp: 2
+  -webkit-box-orient: vertical
+  overflow: hidden
+.explore-chips
+  display: flex
+  flex-wrap: wrap
+  gap: 5px
+  margin: .55rem 0 .15rem
+.explore-chip
+  font-size: .72rem
+  font-weight: 600
+  color: $ex-ink
+  background: $brainscore_gray1
+  border-radius: 6px
+  padding: .12rem .45rem
+  max-width: 100%
+  overflow: hidden
+  text-overflow: ellipsis
+  white-space: nowrap
+.explore-chip.is-private, .explore-tag.is-private
+  background: #fdeeee
+  color: #a23b3b
+.explore-chip.is-partial
+  background: #fff4e3
+  color: #8a5a12
+.explore-empty
+  font-size: .78rem
+  font-style: italic
+  color: $brainscore_gray3
+  border: 1px dashed $mc-border
+  border-radius: 4px
+  padding: 0 .45rem
+  align-self: flex-start
+  margin: .55rem 0 .15rem
+
+// ---------- opened dataset ----------
+.explore-panel
+  display: none
+  grid-column: 1 / -1
+  min-width: 0
+  background: $mc-panel-bg
+  border: 1px solid $mc-border
+  border-left: 3px solid var(--ex-type)
+  border-radius: 10px
+  padding: 1rem 1.1rem
+  &:target
+    display: block
+  .is-enhanced &:target
+    display: none
+  .is-enhanced &.is-open
+    display: block
+  h4
+    margin: 0
+    font-size: 1.05rem
+    font-weight: 700
+    color: $ex-ink
+    overflow-wrap: anywhere
+.explore-panel-head
+  display: flex
+  justify-content: space-between
+  gap: 12px
+  align-items: flex-start
+.explore-close
+  white-space: nowrap
+  font: inherit
+  font-size: .8rem
+  border: 0
+  background: none
+  color: $mc-label
+  cursor: pointer
+.explore-lead
+  margin: .3rem 0 .7rem
+  font-size: .86rem
+  color: $ex-text
+  max-width: 75ch
+.explore-facts
+  display: grid
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr))
+  gap: 4px 18px
+  margin: 0 0 .8rem
+  div
+    font-size: .8rem
+    min-width: 0
+  dt
+    display: inline
+    font-weight: 700
+    color: $ex-ink
+  dd
+    display: inline
+    margin: 0 0 0 .3rem
+    color: $ex-text
+.explore-note
+  font-size: .76rem
+  color: $mc-label
+  margin-bottom: .8rem
+.explore-group
+  font-size: .7rem
+  font-weight: 700
+  letter-spacing: .08em
+  text-transform: uppercase
+  color: $mc-label
+  margin: .9rem 0 .35rem
+.explore-scroll
+  overflow-x: auto
+  -webkit-overflow-scrolling: touch
+table.explore-matrix
+  border-collapse: separate
+  border-spacing: 5px
+  margin: -5px
+  background: none
+  th
+    font-size: .72rem
+    font-weight: 700
+    color: $ex-ink
+    text-align: left
+    white-space: nowrap
+    padding: 0 .2rem
+    vertical-align: middle
+    border: 0
+  thead th
+    font-family: $ex-mono
+    font-weight: 500
+    color: $mc-label
+    vertical-align: bottom
+  td
+    padding: 0
+    border: 0
+.explore-list
+  display: grid
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr))
+  gap: 5px
+.explore-cell
+  display: block
+  min-width: 104px
+  background: white
+  border: 1px solid $mc-border
+  border-radius: 7px
+  padding: .28rem .5rem .3rem
+  color: $ex-ink
+  line-height: 1.25
+  &:hover
+    border-color: var(--ex-type)
+    box-shadow: 0 1px 4px rgba(0, 27, 54, .1)
+    color: $ex-ink
+  .name
+    display: block
+    font-family: $ex-mono
+    font-size: .72rem
+    overflow-wrap: anywhere
+  .ceil
+    font-size: .8rem
+    font-weight: 700
+    small
+      font-weight: 500
+      color: $mc-label
+      font-size: .68rem
+  .meta
+    display: block
+    font-size: .68rem
+    color: $mc-label
+.explore-tag
+  font-size: .62rem
+  font-weight: 700
+  border-radius: 4px
+  padding: 0 .3rem
+  margin-left: .25rem
+  white-space: nowrap
+
+.explore-models
+  margin-top: 1rem
