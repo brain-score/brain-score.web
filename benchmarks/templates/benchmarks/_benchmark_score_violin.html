@@ -1,32 +1,26 @@
 {% comment %}
-Score distribution of the public models on this benchmark instance (Layout round 2).
-The values are the scores of the score table below. The data reaches the script only
-through json_script; the caption is the text alternative of the plot.
+Score distribution of the public models on this benchmark instance (Layout rounds 2 and 5).
+A side box under "Ceiling", with a vertical violin. The values are the scores of the score
+table. The data reaches the script only through json_script; the caption is the text
+alternative of the plot. With fewer than 2 scores there is no distribution, so no box.
 {% endcomment %}
 {% with d=score_distribution %}
-<section class="box model-card-section benchmark-score-violin" data-score-violin>
-    <div class="mc-heading">
-        <div>
-            <p class="mc-kicker">Public models</p>
-            <h2 class="title is-3 mc-title">Score distribution</h2>
-        </div>
-    </div>
-    {% if d.n >= 2 %}
+{% if d.n >= 2 %}
+<div class="box model-sidebar-card benchmark-score-violin" data-score-violin>
+    <div class="card-content">
+        <p class="subtitle is-5 model-sidebar-title">Score distribution</p>
         <figure class="bmc-violin-figure">
             <div id="benchmark-score-violin" class="bmc-violin" role="img" aria-describedby="benchmark-score-violin-caption"></div>
             <figcaption id="benchmark-score-violin-caption" class="mc-note" data-violin-caption>
-                {% if d.is_engineering %}Scores{% else %}Ceiled scores{% endif %} of {{ d.n }} public model score{{ d.n|pluralize }}{% if d.models != d.n %} ({{ d.models }} models){% endif %}:
-                median {{ d.median|floatformat:2 }}, min {{ d.min|floatformat:2 }}, max {{ d.max|floatformat:2 }}.
-                {% if d.ceiling %}The dotted line at 1.0 is the ceiling (raw ceiling {{ d.ceiling_raw|floatformat:2 }}): a ceiled score of 1 equals the ceiling.{% elif not d.is_engineering %}This benchmark has no ceiling.{% endif %}
-                {% if d.above_one %}{{ d.above_one }} score{{ d.above_one|pluralize:" is,s are" }} above 1 and drawn at 1.{% endif %}
-                {% if d.below_zero %}{{ d.below_zero }} score{{ d.below_zero|pluralize:" is,s are" }} below 0 and drawn at 0.{% endif %}
+                <span class="bmc-violin-line">{% if d.is_engineering %}Scores{% else %}Ceiled scores{% endif %} of {{ d.n }} public model score{{ d.n|pluralize }}{% if d.models != d.n %} ({{ d.models }} models){% endif %}.</span>
+                <span class="bmc-violin-line">Median {{ d.median|floatformat:2 }}, min {{ d.min|floatformat:2 }}, max {{ d.max|floatformat:2 }}.</span>
+                {% if d.ceiling %}<span class="bmc-violin-line">Dotted line: the ceiling, 1.0 in ceiled scores (raw ceiling {{ d.ceiling_raw|floatformat:2 }}).</span>{% elif not d.is_engineering %}<span class="bmc-violin-line">This benchmark has no ceiling.</span>{% endif %}
+                {% if d.above_one %}<span class="bmc-violin-line">{{ d.above_one }} score{{ d.above_one|pluralize:" is,s are" }} above 1, drawn at 1.</span>{% endif %}
+                {% if d.below_zero %}<span class="bmc-violin-line">{{ d.below_zero }} score{{ d.below_zero|pluralize:" is,s are" }} below 0, drawn at 0.</span>{% endif %}
             </figcaption>
         </figure>
         {{ d|json_script:"benchmark-score-distribution" }}
-    {% elif d.n == 1 %}
-        <p class="mc-empty-summary" data-violin-empty>Only one public model has a score on this benchmark; a distribution needs at least 2.</p>
-    {% else %}
-        <p class="mc-empty-summary" data-violin-empty>No public model has a score on this benchmark yet.</p>
-    {% endif %}
-</section>
+    </div>
+</div>
+{% endif %}
 {% endwith %}
