@@ -604,13 +604,6 @@ class CoreDriftGuardTests(SimpleTestCase):
                 self.assertEqual(len(order), len(set(order)))
                 self.assertTrue(set(website_paths.KEY_FACTS[kind]) <= set(order))
 
-    def test_field_kinds_equal_core(self):
-        from brainscore_core.metadata.benchmarks import FIELD_SPECS
-        self.assertEqual(website_paths.BOOLEAN_PATHS,
-                         {path for path, spec in FIELD_SPECS.items() if spec[1] is bool})
-        self.assertEqual(website_paths.NUMBER_PATHS,
-                         {path for path, spec in FIELD_SPECS.items() if spec[1] in (int, float)})
-
     def test_token_paths_and_every_token_has_a_label(self):
         from brainscore_core.metadata.vocabularies import BENCHMARK_TOKENS
         self.assertEqual(website_paths.TOKEN_PATHS, set(BENCHMARK_TOKENS))

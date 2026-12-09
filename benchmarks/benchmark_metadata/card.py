@@ -14,7 +14,7 @@ from benchmarks.model_metadata.repository import SCHEMA_VERSION
 from benchmarks.models import BenchmarkMetadataPublication, BenchmarkMetadataRecord
 from .labels import ACCESS_LABELS, access_label, display_label, path_label, section_label
 from .labels import key_fact_label
-from .paths import BOOLEAN_PATHS, DETAILS, KEY_FACTS, NUMBER_PATHS, PATH_SETS as DISPLAY_ORDER, TOKEN_PATHS
+from .paths import DETAILS, KEY_FACTS, PATH_SETS as DISPLAY_ORDER, TOKEN_PATHS
 
 STATUS_LABELS = {
     'verified': 'Verified',
@@ -67,11 +67,13 @@ def _display(path, field):
     if value is None:
         # A null number with a description is a stated value: the description is the value.
         return field.get('description')
-    if path in BOOLEAN_PATHS:
+    # Core gives a stated value the type of its kind (benchmarks._check_value), so the JSON type
+    # tells a yes/no or a number path; bool comes first, because a bool is also an int.
+    if isinstance(value, bool):
         return 'Yes' if value else 'No'
     if path in TOKEN_PATHS and isinstance(value, str):
         return display_label(value)
-    if path in NUMBER_PATHS and isinstance(value, (int, float)) and not isinstance(value, bool):
+    if isinstance(value, (int, float)):
         unit = field.get('unit') if path == '/recording/number_of_neurons_or_sites' else UNITS.get(path)
         return _number(value) + (f' {unit}' if unit else '')
     return str(value)
@@ -245,7 +247,6 @@ def build_card(record, instance_version=None):
         'summary': summary,
         'dataset': record.dataset,
         'template': display_label(record.template),
-        'confidence': confidence,
         'overall_confidence': confidence,
         'verification': verification,
         'source': 'curated',

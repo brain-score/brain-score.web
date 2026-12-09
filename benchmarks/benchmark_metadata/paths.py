@@ -172,29 +172,6 @@ PATH_SETS = {
     kind: HEADER_PATHS + KEY_FACTS[kind] + DETAILS[kind] for kind in ('neural', 'behavioral')
 }
 
-BOOLEAN_PATHS = frozenset({
-    '/measurements/confidence_recorded',
-    '/measurements/reaction_time_recorded',
-    '/reliability/ceiling/temporal',
-    '/stimulus_presentation/fixation_requirement',
-    '/stimulus_presentation/masking',
-})
-
-NUMBER_PATHS = frozenset({
-    '/common/benchmark_version',
-    '/common/stimulus_count',
-    '/experimental_paradigm/number_of_response_options',
-    '/image_level/human_human_ceiling',
-    '/recording/field_strength',
-    '/recording/number_of_neurons_or_sites',
-    '/recording/tr',
-    '/reliability/ceiling/ceiling_value',
-    '/reliability/ceiling/number_of_splits',
-    '/stimulus_presentation/presentation_duration',
-    '/stimulus_presentation/visual_degrees',
-    '/subjects/number_of_subjects',
-})
-
 # Paths whose value is a controlled word: the card shows the word with its label.
 TOKEN_PATHS = frozenset({
     '/common/benchmark_type',
