@@ -1162,3 +1162,18 @@ body:has(.mc-metadata-editor-dialog[open])
 
   .bmc-subsection-title
     margin: 0.85rem 0 0
+
+// Score distribution of the benchmark page: the plot height is reserved, so the page does not jump.
+.benchmark-score-violin
+  .bmc-violin-figure
+    margin: 0
+
+  .bmc-violin
+    height: 210px
+    width: 100%
+
+    @media screen and (max-width: 768px)
+      height: 180px
+
+  .mc-note
+    margin-top: 0.25rem

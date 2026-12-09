@@ -1,6 +1,9 @@
 {% extends "benchmarks/components/app-view.html" %}
 {% load static %}
 {% block body_class %}model-page benchmark-page{% endblock %}
+{% block third_party_viz_libs %}
+    <script defer src="https://cdn.plot.ly/plotly-3.3.0.min.js" integrity="sha256-bO3dS6yCpk9aK4gUpNELtCiDeSYvGYnK7jFI58NQnHI=" crossorigin="anonymous"></script>
+{% endblock %}
 
 {% block page_title %}Brain-Score - {{ benchmark.benchmark_type.identifier }}{% endblock %}
 
@@ -172,4 +175,5 @@ score = benchmark(my_model)</pre>
     </div>
     {# opens the schema dialog of the card headers #}
     <script src="{% static 'benchmarks/js/model-card.js' %}"></script>
+    <script defer src="{% static 'benchmarks/js/benchmark-violin.js' %}"></script>
 {% endblock %}

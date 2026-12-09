@@ -756,3 +756,80 @@ class SampleStimuliPageTests(TestCase):
         self.assertNotIn('Sample stimuli', html)
         self.assertNotIn('samples-unavailable', html)
         self.assertNotIn('stimulus_sample', html)
+
+
+@override_settings(ROOT_URLCONF='benchmarks.urls')
+class ScoreViolinTests(TestCase):
+    """The violin plot has the scores of the page table: public models, this instance, no NaN."""
+
+    @classmethod
+    def setUpTestData(cls):
+        owner = User.objects.create(email='w2-violin-test@example.invalid')
+        kind = BenchmarkType.objects.create(identifier='W2Violin2026.V1-pls', domain='vision',
+                                            owner=owner, visible=True)
+        cls.v1 = BenchmarkInstance.objects.create(benchmark_type=kind, version=1, ceiling=0.8)
+        cls.v2 = BenchmarkInstance.objects.create(benchmark_type=kind, version=2, ceiling=0.8)
+        rows = [('w2-violin-a', True, 0.2), ('w2-violin-b', True, 0.6), ('w2-violin-c', True, 1.1),
+                ('w2-violin-private', False, 0.9), ('w2-violin-nan', True, float('nan')),
+                ('w2-violin-null', True, None)]
+        for name, public, ceiled in rows:
+            model = Model.objects.create(name=name, owner=owner, public=public)
+            Score.objects.create(model=model, benchmark=cls.v1, score_raw=ceiled, score_ceiled=ceiled,
+                                 start_timestamp=timezone.now())
+        other = Model.objects.create(name='w2-violin-other-version', owner=owner, public=True)
+        Score.objects.create(model=other, benchmark=cls.v2, score_raw=0.5, score_ceiled=0.5,
+                             start_timestamp=timezone.now())
+
+    def page(self, benchmark):
+        response = benchmark_view.view(RequestFactory().get('/'), id=benchmark.id, domain='vision')
+        return response.content.decode()
+
+    def data(self, html):
+        import json
+        start = html.index('id="benchmark-score-distribution"')
+        return json.loads(html[html.index('>', start) + 1:html.index('</script>', start)])
+
+    def test_values_follow_the_table_visibility_version_and_no_nan(self):
+        html = self.page(self.v1)
+        data = self.data(html)
+        self.assertEqual(sorted(data['values']), [0.2, 0.6, 1.1])
+        self.assertEqual(sorted(data['names']), ['w2-violin-a', 'w2-violin-b', 'w2-violin-c'])
+        self.assertEqual((data['n'], data['median'], data['min'], data['max']), (3, 0.6, 0.2, 1.1))
+        self.assertEqual((data['ceiling'], data['ceiling_raw'], data['above_one']), (1.0, 0.8, 1))
+        self.assertNotIn('w2-violin-private', html[html.index('data-score-violin'):html.index('</figure>')])
+        caption = html[html.index('data-violin-caption'):html.index('</figcaption>')]
+        self.assertIn('Ceiled scores of 3 public model scores', caption)
+        self.assertIn('median 0.60, min 0.20, max 1.10', caption)
+        self.assertIn('raw ceiling 0.80', caption)
+        self.assertIn('1 score is above 1 and drawn at 1.', caption)
+        self.assertIn('benchmarks/js/benchmark-violin.js', html)
+        self.assertIn('https://cdn.plot.ly/plotly-3.3.0.min.js', html)
+
+    def test_fewer_than_two_scores_is_the_empty_state(self):
+        html = self.page(self.v2)
+        self.assertIn('data-violin-empty>Only one public model has a score', html)
+        self.assertNotIn('id="benchmark-score-violin"', html)
+        self.assertNotIn('id="benchmark-score-distribution"', html)
+
+    def test_distribution_function(self):
+        from types import SimpleNamespace
+        from benchmarks.views.benchmark import score_distribution
+        row = lambda ceiled, raw, name: SimpleNamespace(score_ceiled=ceiled, score_raw=raw,
+                                                        model=SimpleNamespace(name=name))
+        self.assertEqual(score_distribution([], False, 0.8), {'n': 0})
+        data = score_distribution([row(0.5, 0.4, 'a'), row(-0.1, 0.0, 'a'), row(None, 0.3, 'b')], False, 0.8)
+        self.assertEqual((data['n'], data['models'], data['below_zero']), (2, 1, 1))
+        engineering = score_distribution([row(0.5, 0.4, 'a'), row(0.6, 0.7, 'b')], True, 0.8)
+        self.assertEqual(engineering['values'], [0.4, 0.7])
+        self.assertIsNone(engineering['ceiling'])
+        no_ceiling = score_distribution([row(0.5, 0.4, 'a'), row(0.6, 0.7, 'b')], False, 0)
+        self.assertIsNone(no_ceiling['ceiling'])
+
+    def test_model_names_are_escaped_in_the_json(self):
+        model = Model.objects.create(name='</script><b>x', owner=User.objects.get(email='w2-violin-test@example.invalid'),
+                                     public=True)
+        Score.objects.create(model=model, benchmark=self.v2, score_raw=0.3, score_ceiled=0.3,
+                             start_timestamp=timezone.now())
+        html = self.page(self.v2)
+        self.assertNotIn('</script><b>x', html)
+        self.assertIn('\\u003C/script\\u003E\\u003Cb\\u003Ex', html)

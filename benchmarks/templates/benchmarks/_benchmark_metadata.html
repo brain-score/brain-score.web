@@ -38,6 +38,9 @@ requests and are auto-escaped; never mark one safe.
 {# On touch screens the sidebar comes after the scores, so the provenance box is shown here. #}
 {% include "benchmarks/_model_metadata_provenance.html" with model_metadata=card provenance_class="is-hidden-desktop" %}
 
+{# score distribution: after the summary and the key facts, before the details #}
+{% include "benchmarks/_benchmark_score_violin.html" %}
+
 <section class="box model-card-section benchmark-card-details" data-benchmark-card-details>
     <div class="mc-heading">
         <h2 class="title is-3 mc-title">Benchmark details</h2>
@@ -74,6 +77,7 @@ requests and are auto-escaped; never mark one safe.
         {% if benchmark_card.state == 'minimum' %}{% include "benchmarks/_metadata_actions.html" with model_metadata=benchmark_card.schema schema_only=True %}{% endif %}
     </div>
 </section>
+{% include "benchmarks/_benchmark_score_violin.html" %}
 {% endif %}
 {% if benchmark_card.schema %}
     {% include "benchmarks/_model_metadata_schema.html" with model_metadata=benchmark_card.schema schema_kind="benchmark" %}
