@@ -12,11 +12,27 @@ $mc-probable: #f0a24b
 $mc-uncertain: #e06666
 $mc-undocumented: #c3cbd9
 
+// ---------- container accent ----------
+// One accent for the card chrome, set for each page by a scope class: models are blue,
+// data (benchmarks) is green. Without a scope the fallback is the green of before.
+// Status colours (verified, probable, uncertain, confidence) never use the accent.
+=mc-accent($color, $text-darken)
+  --mc-accent: #{$color}
+  --mc-accent-soft: #{rgba($color, 0.12)}
+  --mc-accent-line: #{rgba($color, 0.35)}
+  --mc-accent-text: #{darken($color, $text-darken)}
+
+.model-page
+  +mc-accent($brainscore_blue, 25%)  // text 5.2:1 on the soft background
+
+.benchmark-page
+  +mc-accent($brainscore_green, 18%)  // unchanged from before
+
 // ---------- shared card chrome ----------
 
 .model-card-section
   border: 1px solid $mc-border
-  border-top: 3px solid $brainscore_green
+  border-top: 3px solid var(--mc-accent, #{$brainscore_green})
   border-radius: 10px
   box-shadow: 0 1px 3px rgba(0, 27, 54, 0.06)
   padding: 1.5rem
@@ -386,7 +402,7 @@ $mc-undocumented: #c3cbd9
 
 .model-sidebar-card
   border: 1px solid $mc-border
-  border-top: 3px solid $brainscore_green
+  border-top: 3px solid var(--mc-accent, #{$brainscore_green})
   border-radius: 10px
   box-shadow: 0 1px 3px rgba(0, 27, 54, 0.06)
 
@@ -488,7 +504,7 @@ $mc-undocumented: #c3cbd9
 
   .mc-lineage-current
     &::before
-      background: $brainscore_green
+      background: var(--mc-accent, #{$brainscore_green})  // marks this model
 
     strong
       color: $brainscore_gray4
@@ -670,6 +686,10 @@ $mc-undocumented: #c3cbd9
 .mc-schema-trigger
   font-family: inherit
   cursor: pointer
+  // The Schema v2.0 badge names the card's own schema, so it takes the page accent.
+  background: var(--mc-accent-soft, #{rgba($brainscore_green, 0.12)})
+  color: var(--mc-accent-text, #{darken($brainscore_green, 18%)})
+  border-color: var(--mc-accent-line, #{rgba($brainscore_green, 0.35)})
   &:hover
     text-decoration: underline
   &:focus-visible
