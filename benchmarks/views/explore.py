@@ -62,7 +62,7 @@ def shown_records(domain, identifiers):
 
 def model_order(name):
     """Case-insensitive natural order: ``resnet-18`` before ``resnet-101``."""
-    return [int(part) if part.isdigit() else part.lower() for part in re.split(r'(\d+)', name)], name
+    return [int(part) if part.isdecimal() else part.lower() for part in re.split(r'(\d+)', name)], name
 
 
 def model_list(query):
@@ -73,7 +73,7 @@ def model_list(query):
     models = sorted(query.values('name', 'id'), key=lambda model: model_order(model['name']))
     for model in models:
         first = model['name'][:1].upper()
-        model['letter'] = first if first.isalpha() else '0–9' if first.isdigit() else '#'
+        model['letter'] = first if first.isalpha() else '0–9' if first.isdecimal() else '#'
     return models
 
 

@@ -392,6 +392,11 @@ class ExplorePageTests(TestCase):
         names = ['b10', 'B2', 'a', 'b1']
         self.assertEqual(sorted(names, key=explore_view.model_order), ['a', 'b1', 'B2', 'b10'])
 
+    def test_model_order_takes_a_name_with_a_superscript_digit(self):
+        # '²' passes str.isdigit but int('²') raises: only decimal runs become numbers
+        names = ['resnet1²', 'resnet10', 'resnet2']
+        self.assertEqual(sorted(names, key=explore_view.model_order), ['resnet1²', 'resnet2', 'resnet10'])
+
     def test_stacked_layout_structure(self):
         """One column: benchmarks, then models, in one wrapper; headings keep their levels."""
         html = self.get()
