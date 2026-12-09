@@ -34,12 +34,20 @@ REGISTRY = {
         "benchmark_root": "brainscore_vision/benchmarks",
     }
 }
-FOLDER = "brainscore_vision/benchmarks/example"
+# The tests can run on a shared database that already holds real rows (Jenkins
+# uses web_tests): each identifier, alias and path is owned by these tests, and
+# each assertion reads only these rows or a difference of a count.
+FOLDER = "brainscore_vision/benchmarks/metadata_test_example"
+OTHER_FOLDER = "brainscore_vision/benchmarks/metadata_test_other"
 PATH = FOLDER + "/metadata.yaml"
 LEGACY = FOLDER + "/metadata.yml"
 INIT = FOLDER + "/__init__.py"
-CARD = "Example.IT-pls"
-MINIMUM = "Example.V1-minimum"
+CARD = "MetadataTest.Example.IT-pls"
+MINIMUM = "MetadataTest.Example.V1-minimum"
+RENAMED = "MetadataTest.Renamed.IT-pls"
+OTHER = "MetadataTest.Other.IT-pls"
+ALIAS = "MetadataTest.Example.IT.public-pls"
+IDENTIFIERS = (CARD, MINIMUM, RENAMED, OTHER, ALIAS)
 BASE, HEAD, MERGE = "d" * 40, "e" * 40, "a" * 40
 
 
@@ -157,6 +165,17 @@ class FakeGitHub:
         return self.contents[(path, ref)]
 
 
+class Own:
+    """A table seen through the rows of these tests: ``Own(...).objects``."""
+
+    def __init__(self, model, **scope):
+        self.model, self.scope = model, scope
+
+    @property
+    def objects(self):
+        return self.model.objects.filter(**self.scope)
+
+
 @skipUnless(metadata_available(), "Install core with metadata support")
 @override_settings(MODEL_METADATA_REPOSITORIES=REGISTRY)
 class BenchmarkPublicationTests(TestCase):
@@ -166,10 +185,25 @@ class BenchmarkPublicationTests(TestCase):
         return publish_pull_request("vision", github.pr["number"], github, kind=BENCHMARK, **kwargs)
 
     def models(self):
+        """The three tables, seen through the rows of these tests only."""
         from benchmarks.models import (
             BenchmarkMetadataPublication, BenchmarkMetadataRecord, BenchmarkMetadataRevision,
         )
-        return BenchmarkMetadataRecord, BenchmarkMetadataPublication, BenchmarkMetadataRevision
+        return (
+            Own(BenchmarkMetadataRecord, domain="vision", identifier__in=IDENTIFIERS),
+            Own(BenchmarkMetadataPublication, domain="vision", identifier__in=IDENTIFIERS),
+            Own(BenchmarkMetadataRevision, publication__domain="vision",
+                publication__identifier__in=IDENTIFIERS),
+        )
+
+    def bind(self, path, removed=False):
+        """Bind CARD to a publication of another file, as an earlier PR did."""
+        _, Publication, _ = self.models()
+        removed_at = datetime(2026, 12, 1, tzinfo=timezone.utc) if removed else None
+        return Publication.model.objects.create(
+            domain="vision", identifier=CARD, repository="brain-score/vision", path=path,
+            commit_sha="f" * 40, blob_sha="x", pull_request=1, document={},
+            removed_at=removed_at)
 
     def test_publish_writes_typed_columns_fields_publication_and_revision(self):
         Record, Publication, Revision = self.models()
@@ -214,12 +248,17 @@ class BenchmarkPublicationTests(TestCase):
         from benchmarks.models import BenchmarkType
 
         Record, _, _ = self.models()
-        self.assertFalse(BenchmarkType.objects.exists())
+        # The database can hold real BenchmarkType rows: the rule is that the
+        # publisher needs none for its identifier and makes none.
+        own_type = BenchmarkType.objects.filter(identifier__iexact=CARD)
+        self.assertFalse(own_type.exists())
+        count = BenchmarkType.objects.count()
         result = self.publish(FakeGitHub(document(CARD)))
         self.assertEqual(result[0]["status"], "published")
         self.assertNotIn("deferred_models", result[0])
         self.assertTrue(Record.objects.exists())
-        self.assertFalse(BenchmarkType.objects.exists())
+        self.assertFalse(own_type.exists())
+        self.assertEqual(BenchmarkType.objects.count(), count)
 
     def test_unchanged_document_writes_nothing(self):
         _, _, Revision = self.models()
@@ -254,16 +293,16 @@ class BenchmarkPublicationTests(TestCase):
     def test_renamed_key_keeps_its_score_identifier(self):
         Record, Publication, _ = self.models()
         old = card_entry()
-        old["score_identifier"] = "Example.IT.public-pls"
-        self.publish(FakeGitHub(document(**{CARD: old}), registered=(CARD, "Renamed.IT-pls")))
-        renamed = document(**{"Renamed.IT-pls": deepcopy(old)})
+        old["score_identifier"] = ALIAS
+        self.publish(FakeGitHub(document(**{CARD: old}), registered=(CARD, RENAMED)))
+        renamed = document(**{RENAMED: deepcopy(old)})
         result = self.publish(FakeGitHub(renamed, base=document(**{CARD: old}), number=11,
                                          merge="b" * 40, blob="two",
-                                         registered=(CARD, "Renamed.IT-pls")))
+                                         registered=(CARD, RENAMED)))
         self.assertEqual(result[0]["removed"], [CARD])
         record = Record.objects.get()
         self.assertEqual((record.identifier, record.score_identifier),
-                         ("Renamed.IT-pls", "Example.IT.public-pls"))
+                         (RENAMED, ALIAS))
         self.assertIsNotNone(Publication.objects.get(identifier=CARD).removed_at)
 
     def test_removed_publication_gets_no_new_revision_on_a_later_change(self):
@@ -316,19 +355,13 @@ class BenchmarkPublicationTests(TestCase):
         self.assertNotIn((INIT, "b" * 40), github.reads)
 
     def test_identifier_bound_to_another_file_is_rejected(self):
-        _, Publication, _ = self.models()
-        Publication.objects.create(domain="vision", identifier=CARD, repository="brain-score/vision",
-                                   path=FOLDER + "2/metadata.yaml", commit_sha="f" * 40,
-                                   blob_sha="x", pull_request=1, document={})
+        self.bind(FOLDER + "2/metadata.yaml")
         with self.assertRaisesRegex(ProposalError, "already bound"):
             self.publish(FakeGitHub(document(CARD)))
 
     def test_removed_publication_of_another_file_binds_again(self):
         Record, Publication, _ = self.models()
-        Publication.objects.create(domain="vision", identifier=CARD, repository="brain-score/vision",
-                                   path=FOLDER + "2/metadata.yaml", commit_sha="f" * 40,
-                                   blob_sha="x", pull_request=1, document={},
-                                   removed_at=datetime(2026, 12, 1, tzinfo=timezone.utc))
+        self.bind(FOLDER + "2/metadata.yaml", removed=True)
         self.assertEqual(self.publish(FakeGitHub(document(CARD)))[0]["status"], "published")
         publication = Publication.objects.get()
         self.assertEqual((publication.path, publication.removed_at), (PATH, None))
@@ -358,11 +391,7 @@ class BenchmarkPublicationTests(TestCase):
             self.publish(github)
 
     def test_deleted_legacy_file_with_a_publication_row_is_rejected(self):
-        _, Publication, _ = self.models()
-        Publication.objects.create(domain="vision", identifier=CARD, repository="brain-score/vision",
-                                   path=LEGACY, commit_sha="f" * 40, blob_sha="x",
-                                   pull_request=1, document={},
-                                   removed_at=datetime(2026, 12, 1, tzinfo=timezone.utc))
+        self.bind(LEGACY, removed=True)
         github = FakeGitHub(document(CARD), base="identifier: legacy\n",
                             files=[{"filename": LEGACY, "status": "removed"}])
         with self.assertRaisesRegex(ProposalError, "removal/rename"):
@@ -383,25 +412,25 @@ class BenchmarkPublicationTests(TestCase):
     def test_score_identifier_is_stored(self):
         Record, _, _ = self.models()
         entry = card_entry()
-        entry["score_identifier"] = "Example.IT.public-pls"
+        entry["score_identifier"] = ALIAS
         self.publish(FakeGitHub(document(**{CARD: entry})))
-        self.assertEqual(Record.objects.get().score_identifier, "Example.IT.public-pls")
+        self.assertEqual(Record.objects.get().score_identifier, ALIAS)
 
     def test_score_identifier_of_another_file_is_a_clear_error(self):
         Record, Publication, _ = self.models()
-        Record.objects.create(domain="vision", identifier="Other.IT-pls",
-                              score_identifier="Example.IT.public-pls", template="neural",
-                              dataset="Other", has_card=True, fields={})
+        Record.model.objects.create(domain="vision", identifier=OTHER,
+                                    score_identifier=ALIAS, template="neural",
+                                    dataset="Other", has_card=True, fields={})
         entry = card_entry()
-        entry["score_identifier"] = "Example.IT.public-pls"
-        with self.assertRaisesRegex(ProposalError,
-                                    "Example.IT.public-pls of Example.IT-pls .* Other.IT-pls"):
+        entry["score_identifier"] = ALIAS
+        message = f"{re.escape(ALIAS)} of {re.escape(CARD)} .* {re.escape(OTHER)}"
+        with self.assertRaisesRegex(ProposalError, message):
             self.publish(FakeGitHub(document(**{CARD: entry})))
         self.assertEqual(Record.objects.count(), 1)
         self.assertFalse(Publication.objects.exists())
         # An identifier of another file that equals the alias is the same collision.
-        Record.objects.update(identifier="Example.IT.public-pls", score_identifier=None)
-        with self.assertRaisesRegex(ProposalError, "Example.IT.public-pls"):
+        Record.objects.filter(identifier=OTHER).update(identifier=ALIAS, score_identifier=None)
+        with self.assertRaisesRegex(ProposalError, re.escape(ALIAS)):
             self.publish(FakeGitHub(document(**{CARD: entry})))
 
     def move_between_files(self, order):
@@ -411,8 +440,7 @@ class BenchmarkPublicationTests(TestCase):
         Record, Publication, _ = self.models()
         both = document(CARD, **{MINIMUM: minimum_entry()})
         self.publish(FakeGitHub(both))
-        other_folder = "brainscore_vision/benchmarks/other"
-        other = other_folder + "/metadata.yaml"
+        other = OTHER_FOLDER + "/metadata.yaml"
         files = {PATH: {"filename": PATH, "status": "modified"},
                  other: {"filename": other, "status": "added"}}
         github = FakeGitHub(document(CARD), base=both, number=11, merge="b" * 40, blob="two",
@@ -421,7 +449,7 @@ class BenchmarkPublicationTests(TestCase):
         github.contents.update({
             (other, "b" * 40): (moved, "y"), (other, HEAD): (moved, "y"),
             (other, "master"): (moved, "y"),
-            (other_folder + "/__init__.py", "b" * 40): (registration(MINIMUM), "init"),
+            (OTHER_FOLDER + "/__init__.py", "b" * 40): (registration(MINIMUM), "init"),
         })
         result = self.publish(github)
         self.assertEqual(sorted(item["status"] for item in result), ["published", "published"])
@@ -440,10 +468,7 @@ class BenchmarkPublicationTests(TestCase):
         self.move_between_files(-1)
 
     def test_identifier_bound_to_a_file_outside_the_pr_is_still_rejected(self):
-        _, Publication, _ = self.models()
-        Publication.objects.create(domain="vision", identifier=CARD, repository="brain-score/vision",
-                                   path=FOLDER + "2/metadata.yaml", commit_sha="f" * 40,
-                                   blob_sha="x", pull_request=1, document={})
+        self.bind(FOLDER + "2/metadata.yaml")
         github = FakeGitHub(document(CARD), files=[{"filename": PATH, "status": "added"},
                                                    {"filename": FOLDER + "2/notes.txt",
                                                     "status": "modified"}])
@@ -454,9 +479,11 @@ class BenchmarkPublicationTests(TestCase):
         from benchmarks.model_metadata.publishing import publish_pull_request
         from benchmarks.models import ModelMetadataPublication
 
+        count = ModelMetadataPublication.objects.count()
         result = publish_pull_request("vision", 10, FakeGitHub(document(CARD)))
         self.assertEqual(result, [])
-        self.assertFalse(ModelMetadataPublication.objects.exists())
+        self.assertEqual(ModelMetadataPublication.objects.count(), count)
+        self.assertFalse(ModelMetadataPublication.objects.filter(path__startswith=FOLDER).exists())
 
     def test_missing_benchmark_root_is_a_configuration_error(self):
         registry = {"vision": {key: value for key, value in REGISTRY["vision"].items()
@@ -478,6 +505,9 @@ class BenchmarkPublicationTests(TestCase):
 
             def record(sql, params=None):
                 executed.append(sql)
+                if sql.startswith("REFRESH MATERIALIZED VIEW"):
+                    # Do not refresh (and lock) a real view of a shared database.
+                    return None
                 return execute(sql, params)
             wrapped.execute = record
             return wrapped
