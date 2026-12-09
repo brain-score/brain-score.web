@@ -34,6 +34,21 @@ $ex-page-wide: 3700px    // about the owner's window (4,000 px) less the sidebar
   // model chips, against the models part
   --ex-model-gap: #{ex-fluid(4px, 10px, $ex-narrow, $ex-content-max)}
 
+// ---------- type colours: the one place ----------
+// On this site models are blue and data is green: no benchmark type uses either colour.
+// Each type has one colour for its text and lines and two tints of it:
+//   --ex-type       pill text, tile top line, open-tile outline, panel left border, hover borders
+//   --ex-type-tint  pill background (12 % of the colour on white)
+//   --ex-type-edge  pill border (35 % on white)
+// Contrast: pill text on its tint 5.5 / 5.9 / 4.8 : 1; the line on white 6.6 / 7.0 / 5.7 : 1.
+// The type label text is on every tile, so the colour is never the only sign of the type.
+$ex-types: (neural: #6741c8, behavioral: #4f5a6b, engineering: #8c5d2a, other: #8c5d2a)
+@each $kind, $colour in $ex-types
+  .explore-benchmarks .kind-#{$kind}
+    --ex-type: #{$colour}
+    --ex-type-tint: #{mix($colour, white, 12%)}
+    --ex-type-edge: #{mix($colour, white, 35%)}
+
 // The header bars of the two parts must be of equal height: their two values are lengths
 // (registered), set on the layout against the page, and both parts inherit the same pixels.
 @property --ex-bar-pad
@@ -72,9 +87,6 @@ $ex-page-wide: 3700px    // about the owner's window (4,000 px) less the sidebar
   .explore-panel > :first-child, .explore-models > :first-child
     margin-top: 0
 
-$ex-neural: $brainscore_sky
-$ex-behavioral: #7a5cd6
-$ex-engineering: #66758f
 $ex-ink: $brainscore_gray4
 $ex-text: #55627a
 $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace
@@ -82,12 +94,6 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
 .explore-benchmarks
   container-type: inline-size
   margin-bottom: var(--ex-section-gap)
-  .kind-neural
-    --ex-type: #{$ex-neural}
-  .kind-behavioral
-    --ex-type: #{$ex-behavioral}
-  .kind-engineering, .kind-other
-    --ex-type: #{$ex-engineering}
   .aka
     font-weight: 500
     color: $mc-label
@@ -215,8 +221,8 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
   padding: .12rem .5rem
   border-radius: 999px
   color: var(--ex-type)
-  background: color-mix(in srgb, var(--ex-type) 12%, white)
-  border: 1px solid color-mix(in srgb, var(--ex-type) 35%, white)
+  background: var(--ex-type-tint)
+  border: 1px solid var(--ex-type-edge)
 .explore-open
   font: inherit
   font-size: .76rem
