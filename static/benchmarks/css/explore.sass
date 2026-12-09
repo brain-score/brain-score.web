@@ -1,4 +1,56 @@
 // Explore page. Imported after model-card: the dataset tiles use the mc- look and variables.
+@use "sass:math"
+
+// ---------- spacing: the one place ----------
+// Every space and the tile type of the page grow with the room through these variables.
+// ex-fluid(min, max, from, to): ``min`` while the container is ``from`` wide or less, ``max``
+// from ``to`` on, linear between (clamp with container query units). ``cqi`` is 1 % of the
+// nearest container: the page (.explore-page) for the layout, the benchmarks column
+// (.explore-benchmarks) for the tiles, the models column (.explore-models) for the model chips.
+// The minimum values are the compact values of the narrow page.
+@function ex-fluid($min, $max, $from, $to)
+  $slope: math.div($max - $min, $to - $from)
+  @return clamp(#{$min}, #{$min - $slope * $from} + #{math.div(math.round($slope * 100000), 1000)}cqi, #{$max})
+
+$ex-bench-min: 1048px   // three 340 px tiles and two 14 px gaps
+$ex-bench-max: 1500px   // three tiles of about 480 px with 28 px gaps: the tile maximum
+$ex-bench-share: 60%
+$ex-models-min: 360px   // two or three model names on a line
+$ex-models-max: 1000px  // the readable measure of a line of model names
+$ex-page-wide: 3700px   // about the owner's window (4,000 px) less the sidebar
+$ex-side-min: 12px
+$ex-gutter-min: 32px
+// the page column where the two parts sit side by side (see the wide layout)
+$ex-two-columns: $ex-bench-min + $ex-gutter-min + $ex-models-min + 2 * $ex-side-min
+
+.explore-page
+  // layout, against the page
+  --ex-side: #{ex-fluid($ex-side-min, 40px, $ex-two-columns, $ex-page-wide)}
+  --ex-gutter: #{ex-fluid($ex-gutter-min, 72px, $ex-two-columns, 3000px)}
+  // tiles, against the benchmarks column
+  --ex-tile-gap: #{ex-fluid(14px, 28px, $ex-bench-min, $ex-bench-max)}
+  --ex-tile-pad: #{ex-fluid(15px, 24px, $ex-bench-min, $ex-bench-max)}
+  --ex-stack: #{ex-fluid(8px, 14px, $ex-bench-min, $ex-bench-max)}
+  --ex-chip-gap: #{ex-fluid(5px, 8px, $ex-bench-min, $ex-bench-max)}
+  --ex-title: #{ex-fluid(17.3px, 19.5px, $ex-bench-min, $ex-bench-max)}
+  --ex-text: #{ex-fluid(12.8px, 14px, $ex-bench-min, $ex-bench-max)}
+  --ex-small: #{ex-fluid(11.5px, 12.8px, $ex-bench-min, $ex-bench-max)}
+  // model chips, against the models column
+  --ex-model-gap: #{ex-fluid(4px, 8px, $ex-models-min, $ex-models-max)}
+
+// The header bars of the two parts must be of equal height: their two values are lengths
+// (registered), set on the layout against the page, and both parts inherit the same pixels.
+@property --ex-bar-pad
+  syntax: '<length>'
+  inherits: true
+  initial-value: 14px
+@property --ex-bar-title
+  syntax: '<length>'
+  inherits: true
+  initial-value: 22px
+.explore-layout
+  --ex-bar-pad: #{ex-fluid(14px, 22px, $ex-two-columns, $ex-page-wide)}
+  --ex-bar-title: #{ex-fluid(22px, 27px, $ex-two-columns, $ex-page-wide)}
 .benchmark-box
   background: $brainscore_green
 .model-box
@@ -14,7 +66,8 @@
 // ---------- dataset tiles ----------
 // The site rule ``section > :first-child`` adds 50 px above the first child of every section.
 .explore-page
-  padding: 0 .75rem
+  .explore-layout
+    padding-inline: var(--ex-side)
   .explore-benchmarks > :first-child
     margin-top: .5rem
   .explore-panel > :first-child, .explore-models > :first-child
@@ -28,7 +81,8 @@ $ex-text: #55627a
 $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace
 
 .explore-benchmarks
-  margin-bottom: 2.5rem
+  container: explore-benchmarks / inline-size
+  margin-bottom: var(--ex-gutter)
   .kind-neural
     --ex-type: #{$ex-neural}
   .kind-behavioral
@@ -40,27 +94,44 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
     color: $mc-label
     font-size: .85em
 
-.explore-head
+// The two parts have a pair of coloured header bars of equal height, as the old page had:
+// green for the benchmarks, blue for the models.
+.explore-head, .explore-models .model-box
   display: flex
-  align-items: baseline
+  align-items: center
   flex-wrap: wrap
-  gap: 4px 14px
-  margin-bottom: 4px
+  gap: 6px 16px
+  min-height: calc(var(--ex-bar-title) * 1.3 + 2 * var(--ex-bar-pad))
+  padding: var(--ex-bar-pad) calc(var(--ex-bar-pad) * 1.25)
+  border-radius: 8px
+  margin: 0 0 calc(var(--ex-stack) * 1.25) !important
   .title
     margin: 0 !important
-    color: $ex-ink
-.explore-counts, .explore-sub
+    color: white
+    font-size: var(--ex-bar-title) !important
+    line-height: 1.3
+    font-weight: 600
+.explore-head
+  background: $brainscore_green
+// white pill: dark text keeps its contrast on the green bar
+.explore-counts
+  font-size: .9rem
+  font-weight: 600
+  color: $ex-ink
+  background: white
+  border-radius: 12px
+  padding: .15rem .75rem
+.explore-sub
   color: $mc-label
   font-size: .9rem
-.explore-sub
-  margin: 0 0 14px
+  margin: 0 0 calc(var(--ex-stack) * 1.5)
 
 .explore-toolbar
   display: flex
   flex-wrap: wrap
   gap: 10px 12px
   align-items: center
-  margin-bottom: 16px
+  margin-bottom: calc(var(--ex-stack) * 2)
   &[hidden]
     display: none
 .explore-pills
@@ -108,7 +179,7 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
 .explore-grid
   display: grid
   grid-template-columns: repeat(3, minmax(0, 1fr))
-  gap: 14px
+  gap: var(--ex-tile-gap)
   grid-auto-flow: row dense
   @media (max-width: 1100px)
     grid-template-columns: repeat(2, minmax(0, 1fr))
@@ -124,14 +195,14 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
   border-top: 3px solid var(--ex-type)
   border-radius: 10px
   box-shadow: 0 1px 3px rgba(0, 27, 54, .06)
-  padding: .85rem .95rem .7rem
+  padding: calc(var(--ex-tile-pad) * .9) var(--ex-tile-pad) calc(var(--ex-tile-pad) * .75)
   &[hidden]
     display: none
   &.is-open
     box-shadow: 0 0 0 2px var(--ex-type)
   h3
-    margin: .5rem 0 0
-    font-size: 1.08rem
+    margin: var(--ex-stack) 0 0
+    font-size: var(--ex-title)
     font-weight: 700
     line-height: 1.25
     color: $ex-ink
@@ -175,8 +246,8 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
 .explore-cite
   display: flex
   gap: .25em
-  margin-top: .1rem
-  font-size: .78rem
+  margin-top: calc(var(--ex-stack) * .25)
+  font-size: calc(var(--ex-small) * 1.08)
   color: $mc-label
   white-space: nowrap
   > span:first-child
@@ -187,14 +258,14 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
     flex-shrink: 0
 .explore-ident
   font-family: $ex-mono
-  font-size: .72rem
+  font-size: var(--ex-small)
   color: $mc-label
   overflow-wrap: anywhere
-  margin-top: .1rem
+  margin-top: calc(var(--ex-stack) * .25)
 .explore-summary
-  font-size: .8rem
+  font-size: var(--ex-text)
   color: $ex-text
-  margin: .45rem 0 0
+  margin: calc(var(--ex-stack) * .9) 0 0
   display: -webkit-box
   -webkit-line-clamp: 2
   -webkit-box-orient: vertical
@@ -202,15 +273,15 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
 .explore-chips
   display: flex
   flex-wrap: wrap
-  gap: 5px
-  margin: .55rem 0 .15rem
+  gap: var(--ex-chip-gap)
+  margin: calc(var(--ex-stack) * 1.1) 0 .15rem
 .explore-chip
-  font-size: .72rem
+  font-size: var(--ex-small)
   font-weight: 600
   color: $ex-ink
   background: $brainscore_gray1
   border-radius: 6px
-  padding: .12rem .45rem
+  padding: .15em .55em
   max-width: 100%
   overflow: hidden
   text-overflow: ellipsis
@@ -365,23 +436,26 @@ table.explore-matrix
   white-space: nowrap
 
 .explore-models
+  container: explore-models / inline-size
   margin-top: 1rem
+// the model names wrap with gaps of their own (the page markup separates them by spaces only)
+.explore-models-list div:has(> .model-tag)
+  display: flex
+  flex-wrap: wrap
+  gap: var(--ex-model-gap)
+  .model-tag
+    margin: 0
 
 // ---------- wide layout ----------
 // The page column is the viewport less the sidebar (300 px open, 80 px collapsed, plus 40 px),
 // so the page width decides, not the viewport: a container query.
-// Benchmarks: three tiles of at least 340 px (the chips of a tile stay on readable lines) and
-// two 14 px gaps = 1,048 px; the column grows with the page to three 420 px tiles (1,288 px)
-// and stops there. Models: at least 360 px (two or three model names on a line). Gap 32 px.
-// 1,048 + 32 + 360 = 1,440 px of page column: below it, benchmarks first and models after.
+// Side by side from $ex-two-columns (1,464 px of page column): 1,048 px of tiles, a 32 px
+// gutter, 360 px of models and the side padding. The benchmarks column then grows with the
+// page to $ex-bench-max (tiles of about 480 px, still three columns) and the models column to
+// the readable measure $ex-models-max; past both, the pair stays at the left, under the start
+// of the page banner, and the free space is at the right, as on the old page.
 // The models list (several hundred names) is many times taller than the tiles in a narrow
 // column, so the models column is sticky and only its list scrolls, under the count.
-$ex-bench-min: 1048px
-$ex-bench-max: 1288px
-$ex-bench-share: 66%
-$ex-models-min: 360px
-$ex-columns-gap: 32px
-
 .explore-page
   container: explore-page / inline-size
 
@@ -390,11 +464,12 @@ $ex-columns-gap: 32px
 .content-container:has(.explore-page)
   transition: none
 
-@container explore-page (min-width: #{$ex-bench-min + $ex-columns-gap + $ex-models-min})
+@container explore-page (min-width: #{$ex-two-columns})
   .explore-layout
     display: grid
-    grid-template-columns: clamp(#{$ex-bench-min}, #{$ex-bench-share}, #{$ex-bench-max}) minmax($ex-models-min, 1fr)
-    column-gap: $ex-columns-gap
+    grid-template-columns: clamp(#{$ex-bench-min}, #{$ex-bench-share}, #{$ex-bench-max}) minmax($ex-models-min, $ex-models-max)
+    justify-content: start
+    column-gap: var(--ex-gutter)
     align-items: start
   .explore-page .explore-benchmarks
     margin-bottom: 0
@@ -404,12 +479,11 @@ $ex-columns-gap: 32px
     display: flex
     flex-direction: column
     max-height: calc(100vh - 1.5rem)
-    margin-top: .5rem
+    margin-top: 0
     > :first-child
       margin-top: 0
     .model-box
       flex-shrink: 0
-      margin-bottom: .75rem
   .explore-models-list
     min-height: 0
     overflow-y: auto
