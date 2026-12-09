@@ -226,7 +226,7 @@ def layout(variants):
         return {'cells': [dict(variants[0], name=variants[0]['identifier'])]}
     pairs = _region_split(variants)
     if pairs is not None:
-        order = ['V1', 'V2', 'V4', 'IT']
+        order = [display_label(region) for region in REGION_ORDER]
         ranked = sorted(zip(pairs, variants), key=lambda item: order.index(item[0][0]))
         pairs, variants = [pair for pair, _ in ranked], [v for _, v in ranked]
     else:
