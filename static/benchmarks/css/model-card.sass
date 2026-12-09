@@ -991,67 +991,57 @@ body:has(.mc-metadata-editor-dialog[open])
       margin: 4px 0 0 16px
 
 // ---------- benchmark card (benchmark.html + _benchmark_metadata*.html) ----------
-// Same chrome as the model card; status words use the model verification colors.
+// The benchmark card uses the model card classes (.model-card-section, .mc-specs,
+// .mc-panel, .mc-field-dot, .mc-empty, .mc-verification-*); only the parts that
+// the model card has no class for are here.
+
+.mc-overall-confidence
+  display: flex
+  align-items: center
+  gap: 0.5rem
+  font-size: 0.85rem
+  font-weight: 600
+  color: $brainscore_gray4
+  margin-bottom: 0.75rem
+
+.mc-badge
+  &.is-confidence-medium
+    background: rgba($mc-probable, 0.12)
+    color: darken($mc-probable, 22%)
+    border-color: rgba($mc-probable, 0.45)
+  &.is-confidence-low
+    background: rgba($mc-uncertain, 0.1)
+    color: darken($mc-uncertain, 18%)
+    border-color: rgba($mc-uncertain, 0.4)
 
 .benchmark-card
-  .bmc-summary
-    margin-bottom: 0.75rem
+  .bmc-headline
+    font-size: 1.05rem
+    font-weight: 600
+    color: $brainscore_gray4
+    margin-bottom: 0.5rem
 
-  .bmc-version-notice
-    font-size: 0.85rem
-    padding: 0.6rem 0.9rem
+  .bmc-summary
     margin-bottom: 1rem
 
-  .bmc-empty-text
+  .bmc-version-notice
+    margin: 0 0 1rem
+
+  .bmc-glance-title
+    margin: 0.5rem 0 0.25rem
+
+.benchmark-card, .benchmark-card-details
+  .mc-specs dd
+    overflow-wrap: anywhere
+
+  .bmc-na-text
     color: $mc-label
-    font-size: 0.9rem
+    font-size: 0.85em
 
-  .bmc-section
-    border-top: 1px solid $mc-border
-    padding: 0.5rem 0
-
-    > summary
-      cursor: pointer
-      font-weight: 700
-      font-size: 1.05rem
-      color: $brainscore_gray4
-      padding: 0.25rem 0
-
-  .bmc-subsection-title
-    text-transform: uppercase
-    letter-spacing: 0.06em
-    font-size: 0.7rem
-    font-weight: 700
-    color: $mc-label
-    margin: 0.75rem 0 0.25rem
-
-  .bmc-rows
-    margin: 0.25rem 0 0.5rem
-
-  .bmc-row
-    display: grid
-    grid-template-columns: minmax(10rem, 16rem) 1fr
-    gap: 0.75rem
-    padding: 0.35rem 0
-    border-bottom: 1px dashed $mc-border
-    font-size: 0.85rem
-
-    dt
-      font-weight: 700
-      color: $brainscore_gray4
-
-    dd
-      margin-left: 0
-      color: darken($mc-label, 18%)
-      overflow-wrap: anywhere
-
-    &.is-missing .bmc-value
-      color: $mc-muted
-      font-style: italic
-
-    @media screen and (max-width: 768px)
-      grid-template-columns: 1fr
-      gap: 0.15rem
+  .bmc-link
+    display: inline-block
+    margin-left: 0.35rem
+    font-size: 0.8rem
 
   .bmc-tags
     display: inline-flex
@@ -1060,24 +1050,32 @@ body:has(.mc-metadata-editor-dialog[open])
     margin-left: 0.35rem
 
   .bmc-brainscore
-    margin-top: 0.2rem
-    font-size: 0.8rem
+    margin-top: 0.25rem
 
   .bmc-brainscore-mark
     font-weight: 600
-    color: darken($mc-probable, 20%)
+    color: darken($mc-probable, 22%)
 
   .bmc-access
-    display: flex
-    flex-wrap: wrap
-    align-items: center
-    gap: 0.4rem 0.9rem
-    margin-top: 0.3rem
-    font-size: 0.8rem
+    margin-top: 0.35rem
 
-  .bmc-access-label
-    font-weight: 600
-    color: $brainscore_gray4
+    .bmc-access-title
+      margin-bottom: 0.1rem
+
+    .mc-facts > div
+      padding: 0.05rem 0
+      font-size: 0.8rem
+
+      dt
+        text-transform: none
+        letter-spacing: normal
+        font-size: inherit
+        font-weight: 600
+        color: $brainscore_gray4
+        margin-bottom: 0
+
+      dd
+        font-size: inherit
 
   .bmc-detail
     margin-top: 0.25rem
@@ -1086,54 +1084,81 @@ body:has(.mc-metadata-editor-dialog[open])
     > summary
       cursor: pointer
       color: $mc-label
+      font-size: 0.75rem
+      list-style: none
+
+      &::-webkit-details-marker
+        display: none
+
+      &::before
+        content: "\229E"
+        margin-right: 0.3rem
+
+      &:hover
+        color: $brainscore_sky
+
+    &[open] > summary::before
+      content: "\229F"
+
+    .bmc-detail-status
+      margin: 0.35rem 0 0
 
     .bmc-description, .bmc-note
       margin: 0.35rem 0
-      white-space: normal
+      color: darken($mc-label, 12%)
 
     .bmc-sources
       margin: 0.25rem 0 0 1rem
       list-style: disc
+      color: darken($mc-label, 12%)
 
-.bmc-status
-  display: inline-block
-  margin-left: 0.35rem
-  font-size: 0.65rem
-  font-weight: 600
-  padding: 0.05rem 0.5rem
-  border-radius: 999px
-  border: 1px solid $mc-border
-  background: white
-  color: $mc-label
-  white-space: nowrap
-  vertical-align: middle
+  .mc-tag
+    &.is-verified
+      color: darken($mc-verified, 18%)
+      border-color: rgba($mc-verified, 0.45)
+    &.is-probable
+      color: darken($mc-probable, 22%)
+      border-color: rgba($mc-probable, 0.55)
+    &.is-uncertain
+      color: darken($mc-uncertain, 18%)
+      border-color: rgba($mc-uncertain, 0.55)
 
-  &.is-verified
-    border-color: rgba($mc-verified, 0.45)
-    color: darken($mc-verified, 18%)
-    background: rgba($mc-verified, 0.08)
+.benchmark-card-details
+  .bmc-section
+    margin-bottom: 0.75rem
 
-  &.is-probable
-    border-color: rgba($mc-probable, 0.55)
-    color: darken($mc-probable, 22%)
-    background: rgba($mc-probable, 0.08)
+    > summary
+      display: flex
+      flex-wrap: wrap
+      align-items: baseline
+      justify-content: space-between
+      gap: 0.25rem 0.75rem
+      cursor: pointer
+      list-style: none
 
-  &.is-uncertain
-    border-color: rgba($mc-uncertain, 0.55)
-    color: darken($mc-uncertain, 18%)
-    background: rgba($mc-uncertain, 0.08)
+      &::-webkit-details-marker
+        display: none
 
-  &.is-undocumented, &.is-not_applicable
-    color: $mc-muted
+      .mc-panel-title
+        margin-bottom: 0
 
-  &.is-confidence-high
-    border-color: rgba($mc-verified, 0.45)
-    color: darken($mc-verified, 18%)
+      .mc-panel-title::before
+        content: "\229E"
+        margin-right: 0.4rem
+        color: $mc-label
 
-  &.is-confidence-medium
-    border-color: rgba($mc-probable, 0.55)
-    color: darken($mc-probable, 22%)
+      .mc-empty-summary
+        margin-bottom: 0
 
-  &.is-confidence-low
-    border-color: rgba($mc-uncertain, 0.55)
-    color: darken($mc-uncertain, 18%)
+    &[open] > summary
+      margin-bottom: 0.5rem
+
+      .mc-panel-title::before
+        content: "\229F"
+
+    > summary:focus-visible
+      outline: 2px solid $brainscore_sky
+      outline-offset: 3px
+
+  .bmc-subsection-title
+    margin: 0.85rem 0 0

@@ -1,7 +1,16 @@
 {% if model_metadata.verification.documented or model_metadata.lineage.has_relationships %}
-<div class="box model-sidebar-card model-metadata-provenance">
+<div class="box model-sidebar-card model-metadata-provenance{% if provenance_class %} {{ provenance_class }}{% endif %}">
     <div class="card-content">
         <p class="subtitle is-5 model-sidebar-title">Metadata provenance</p>
+        {% if model_metadata.overall_confidence %}
+            {% with confidence=model_metadata.overall_confidence %}
+            <div class="mc-overall-confidence" data-overall-confidence="{{ confidence.status }}">
+                Overall confidence
+                <span class="mc-badge is-confidence-{{ confidence.status }}">{{ confidence.label }}</span>{% include "benchmarks/_mc_field_dot.html" with source=confidence.dot %}
+            </div>
+            {% if confidence.note %}<p class="mc-sidebar-note">{{ confidence.note }}</p>{% endif %}
+            {% endwith %}
+        {% endif %}
         {% if model_metadata.verification.total %}
             <div class="mc-verification-bar" aria-label="Metadata verification summary">
                 {% if model_metadata.verification.verified %}

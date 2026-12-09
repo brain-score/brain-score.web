@@ -1,27 +1,35 @@
-<div class="bmc-row{% if row.missing != 'stated' %} is-missing{% endif %}" data-path="{{ row.path }}" data-missing="{{ row.missing }}">
-    <dt>
-        {{ row.label }}
-        {% if row.badge %}<span class="bmc-status is-{{ row.badge.status }}" data-status="{{ row.badge.status }}">{{ row.badge.label }}</span>{% endif %}
-    </dt>
+{% comment %}One field of the benchmark card, as one item of the model card .mc-specs grid.{% endcomment %}
+<div class="bmc-row{% if row.missing != 'stated' %} is-missing{% endif %}" data-path="{{ row.path }}" data-missing="{{ row.missing }}"{% if row.status %} data-status="{{ row.status }}"{% endif %}>
+    <dt>{{ row.label }}{% include "benchmarks/_mc_field_dot.html" with source=row.dot %}</dt>
     <dd>
-        <span class="bmc-value">{{ row.value }}</span>
+        {% if row.missing == 'not_applicable' %}
+            {% include "benchmarks/_mc_empty_value.html" with not_applicable=True %}{% if row.na_text %} <span class="bmc-value bmc-na-text">{{ row.na_text }}</span>{% endif %}
+        {% elif row.missing == 'not_stated' %}
+            {% include "benchmarks/_mc_empty_value.html" with label=row.value %}
+        {% else %}
+            <span class="bmc-value">{{ row.value }}</span>
+        {% endif %}
+        {% if row.link %}<a class="bmc-link" href="{{ row.link.url }}" target="_blank" rel="noopener noreferrer">{{ row.link.label }}</a>{% endif %}
         {% if row.tags %}
             <span class="bmc-tags">{% for tag in row.tags %}<span class="mc-tag" data-task-word>{{ tag }}</span>{% endfor %}</span>
         {% endif %}
         {% if row.brainscore %}
-            <p class="bmc-brainscore" data-brainscore><span class="bmc-brainscore-mark">Brain-Score differs from the paper</span> {{ row.brainscore }}</p>
+            <p class="mc-note bmc-brainscore" data-brainscore><span class="bmc-brainscore-mark">Brain-Score differs from the paper:</span> {{ row.brainscore }}</p>
         {% endif %}
         {% if row.access %}
-            <div class="bmc-access" data-access>
-                {% for part in row.access.parts %}
-                    <span class="bmc-access-part" data-access-part="{{ part.label }}"><span class="bmc-access-label">{{ part.label }}:</span> {{ part.value }}</span>
-                {% endfor %}
-                {% if row.access.badge %}<span class="bmc-status is-{{ row.access.badge.status }}" data-access-status="{{ row.access.badge.status }}">{{ row.access.badge.label }}</span>{% endif %}
+            <div class="bmc-access" data-access{% if row.access.status %} data-access-status="{{ row.access.status }}"{% endif %}>
+                <div class="mc-kicker bmc-access-title">Access{% include "benchmarks/_mc_field_dot.html" with source=row.access.dot %}</div>
+                <dl class="mc-facts">
+                    {% for part in row.access.parts %}
+                        <div data-access-part="{{ part.label }}"><dt>{{ part.label }}:</dt><dd>{{ part.value }}</dd></div>
+                    {% endfor %}
+                </dl>
             </div>
         {% endif %}
         {% if row.has_detail %}
             <details class="bmc-detail">
                 <summary>{{ row.detail_label }}</summary>
+                {% if row.status_label %}<p class="bmc-detail-status"><span class="mc-tag is-{{ row.status }}" data-status-word="{{ row.status }}">{{ row.status_label }}</span>{% if row.access.status_label %} <span class="mc-tag is-{{ row.access.status }}" data-access-status-word="{{ row.access.status }}">Access: {{ row.access.status_label }}</span>{% endif %}</p>{% endif %}
                 {% if row.description %}<p class="bmc-description" data-description>{{ row.description|linebreaksbr }}</p>{% endif %}
                 {% if row.note %}<p class="bmc-note" data-note><strong>Curation note:</strong> {{ row.note|linebreaksbr }}</p>{% endif %}
                 {% if row.sources %}

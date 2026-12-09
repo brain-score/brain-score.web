@@ -36,6 +36,29 @@ FIELD_LABELS = {
 
 SECTION_LABELS = {
     'image_level': 'Image-level',
+    'common': 'Data and metric',
+}
+
+# Short labels of the key facts at the top of the card (Layout round 1).
+KEY_FACT_LABELS = {
+    '/common/benchmark_type': 'Benchmark type',
+    '/recording/brain_region': 'Brain region',
+    '/subjects/species': 'Species',
+    '/subjects/species_of_subject': 'Subjects',
+    '/subjects/number_of_subjects': 'Number of subjects',
+    '/recording/modality': 'Recording method',
+    '/recording/number_of_neurons_or_sites': 'Recording sites',
+    '/subjects/task_during_recording': 'Task during recording',
+    '/experimental_paradigm/paradigm': 'Behavioral task',
+    '/experimental_paradigm/response_format': 'Response format',
+    '/common/stimulus_count': 'Stimuli',
+    '/common/metric_type': 'Metric',
+    '/reliability/ceiling/ceiling_value': 'Ceiling',
+    '/common/data_public': 'Public data',
+    '/common/citation': 'Citation',
+    '/common/dataset': 'Dataset',
+    '/common/benchmark_version': 'Version',
+    '/common/date_added': 'Date added',
 }
 
 ACCESS_LABELS = (
@@ -61,6 +84,10 @@ def display_label(token):
 def path_label(path):
     """Field label of a value path, as the workbook names it."""
     return FIELD_LABELS.get(path) or _sentence(path.rsplit('/', 1)[1])
+
+
+def key_fact_label(path):
+    return KEY_FACT_LABELS.get(path) or path_label(path)
 
 
 def section_label(slug):

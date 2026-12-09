@@ -269,15 +269,18 @@ class BenchmarkCardPageTests(TestCase):
         row = self.row(self.page('W2CardNeural2026.V1-pls'), '/common/data_public')
         self.assertIn('data-status="verified"', row)  # the data_public row itself
         self.assertIn('data-access-status="uncertain"', row)
-        self.assertIn('Recorded data:</span> public', row)
-        self.assertIn('Stimulus set:</span> restricted', row)
-        self.assertIn('Brain-Score copy:</span> private', row)
+        self.assertIn('<dt>Recorded data:</dt><dd>public</dd>', row)
+        self.assertIn('<dt>Stimulus set:</dt><dd>restricted</dd>', row)
+        self.assertIn('<dt>Brain-Score copy:</dt><dd>private</dd>', row)
+        # The access status has its own dot and its own word, apart from the public-data status.
+        self.assertIn('class="mc-field-dot is-uncertain"', row)
+        self.assertIn('data-access-status-word="uncertain">Access: Uncertain', row)
 
     def test_not_applicable_field_of_the_own_type_shows_text_and_description(self):
         row = self.row(self.page('W2CardNeural2026.V1-pls'), '/recording/field_strength')
         self.assertIn('data-missing="not_applicable"', row)
         self.assertIn('N/A (electrophysiology)', row)
-        self.assertIn('data-status="not_applicable">Not applicable', row)
+        self.assertIn('<span class="mc-empty is-na">Not applicable</span>', row)
         self.assertIn('No magnet is used in electrophysiology.', row)
 
     def test_card_has_only_the_paths_of_its_own_type(self):
@@ -299,11 +302,16 @@ class BenchmarkCardPageTests(TestCase):
     def test_status_badges_notes_sources_brainscore_and_task_words(self):
         html = self.page('W2CardNeural2026.V1-pls')
         modality = self.row(html, '/recording/modality')
-        self.assertIn('data-status="probable">Probable', modality)
+        self.assertIn('data-status="probable"', modality)
+        self.assertIn('data-status-word="probable">Probable', modality)
+        self.assertIn('class="mc-field-dot"', modality)  # the model card dot of a probable value
+        self.assertIn('Probable — dataset paper', modality)
         self.assertIn('Dissent: 2/3 say Utah array.', modality)
         self.assertIn('href="https://doi.org/10.1000/w2card"', modality)
         self.assertIn('&lt;b&gt;A paper&lt;/b&gt;', modality)
-        self.assertIn('data-status="verified">Verified', self.row(html, '/recording/brain_region'))
+        region = self.row(html, '/recording/brain_region')
+        self.assertIn('data-status-word="verified">Verified', region)
+        self.assertNotIn('mc-field-dot', region)  # verified values have no dot, as on the model card
         self.assertIn('Brain-Score differs from the paper',
                       self.row(html, '/response_processing/time_window'))
         task = self.row(html, '/subjects/task_during_recording')
@@ -314,6 +322,73 @@ class BenchmarkCardPageTests(TestCase):
         self.assertIn('Not stated', absent)
         self.assertNotIn('data-status', absent)
         self.assertNotIn('data-path="/common/data_access"', html)
+
+    def test_layout_summary_then_key_facts_then_details(self):
+        html = self.page('W2CardNeural2026.V1-pls')
+        headline = html.index('data-summary>A neural test card')
+        key_facts = html.index('data-key-facts')
+        details = html.index('data-benchmark-card-details')
+        self.assertLess(headline, key_facts)
+        self.assertLess(key_facts, details)
+        facts = html[key_facts:details]
+        order = [facts.index(f'data-path="{path}"') for path in website_paths.KEY_FACTS['neural']]
+        self.assertEqual(order, sorted(order))
+        self.assertLess(facts.index('data-path="/common/benchmark_type"'),
+                        facts.index('data-path="/common/date_added"'))
+        # Summary, overall confidence, DOI and data access are never ordinary rows.
+        for path in website_paths.HEADER_PATHS:
+            self.assertNotIn(f'data-path="{path}"', html)
+        # Detailed sections are closed and say how much is documented.
+        self.assertIn('<details class="mc-panel bmc-section" data-section="subjects">', html)
+        self.assertRegex(html, r'\d+ of \d+ documented')
+
+    def test_behavioral_key_facts(self):
+        html = self.page('W2CardBehavior2026-i2n')
+        facts = html[html.index('data-key-facts'):html.index('data-benchmark-card-details')]
+        self.assertIn('data-path="/experimental_paradigm/paradigm"', facts)
+        self.assertIn('<dt>Behavioral task', facts)
+        self.assertIn('<dt>Subjects', facts)
+        self.assertNotIn('data-path="/recording/brain_region"', html)
+
+    def test_citation_key_fact_has_the_doi_link(self):
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardNeural2026.V1-pls')
+        record.fields['/common/citation'] = {'value': 'W2 Card (2026) <i>x</i>', 'missing': 'stated',
+                                             'status': 'verified', 'sources': []}
+        record.fields['/common/doi'] = {'value': '10.1000/w2card', 'missing': 'stated',
+                                        'status': 'verified', 'sources': []}
+        record.save()
+        benchmark = instance('W2CardNeural2026.V1-pls')
+
+        def citation():
+            response = benchmark_view.view(RequestFactory().get('/'), id=benchmark.id, domain='vision')
+            return self.row(response.content.decode(), '/common/citation')
+        row = citation()
+        self.assertIn('W2 Card (2026) &lt;i&gt;x&lt;/i&gt;', row)
+        self.assertIn('href="https://doi.org/10.1000/w2card"', row)
+        record.fields['/common/doi']['value'] = 'javascript:alert(1)'
+        record.save()
+        self.assertNotIn('javascript:', citation())
+
+    def test_provenance_box_has_counts_and_overall_confidence(self):
+        html = self.page('W2CardNeural2026.V1-pls')
+        start = html.index('model-metadata-provenance')
+        box = html[start:html.index('</div>\n</div>', start)]
+        self.assertIn('Metadata provenance', box)
+        self.assertIn('data-overall-confidence="high"', box)
+        self.assertIn('<span class="mc-badge is-confidence-high">High</span>', box)
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardNeural2026.V1-pls')
+        card = card_module.build_card(record)
+        counts = card['verification']
+        self.assertEqual(counts['total'], len(website_paths.PATH_SETS['neural']) - 1)  # data access is in public data
+        self.assertEqual(counts['total'], counts['verified'] + counts['probable'] + counts['uncertain']
+                         + counts['undocumented'])
+        self.assertIn(f"<strong>{counts['verified']}</strong> verified", box)
+        self.assertIn(f"<strong>{counts['undocumented']}</strong> undocumented", box)
+        self.assertGreater(counts['probable'], 0)
+
+    def test_minimum_and_no_record_have_no_provenance_box(self):
+        self.assertNotIn('model-metadata-provenance', self.page('W2CardMinimum2026-cv'))
+        self.assertNotIn('model-metadata-provenance', self.page('W2CardNothing2026-none'))
 
     def test_source_url_that_is_not_https_is_not_a_link(self):
         record = BenchmarkMetadataRecord.objects.get(identifier='W2CardNeural2026.V1-pls')
@@ -408,7 +483,16 @@ class CoreDriftGuardTests(SimpleTestCase):
         self.assertEqual(set(PATH_SETS), set(website_paths.PATH_SETS))
         for kind in ('neural', 'behavioral'):
             with self.subTest(kind=kind):
-                self.assertEqual(tuple(website_paths.PATH_SETS[kind]), tuple(PATH_SETS[kind]))
+                # Sets, not order: the website keeps its own card order.
+                self.assertEqual(set(website_paths.PATH_SETS[kind]), set(PATH_SETS[kind]))
+                self.assertEqual(len(website_paths.PATH_SETS[kind]), len(PATH_SETS[kind]))
+
+    def test_card_order_is_complete_and_has_no_repeats(self):
+        for kind in ('neural', 'behavioral'):
+            with self.subTest(kind=kind):
+                order = website_paths.PATH_SETS[kind]
+                self.assertEqual(len(order), len(set(order)))
+                self.assertTrue(set(website_paths.KEY_FACTS[kind]) <= set(order))
 
     def test_field_kinds_equal_core(self):
         from brainscore_core.metadata.benchmarks import FIELD_SPECS

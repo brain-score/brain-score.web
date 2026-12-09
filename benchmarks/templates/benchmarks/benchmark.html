@@ -1,5 +1,6 @@
 {% extends "benchmarks/components/app-view.html" %}
 {% load static %}
+{% block body_class %}model-page benchmark-page{% endblock %}
 
 {% block page_title %}Brain-Score - {{ benchmark.benchmark_type.identifier }}{% endblock %}
 
@@ -40,6 +41,9 @@
 
 {# Right-hand info #}
 {% block info_section %}
+    {% if benchmark_card.state == 'card' %}
+        {% include "benchmarks/_model_metadata_provenance.html" with model_metadata=benchmark_card.card provenance_class="is-hidden-touch" %}
+    {% endif %}
     <div class="box">
         <div class="card-content">
             <p class="subtitle is-5">
