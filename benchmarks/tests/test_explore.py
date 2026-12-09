@@ -371,6 +371,19 @@ class ExplorePageTests(TestCase):
         self.assertNotIn('<b>2020</b>', html)
         self.assertIn('data-search="exshown2020', html)
 
+    def test_wide_layout_structure(self):
+        """Benchmarks then models in one wrapper (the wide layout is CSS only); headings keep their levels."""
+        html = self.get()
+        layout = html.index('<div class="explore-layout">')
+        benchmarks = html.index('<section class="explore-benchmarks"')
+        models = html.index('<section class="explore-models"')
+        models_list = html.index('<div class="explore-models-list">')
+        self.assertTrue(layout < benchmarks < models < models_list)
+        self.assertLess(html.index('public Models</h2>'), models_list)  # the count stays above the scrolled list
+        for heading in ('<h2 class="title is-4" id="explore-benchmarks-title">Benchmarks</h2>',
+                        '<h3 class="title is-5">Full set of models</h3>'):
+            self.assertIn(heading, html)
+
     def test_language_domain(self):
         html = self.get('language')
         self.assertIn('1 dataset · 1 benchmark', html)

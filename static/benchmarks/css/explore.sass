@@ -366,3 +366,58 @@ table.explore-matrix
 
 .explore-models
   margin-top: 1rem
+
+// ---------- wide layout ----------
+// The page column is the viewport less the sidebar (300 px open, 80 px collapsed, plus 40 px),
+// so the page width decides, not the viewport: a container query.
+// Benchmarks: three tiles of at least 340 px (the chips of a tile stay on readable lines) and
+// two 14 px gaps = 1,048 px; the column grows with the page to three 420 px tiles (1,288 px)
+// and stops there. Models: at least 360 px (two or three model names on a line). Gap 32 px.
+// 1,048 + 32 + 360 = 1,440 px of page column: below it, benchmarks first and models after.
+// The models list (several hundred names) is many times taller than the tiles in a narrow
+// column, so the models column is sticky and only its list scrolls, under the count.
+$ex-bench-min: 1048px
+$ex-bench-max: 1288px
+$ex-bench-share: 66%
+$ex-models-min: 360px
+$ex-columns-gap: 32px
+
+.explore-page
+  container: explore-page / inline-size
+
+// The sidebar script restores a collapsed sidebar after the first paint, and the width
+// transition then crosses the breakpoint: one column, then two. No transition on this page.
+.content-container:has(.explore-page)
+  transition: none
+
+@container explore-page (min-width: #{$ex-bench-min + $ex-columns-gap + $ex-models-min})
+  .explore-layout
+    display: grid
+    grid-template-columns: clamp(#{$ex-bench-min}, #{$ex-bench-share}, #{$ex-bench-max}) minmax($ex-models-min, 1fr)
+    column-gap: $ex-columns-gap
+    align-items: start
+  .explore-page .explore-benchmarks
+    margin-bottom: 0
+  .explore-page .explore-models
+    position: sticky
+    top: .75rem
+    display: flex
+    flex-direction: column
+    max-height: calc(100vh - 1.5rem)
+    margin-top: .5rem
+    > :first-child
+      margin-top: 0
+    .model-box
+      flex-shrink: 0
+      margin-bottom: .75rem
+  .explore-models-list
+    min-height: 0
+    overflow-y: auto
+    padding-right: .25rem
+    h3
+      position: sticky
+      top: 0
+      z-index: 1
+      background: white
+      padding: .35rem 0
+      margin-bottom: .5rem !important
