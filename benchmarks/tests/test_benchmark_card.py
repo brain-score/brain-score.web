@@ -29,8 +29,8 @@ from benchmarks.benchmark_metadata.filters import (REGION_ORDER, SPECIES_ORDER, 
 from benchmarks.benchmark_metadata import paths as website_paths
 from benchmarks.benchmark_metadata.labels import TOKEN_LABELS, display_label
 from benchmarks.model_metadata.github import metadata_available
-from benchmarks.models import (BenchmarkInstance, BenchmarkMetadataRecord, BenchmarkType,
-                               FinalBenchmarkContext, Model, Score, User)
+from benchmarks.models import (BenchmarkInstance, BenchmarkMetadataPublication, BenchmarkMetadataRecord,
+                               BenchmarkType, FinalBenchmarkContext, Model, Score, User)
 from benchmarks.views import benchmark as benchmark_view
 
 PAPER = {'kind': 'paper', 'url': 'https://doi.org/10.1000/w2card',
@@ -117,6 +117,14 @@ def write_records(domain, entries):
     from benchmarks.model_metadata.writer import write_tables
     document = {'schema_version': '2.0', 'domain': domain, 'benchmarks': copy.deepcopy(entries)}
     write_tables(BENCHMARK.to_tables(document), kind=BENCHMARK)
+
+
+def publish(domain, identifier, document):
+    """A publication row as the publisher stores it: the benchmark entry of metadata.yaml."""
+    return BenchmarkMetadataPublication.objects.create(
+        domain=domain, identifier=identifier, repository='brain-score/w2-card-test',
+        path='benchmarks/w2/metadata.yaml', commit_sha='c' * 40, blob_sha='b' * 40,
+        pull_request=12, document=document)
 
 
 def instance(identifier, version=2, domain='vision', parent=None, owner=None):
@@ -220,6 +228,9 @@ class BenchmarkCardPageTests(TestCase):
             'W2CardNoVersion2026.V1-pls': neural_entry(common={
                 **neural_entry()['common'], 'benchmark_version': None}),
         })
+        publish('vision', 'W2CardNeural2026.V1-pls', {
+            'common': {'dataset': 'W2Card2026', 'summary': 'A <script>x</script> summary'}})
+        publish('vision', 'W2CardMinimum2026-cv', {'common': {'dataset': 'W2Card2026 minimum'}})
 
     def page(self, identifier, version=2):
         benchmark = instance(identifier, version)
@@ -389,6 +400,44 @@ class BenchmarkCardPageTests(TestCase):
     def test_minimum_and_no_record_have_no_provenance_box(self):
         self.assertNotIn('model-metadata-provenance', self.page('W2CardMinimum2026-cv'))
         self.assertNotIn('model-metadata-provenance', self.page('W2CardNothing2026-none'))
+
+    def test_schema_badge_and_dialog_show_the_published_entry(self):
+        html = self.page('W2CardNeural2026.V1-pls')
+        heading = html[html.index('data-benchmark-card'):html.index('data-summary')]
+        self.assertIn('data-schema-open', heading)
+        self.assertIn('>Schema v2.0</button>', heading)
+        details = html[html.index('data-benchmark-card-details'):]
+        self.assertIn('data-schema-open', details[:details.index('bmc-section')])
+        self.assertEqual(html.count('id="mc-schema-dialog"'), 1)
+        dialog = html[html.index('id="mc-schema-dialog"'):html.index('</dialog>')]
+        self.assertIn('metadata.yaml · Schema v2.0', dialog)
+        self.assertIn('published entry of this benchmark', dialog)
+        self.assertIn('<code>brain-score/w2-card-test</code>', dialog)
+        self.assertIn('pull request #12', dialog)
+        self.assertIn('schema_version: &#x27;2.0&#x27;', dialog)
+        self.assertIn('W2CardNeural2026.V1-pls:', dialog)
+        self.assertIn('A &lt;script&gt;x&lt;/script&gt; summary', dialog)
+        self.assertNotIn('<script>x</script>', html)
+        self.assertNotIn('annotated template', dialog)
+        self.assertIn("benchmarks/js/model-card.js", html)
+
+    def test_no_edit_button_on_the_benchmark_card(self):
+        html = self.page('W2CardNeural2026.V1-pls')
+        self.assertNotIn('mc-edit-button', html)
+        self.assertNotIn('Propose an edit', html)
+        self.assertNotIn('data-metadata-edit-open', html)
+
+    def test_schema_badge_states(self):
+        minimum = self.page('W2CardMinimum2026-cv')
+        self.assertIn('>Schema v2.0</button>', minimum)
+        self.assertIn('W2CardMinimum2026-cv:', minimum)
+        # A card with no stored publication keeps the badge and says so in the dialog.
+        alias = self.page('W2CardNoVersion2026.V1-pls')
+        self.assertIn('>Schema v2.0</button>', alias)
+        self.assertIn('No published document is stored for this benchmark.', alias)
+        nothing = self.page('W2CardNothing2026-none')
+        self.assertNotIn('data-schema-open', nothing)
+        self.assertNotIn('mc-schema-dialog', nothing)
 
     def test_source_url_that_is_not_https_is_not_a_link(self):
         record = BenchmarkMetadataRecord.objects.get(identifier='W2CardNeural2026.V1-pls')
@@ -576,6 +625,7 @@ class CoreBlockedPageTests(TestCase):
                 '/stimulus_presentation/fixation_requirement': stored_field(False),
                 '/experimental_paradigm/paradigm': stored_field('A behavioral field'),
             })
+        publish('vision', 'W2NoCoreCard2026.V1-pls', {'common': {'dataset': 'W2NoCore2026'}})
         BenchmarkMetadataRecord.objects.create(
             domain='vision', identifier='W2NoCoreMinimum2026-cv', template='neural',
             dataset='W2NoCore2026 minimum', has_card=False, data_public='yes',
@@ -608,6 +658,9 @@ class CoreBlockedPageTests(TestCase):
         # The owner rule: a field of the other type is never shown.
         self.assertNotIn('data-path="/experimental_paradigm/paradigm"', html)
         self.assertNotIn('A behavioral field', html)
+        # The schema dialog reads the stored publication with the website's PyYAML.
+        self.assertIn('>Schema v2.0</button>', html)
+        self.assertIn('W2NoCoreCard2026.V1-pls:', html)
 
     def test_benchmark_page_with_a_minimum_record(self):
         html = self.get(f"/benchmark/vision/{self.benchmarks['W2NoCoreMinimum2026-cv'].id}")
@@ -629,3 +682,77 @@ class CoreBlockedPageTests(TestCase):
     def test_compare_and_explore(self):
         self.get('/vision/compare/')
         self.get('/vision/explore/')
+
+
+class SampleStimuliTests(SimpleTestCase):
+    """Samples show only when their files exist: collected in STATIC_ROOT or found by a finder."""
+
+    def setUp(self):
+        from tempfile import TemporaryDirectory
+        self.root = TemporaryDirectory()
+        self.dirs = TemporaryDirectory()
+        self.addCleanup(self.root.cleanup)
+        self.addCleanup(self.dirs.cleanup)
+
+    @staticmethod
+    def add(base, identifier, numbers):
+        from pathlib import Path
+        folder = Path(base) / 'benchmarks' / 'img' / 'benchmark_samples' / identifier
+        folder.mkdir(parents=True)
+        for number in numbers:
+            (folder / f'{number}.png').write_bytes(b'png')
+
+    def test_collected_files_in_static_root(self):
+        from benchmarks.views.benchmark import sample_stimuli
+        self.add(self.root.name, 'W2Sample2026-x_v1', [0, 1, 12])
+        with override_settings(STATIC_ROOT=self.root.name, STATICFILES_DIRS=[self.dirs.name]):
+            self.assertEqual(sample_stimuli('W2Sample2026-x_v1'), [
+                '/static/benchmarks/img/benchmark_samples/W2Sample2026-x_v1/0.png',
+                '/static/benchmarks/img/benchmark_samples/W2Sample2026-x_v1/1.png'])
+            self.assertEqual(sample_stimuli('W2Sample2026-x_v2'), [])
+
+    def test_source_files_found_by_the_finders(self):
+        from benchmarks.views.benchmark import sample_stimuli
+        self.add(self.dirs.name, 'W2Sample2026-y_v3', [2])
+        with override_settings(STATIC_ROOT=self.root.name, STATICFILES_DIRS=[self.dirs.name]):
+            self.assertEqual(sample_stimuli('W2Sample2026-y_v3'),
+                             ['/static/benchmarks/img/benchmark_samples/W2Sample2026-y_v3/2.png'])
+
+    def test_identifier_cannot_leave_the_sample_folder(self):
+        from benchmarks.views.benchmark import sample_stimuli
+        for identifier in ('../x', 'a/b', 'a\\b', ''):
+            self.assertEqual(sample_stimuli(identifier), [])
+
+    def test_template_has_nothing_without_samples_and_the_images_with_them(self):
+        self.assertEqual(render_to_string('benchmarks/_benchmark_samples.html', {'sample_stimuli': []}).strip(), '')
+        html = render_to_string('benchmarks/_benchmark_samples.html',
+                                {'sample_stimuli': ['/static/a/0.png', '/static/a/1.png']})
+        self.assertEqual(html.count('class="stimulus_sample"'), 2)
+        self.assertIn('Sample stimuli', html)
+        self.assertNotIn('onerror', html)
+
+
+@override_settings(ROOT_URLCONF='benchmarks.urls')
+class SampleStimuliPageTests(TestCase):
+    def page(self, identifier, version, samples):
+        from unittest.mock import patch
+        benchmark = instance(identifier, version)
+        with patch('benchmarks.views.benchmark.sample_stimuli', return_value=samples):
+            response = benchmark_view.view(RequestFactory().get('/'), id=benchmark.id, domain='vision')
+        return response.content.decode()
+
+    def test_samples_are_first_and_only_once(self):
+        BenchmarkMetadataRecord.objects.create(
+            domain='vision', identifier='W2Samples2026.V1-pls', template='neural', dataset='W2Samples2026',
+            has_card=True, fields={'/common/summary': {'value': 'Samples card', 'missing': 'stated'}})
+        html = self.page('W2Samples2026.V1-pls', 1, ['/static/w2/0.png', '/static/w2/1.png'])
+        self.assertLess(html.index('data-sample-stimuli'), html.index('data-benchmark-card'))
+        self.assertEqual(html.count('Sample stimuli'), 1)
+        self.assertEqual(html.count('class="stimulus_sample"'), 2)
+
+    def test_no_samples_no_block(self):
+        html = self.page('W2NoSamples2026-none', 1, [])
+        self.assertNotIn('data-sample-stimuli', html)
+        self.assertNotIn('Sample stimuli', html)
+        self.assertNotIn('samples-unavailable', html)
+        self.assertNotIn('stimulus_sample', html)

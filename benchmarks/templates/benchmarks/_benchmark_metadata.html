@@ -13,6 +13,7 @@ requests and are auto-escaped; never mark one safe.
             <p class="mc-kicker">Curated metadata &middot; {{ card.template }} benchmark</p>
             <h2 class="title is-3 mc-title">{{ card.dataset }}</h2>
         </div>
+        {% include "benchmarks/_metadata_actions.html" with model_metadata=benchmark_card.schema schema_only=True %}
     </div>
 
     {% if card.summary.headline %}
@@ -40,6 +41,7 @@ requests and are auto-escaped; never mark one safe.
 <section class="box model-card-section benchmark-card-details" data-benchmark-card-details>
     <div class="mc-heading">
         <h2 class="title is-3 mc-title">Benchmark details</h2>
+        {% include "benchmarks/_metadata_actions.html" with model_metadata=benchmark_card.schema schema_only=True %}
     </div>
     {% for section in card.sections %}
         <details class="mc-panel bmc-section" data-section="{{ section.slug }}">
@@ -64,7 +66,15 @@ requests and are auto-escaped; never mark one safe.
 {% endwith %}
 {% else %}
 <section class="box model-card-section benchmark-card" data-benchmark-card-empty>
-    <p class="mc-kicker">Curated metadata</p>
-    <p class="mc-empty-summary bmc-empty-text">No curated metadata for this benchmark.</p>
+    <div class="mc-heading">
+        <div>
+            <p class="mc-kicker">Curated metadata</p>
+            <p class="mc-empty-summary bmc-empty-text">No curated metadata for this benchmark.</p>
+        </div>
+        {% if benchmark_card.state == 'minimum' %}{% include "benchmarks/_metadata_actions.html" with model_metadata=benchmark_card.schema schema_only=True %}{% endif %}
+    </div>
 </section>
+{% endif %}
+{% if benchmark_card.schema %}
+    {% include "benchmarks/_model_metadata_schema.html" with model_metadata=benchmark_card.schema schema_kind="benchmark" %}
 {% endif %}

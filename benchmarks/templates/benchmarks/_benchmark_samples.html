@@ -1,0 +1,16 @@
+{% comment %}
+Sample stimuli at the top of the benchmark page (Layout round 2). The view lists only
+files that exist, so a benchmark with no samples shows nothing here.
+{% endcomment %}
+{% if sample_stimuli %}
+<section class="box model-card-section benchmark-samples" data-sample-stimuli>
+    <div class="mc-heading">
+        <h2 class="title is-3 mc-title">Sample stimuli</h2>
+    </div>
+    <div class="samples_container" id="samples-container">
+        {% for url in sample_stimuli %}
+            <img class="stimulus_sample" src="{{ url }}" alt="Sample stimulus {{ forloop.counter }}" width="90" height="90">
+        {% endfor %}
+    </div>
+</section>
+{% endif %}

@@ -90,28 +90,11 @@
 
 {# Center content #}
 {% block content %}
+    {# sample stimuli first, only when files exist (checked in the view) #}
+    {% include "benchmarks/_benchmark_samples.html" %}
+
     {# curated benchmark metadata #}
     {% include "benchmarks/_benchmark_metadata.html" %}
-
-    {# image samples #}
-    <div class="box">
-        <h3 id="scores" class="title is-3">Sample stimuli</h3>
-        <div class="content samples_container is-overflow-wrap" id="samples-container">
-            {% for sample in '0123456789'|make_list %}
-                <img class="stimulus_sample"
-                     src="/static/benchmarks/img/benchmark_samples/{{ versioned_benchmark_identifier }}/{{ sample }}.png"
-                     alt="sample {{ sample }}"
-                     onerror="this.style.display='none'; this.dataset.failed='true';
-                              if(document.querySelectorAll('.stimulus_sample[data-failed=true]').length
-                                 === document.querySelectorAll('.stimulus_sample').length) {
-                                  document.getElementById('samples-unavailable').style.display='block';
-                              }"/>
-            {% endfor %}
-            <p id="samples-unavailable" style="display:none; color:#888;">
-                Sample stimuli cannot be displayed publicly for this benchmark.
-            </p>
-        </div>
-    </div>
 
     {# Usage #}
     <div class="box">
@@ -187,4 +170,6 @@ score = benchmark(my_model)</pre>
             <pre class="mt-0">{{ reference_bibtex }}</pre>
         </div>
     </div>
+    {# opens the schema dialog of the card headers #}
+    <script src="{% static 'benchmarks/js/model-card.js' %}"></script>
 {% endblock %}

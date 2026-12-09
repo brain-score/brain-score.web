@@ -1,10 +1,28 @@
+{% comment %}
+Schema dialog of the metadata cards. The model page passes model_metadata with
+schema_version and schema_yaml (the annotated template). The benchmark page passes
+the same keys with the published entry, and schema_kind="benchmark" with publication.
+{% endcomment %}
 <dialog id="mc-schema-dialog" class="mc-schema-dialog" aria-labelledby="mc-schema-title">
     <div class="mc-schema-heading">
         <h2 id="mc-schema-title">metadata.yaml · Schema v{{ model_metadata.schema_version }}</h2>
         <form method="dialog"><button type="submit" class="mc-schema-close" autofocus>Close</button></form>
     </div>
+    {% if schema_kind == 'benchmark' %}
+    <p>This is the published entry of this benchmark in its <code>metadata.yaml</code>, in the form of Schema v{{ model_metadata.schema_version }}. Each section groups related information; each value has its status, description and sources in <code>assertions</code> and <code>sources</code>.</p>
+    {% if model_metadata.publication %}
+    <p><strong>Published from:</strong> <code>{{ model_metadata.publication.repository }}</code>, <code>{{ model_metadata.publication.path }}</code>, commit <code>{{ model_metadata.publication.commit }}</code>{% if model_metadata.publication.pull_request %}, pull request #{{ model_metadata.publication.pull_request }}{% endif %}.</p>
+    {% endif %}
+    <p>Metadata changes are proposed in repository pull requests and published after merge.</p>
+    {% if model_metadata.schema_yaml %}
+    <pre class="mc-schema-yaml" tabindex="0" role="region" aria-label="Published benchmark metadata YAML"><code>{{ model_metadata.schema_yaml }}</code></pre>
+    {% else %}
+    <p>{% include "benchmarks/_mc_empty_value.html" with label="No published document is stored for this benchmark." %}</p>
+    {% endif %}
+    {% else %}
     <p>This annotated template shows the structure of a model’s <code>metadata.yaml</code>. Each section groups related information; comments explain the expected types and allowed values.</p>
     <p><strong>Required:</strong> <code>schema_version</code>, <code>domain</code>, and <code>models</code> keyed by model identifier. Other fields may be omitted or set to <code>null</code> when undocumented. Use <code>[]</code> for empty lists.</p>
     <p>The values below are illustrative, not this model’s metadata. Metadata changes are proposed in repository pull requests and published after merge.</p>
     <pre class="mc-schema-yaml" tabindex="0" role="region" aria-label="Annotated metadata YAML template"><code>{{ model_metadata.schema_yaml }}</code></pre>
+    {% endif %}
 </dialog>

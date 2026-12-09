@@ -10,10 +10,11 @@ no page cache, so a published change shows at once.
 
 from django.db.models.functions import Coalesce, Lower
 
-from benchmarks.models import BenchmarkMetadataRecord
+from benchmarks.model_metadata.repository import SCHEMA_VERSION
+from benchmarks.models import BenchmarkMetadataPublication, BenchmarkMetadataRecord
 from .labels import ACCESS_LABELS, access_label, display_label, path_label, section_label
 from .labels import key_fact_label
-from .paths import BOOLEAN_PATHS, DETAILS, KEY_FACTS, NUMBER_PATHS, TOKEN_PATHS
+from .paths import BOOLEAN_PATHS, DETAILS, KEY_FACTS, NUMBER_PATHS, PATH_SETS as DISPLAY_ORDER, TOKEN_PATHS
 
 STATUS_LABELS = {
     'verified': 'Verified',
@@ -253,11 +254,66 @@ def build_card(record, instance_version=None):
     }
 
 
+# Value keys next to a field key (``x_description`` after ``x``), in this order.
+FIELD_KEY_SUFFIXES = ('', '_description', '_unit', '_tags', '_brainscore')
+
+
+def _ordered(mapping, prefix, order):
+    """A mapping with its keys in card order: ``jsonb`` does not keep the order of the file."""
+    def rank(key):
+        for position, suffix in enumerate(FIELD_KEY_SUFFIXES):
+            if suffix and not key.endswith(suffix):
+                continue
+            base = key[:len(key) - len(suffix)] if suffix else key
+            path = f'{prefix}/{base}'
+            indexes = [i for i, known in enumerate(order) if known == path or known.startswith(path + '/')]
+            if indexes:
+                return (0, min(indexes), position)
+        return (1, len(order), 0)  # unknown keys, sources and assertions keep their place at the end
+    result = {}
+    for key in sorted(mapping, key=rank):
+        value = mapping[key]
+        result[key] = _ordered(value, f'{prefix}/{key}', order) if isinstance(value, dict) \
+            and prefix.count('/') < 2 and key not in ('sources', 'data_access') else value
+    return result
+
+
+def published_schema(record):
+    """The schema badge and dialog of a record: the schema version and its published entry.
+
+    The entry comes from the stored publication document (the benchmark's mapping in
+    the repository ``metadata.yaml``), shown as YAML with the file header; this read path
+    uses PyYAML of the website, not ``brainscore_core``.
+    """
+    import yaml
+    publication = (BenchmarkMetadataPublication.objects
+                   .filter(domain__iexact=record.domain, identifier__iexact=record.identifier,
+                           removed_at__isnull=True)
+                   .only('repository', 'path', 'commit_sha', 'pull_request', 'document')
+                   .first())
+    schema = {'schema_version': SCHEMA_VERSION, 'schema_yaml': None, 'publication': None}
+    if publication is None or not isinstance(publication.document, dict):
+        return schema
+    document = {'schema_version': SCHEMA_VERSION, 'domain': record.domain,
+                'benchmarks': {record.identifier: _ordered(
+                    publication.document, '', DISPLAY_ORDER.get(record.template, ()))}}
+    schema['schema_yaml'] = yaml.safe_dump(document, sort_keys=False, allow_unicode=True, width=72)
+    schema['publication'] = {
+        'repository': publication.repository,
+        'path': publication.path,
+        'commit': (publication.commit_sha or '')[:12],
+        'pull_request': publication.pull_request or None,
+    }
+    return schema
+
+
 def benchmark_card_context(domain, identifier, instance_version=None):
     """``{'state': 'card' | 'minimum' | 'none', 'card': ..., 'record': ...}`` for the page."""
     record = find_record(domain, identifier)
     if record is None:
         return {'state': 'none', 'card': None, 'record': None}
+    schema = published_schema(record)
     if not record.has_card:
-        return {'state': 'minimum', 'card': None, 'record': record}
-    return {'state': 'card', 'card': build_card(record, instance_version), 'record': record}
+        return {'state': 'minimum', 'card': None, 'record': record, 'schema': schema}
+    return {'state': 'card', 'card': build_card(record, instance_version), 'record': record,
+            'schema': schema}
