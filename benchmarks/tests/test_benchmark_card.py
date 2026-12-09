@@ -1,0 +1,389 @@
+"""Job W2: benchmark card, leaderboard filter values, model page values and the
+benchmark context view (infrastructure design web/metadata/benchmarks/design.md,
+sections 5.4, 7 and 10.1).
+
+Safe on the shared web_tests database: every row has an identifier of its own
+(``W2Card...``), every assertion reads only those rows, and nothing commits
+outside the test transaction. The test that refreshes the materialized view
+skips there, as the other view tests do.
+"""
+import copy
+from unittest import skipIf
+
+from django.conf import settings
+from django.core.cache import cache
+from django.db import connection
+from django.template.loader import render_to_string
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
+
+from benchmarks.benchmark_metadata import card as card_module
+from benchmarks.benchmark_metadata.filters import (REGION_ORDER, SPECIES_ORDER, filter_entry,
+                                                   model_page_meta, options, public_data_value)
+from benchmarks.benchmark_metadata.labels import display_label
+from benchmarks.models import (BenchmarkInstance, BenchmarkMetadataRecord, BenchmarkType,
+                               FinalBenchmarkContext, Model, Score, User)
+from benchmarks.views import benchmark as benchmark_view
+
+PAPER = {'kind': 'paper', 'url': 'https://doi.org/10.1000/w2card',
+         'citation': 'W2 Card et al. (2026). <b>A paper</b>.'}
+
+
+def neural_entry(**changes):
+    entry = {
+        'common': {
+            'dataset': 'W2Card2026',
+            'benchmark_type': 'neural',
+            'benchmark_version': 2,
+            'summary': 'A neural test card',
+            'overall_confidence': 'high',
+            'data_public': 'partial',
+            'data_public_description': 'Responses are public; stimuli are licensed.',
+            'data_access': {'recorded_data': 'public', 'stimulus_set': 'restricted',
+                            'brainscore_copy': 'private'},
+            'stimulus_count': 2560,
+        },
+        'subjects': {
+            'species': 'macaque',
+            'task_during_recording': 'Passive fixation',
+            'task_during_recording_tags': ['passive-viewing', 'fixation'],
+        },
+        'recording': {
+            'modality': 'Utah array',
+            'field_strength': 'N/A (electrophysiology)',
+            'field_strength_description': 'No magnet is used in electrophysiology.',
+            'brain_region': 'v1',
+            'number_of_neurons_or_sites': 168,
+            'number_of_neurons_or_sites_unit': 'units',
+        },
+        'response_processing': {
+            'time_window': '70-170 ms',
+            'time_window_brainscore': 'packaged single bin',
+        },
+        'stimulus_presentation': {
+            'visual_degrees': None,
+            'visual_degrees_description': '4-8 degrees <script>alert(1)</script>',
+        },
+        'sources': {'dataset_paper': PAPER},
+        'assertions': [
+            {'path': '/common', 'status': 'verified', 'sources': ['dataset_paper']},
+            {'path': '/common/dataset', 'status': 'probable', 'sources': ['dataset_paper']},
+            {'path': '/common/data_access', 'status': 'uncertain', 'sources': ['dataset_paper']},
+            {'path': '/subjects', 'status': 'verified', 'sources': ['dataset_paper']},
+            {'path': '/recording', 'status': 'verified', 'sources': ['dataset_paper']},
+            {'path': '/recording/modality', 'status': 'probable', 'sources': ['dataset_paper'],
+             'note': 'Dissent: 2/3 say Utah array.'},
+            {'path': '/response_processing', 'status': 'verified', 'sources': ['dataset_paper']},
+            {'path': '/stimulus_presentation', 'status': 'verified', 'sources': ['dataset_paper']},
+        ],
+    }
+    for key, value in changes.items():
+        entry[key] = value
+    return entry
+
+
+def behavioral_entry():
+    return {
+        'common': {'dataset': 'W2Card2026 behavior', 'benchmark_type': 'behavioral'},
+        'subjects': {'species_of_subject': 'human'},
+        'experimental_paradigm': {'paradigm': '2-AFC', 'paradigm_tags': ['match-to-sample'],
+                                  'feedback': 'N/A (no trials)'},
+        'assertions': [],
+    }
+
+
+def minimum_entry():
+    return {
+        'common': {'dataset': 'W2Card2026 minimum', 'benchmark_type': 'neural',
+                   'data_public': 'yes',
+                   'data_access': {'recorded_data': 'not_stated', 'stimulus_set': 'not_stated',
+                                   'brainscore_copy': 'not_stated'},
+                   'stimulus_count': 1152},
+        'recording': {'brain_region': 'v1'},
+    }
+
+
+def write_records(domain, entries):
+    """Records through core ``to_tables`` and the publisher writer."""
+    from benchmarks.model_metadata.kinds import BENCHMARK
+    from benchmarks.model_metadata.writer import write_tables
+    document = {'schema_version': '2.0', 'domain': domain, 'benchmarks': copy.deepcopy(entries)}
+    write_tables(BENCHMARK.to_tables(document), kind=BENCHMARK)
+
+
+def instance(identifier, version=2, domain='vision', parent=None, owner=None):
+    owner = owner or User.objects.get_or_create(email='w2-card-test@example.invalid')[0]
+    kind = BenchmarkType.objects.create(identifier=identifier, domain=domain, owner=owner,
+                                        visible=True, parent=parent)
+    return BenchmarkInstance.objects.create(benchmark_type=kind, version=version, ceiling=0.8)
+
+
+class LabelAndFilterValueTests(SimpleTestCase):
+    def test_label_table_and_rule(self):
+        self.assertEqual([display_label(t) for t in ('v1', 'v2', 'v4', 'it')], ['V1', 'V2', 'V4', 'IT'])
+        self.assertEqual(display_label('language_network'), 'Language network')
+        self.assertEqual(display_label('macaque'), 'Macaque')
+        self.assertEqual(display_label('other'), 'Other')
+        self.assertEqual(display_label('w2_new_region'), 'W2 new region')
+
+    def test_region_options_are_stored_values_with_labels_in_vocabulary_order(self):
+        self.assertEqual(options({'it', 'w2_area', 'v1', None, 'v4'}, REGION_ORDER), [
+            {'value': 'v1', 'label': 'V1'}, {'value': 'v4', 'label': 'V4'},
+            {'value': 'it', 'label': 'IT'}, {'value': 'w2_area', 'label': 'W2 area'}])
+        self.assertEqual(options({'macaque', 'human'}, SPECIES_ORDER),
+                         [{'value': 'human', 'label': 'Human'}, {'value': 'macaque', 'label': 'Macaque'}])
+
+    def test_public_rule_follows_the_recorded_data(self):
+        rows = [
+            ('public', 'no', True), ('public', None, True),
+            ('partial', 'yes', False), ('private', 'yes', False),
+            ('not_stated', 'yes', True), ('not_stated', 'partial', False),
+            ('not_stated', 'no', False), ('not_stated', None, False),
+        ]
+        for recorded, token, expected in rows:
+            with self.subTest(recorded=recorded, token=token):
+                self.assertIs(public_data_value({'recorded_data_access': recorded,
+                                                 'data_public': token}), expected)
+        # A minimum record with no /common/data_public field, and no record at all.
+        self.assertIsNone(public_data_value({'recorded_data_access': None, 'data_public': None}))
+        self.assertIsNone(public_data_value(None))
+
+    def test_filter_entry_of_no_record_is_null_and_tasks_are_a_list(self):
+        self.assertEqual(filter_entry(None), {
+            'region': None, 'species': None, 'task': [], 'data_publicly_available': None,
+            'num_stimuli': None, 'stimulus_access': None, 'brainscore_access': None})
+        entry = filter_entry({'brain_region': 'v1', 'species': 'macaque', 'tasks': ['fixation'],
+                              'recorded_data_access': 'not_stated', 'data_public': 'yes',
+                              'stimulus_count': 1152, 'stimulus_access': 'not_stated',
+                              'brainscore_access': 'private'})
+        self.assertEqual(entry['region'], 'v1')
+        self.assertEqual(entry['task'], ['fixation'])
+        self.assertIs(entry['data_publicly_available'], True)
+        self.assertEqual(entry['num_stimuli'], 1152)
+
+    def test_model_page_values_and_region_label(self):
+        meta = model_page_meta({'recording_sites': '168 units', 'brain_region': 'it',
+                                'tasks': ['passive-viewing', 'fixation'], 'stimulus_count': 2560})
+        self.assertEqual(meta, {'number_of_recording_sites': '168 units', 'recording_sites': 'IT',
+                                'behavioral_task': 'passive-viewing, fixation',
+                                'number_of_stimuli': 2560})
+        self.assertIsNone(model_page_meta(None))
+        self.assertIsNone(model_page_meta({'tasks': []}))
+
+    def test_model_page_recording_sentence_four_cases(self):
+        cases = [
+            ({'number_of_recording_sites': '168 units', 'recording_sites': 'V1'},
+             'recordings from 168 units in V1'),
+            ({'recording_sites': 'V1'}, 'recordings in V1'),
+            ({'number_of_recording_sites': '168 units'}, 'recordings from 168 units'),
+            ({}, ''),
+        ]
+        for meta, expected in cases:
+            with self.subTest(meta=meta):
+                text = render_to_string('benchmarks/_benchmark_recording_sentence.html', {'meta': meta})
+                self.assertEqual(text.strip(), expected)
+
+    def test_only_https_links(self):
+        self.assertEqual(card_module.safe_url('https://doi.org/x'), 'https://doi.org/x')
+        for url in ('http://doi.org/x', 'javascript:alert(1)', None, ''):
+            self.assertIsNone(card_module.safe_url(url))
+
+
+class LeaderboardTemplateTests(SimpleTestCase):
+    def test_region_and_species_boxes_are_not_fixed_in_the_template(self):
+        html = render_to_string('benchmarks/leaderboard/ag-grid-leaderboard-content.html',
+                                {'domain': 'vision', 'show_species_filter': True})
+        self.assertIn('id="regionFilter"', html)
+        self.assertNotIn('class="region-checkbox"', html)
+        self.assertNotIn('value="primate"', html)
+        self.assertNotIn('class="species-checkbox"', html)
+
+
+@override_settings(ROOT_URLCONF='benchmarks.urls')
+class BenchmarkCardPageTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        write_records('vision', {
+            'W2CardNeural2026.V1-pls': neural_entry(),
+            'W2CardBehavior2026-i2n': behavioral_entry(),
+            'W2CardMinimum2026-cv': minimum_entry(),
+            'W2CardAlias2026public.V1-pls': neural_entry(score_identifier='W2CardAlias2026.V1.public-pls'),
+            'W2CardNoVersion2026.V1-pls': neural_entry(common={
+                **neural_entry()['common'], 'benchmark_version': None}),
+        })
+
+    def page(self, identifier, version=2):
+        benchmark = instance(identifier, version)
+        response = benchmark_view.view(RequestFactory().get('/'), id=benchmark.id, domain='vision')
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    def test_card_version_equal_to_the_instance_has_no_notice(self):
+        html = self.page('W2CardNeural2026.V1-pls', version=2)
+        self.assertIn('data-benchmark-card', html)
+        self.assertNotIn('data-version-notice', html)
+
+    def test_card_version_different_from_the_instance_has_the_notice(self):
+        html = self.page('W2CardNeural2026.V1-pls', version=3)
+        self.assertIn('This card describes version 2. This page shows version 3.', html)
+
+    def test_card_with_no_version_has_no_notice(self):
+        html = self.page('W2CardNoVersion2026.V1-pls', version=7)
+        self.assertIn('data-benchmark-card', html)
+        self.assertNotIn('data-version-notice', html)
+
+    def test_minimum_record_shows_the_no_card_text(self):
+        html = self.page('W2CardMinimum2026-cv')
+        self.assertIn('No curated metadata for this benchmark.', html)
+        self.assertNotIn('data-benchmark-card>', html)
+        self.assertIn('1152 stimuli.', html)  # meta description from the record
+
+    def test_benchmark_with_no_record_shows_the_no_card_text(self):
+        html = self.page('W2CardNothing2026-none')
+        self.assertIn('No curated metadata for this benchmark.', html)
+        self.assertNotIn('data-path=', html)
+
+    def test_alias_record_shows_on_the_page_of_its_score_identifier(self):
+        html = self.page('W2CardAlias2026.V1.public-pls')
+        self.assertIn('data-benchmark-card', html)
+        self.assertIn('A neural test card', html)
+
+    def test_null_number_with_description_shows_the_description_and_not_not_stated(self):
+        html = self.page('W2CardNeural2026.V1-pls')
+        row = self.row(html, '/stimulus_presentation/visual_degrees')
+        self.assertIn('data-missing="stated"', row)
+        self.assertIn('4-8 degrees &lt;script&gt;alert(1)&lt;/script&gt;', row)
+        self.assertNotIn('Not stated', row)
+        self.assertNotIn('<script>alert(1)', html)
+
+    def test_public_data_labels_have_the_badge_of_access_status(self):
+        row = self.row(self.page('W2CardNeural2026.V1-pls'), '/common/data_public')
+        self.assertIn('data-status="verified"', row)  # the data_public row itself
+        self.assertIn('data-access-status="uncertain"', row)
+        self.assertIn('Recorded data:</span> public', row)
+        self.assertIn('Stimulus set:</span> restricted', row)
+        self.assertIn('Brain-Score copy:</span> private', row)
+
+    def test_not_applicable_field_of_the_own_type_shows_text_and_description(self):
+        row = self.row(self.page('W2CardNeural2026.V1-pls'), '/recording/field_strength')
+        self.assertIn('data-missing="not_applicable"', row)
+        self.assertIn('N/A (electrophysiology)', row)
+        self.assertIn('data-status="not_applicable">Not applicable', row)
+        self.assertIn('No magnet is used in electrophysiology.', row)
+
+    def test_card_has_only_the_paths_of_its_own_type(self):
+        from brainscore_core.metadata.benchmarks import PATH_SETS
+        neural = self.page('W2CardNeural2026.V1-pls')
+        behavioral = self.page('W2CardBehavior2026-i2n')
+        neural_only = set(PATH_SETS['neural']) - set(PATH_SETS['behavioral'])
+        behavioral_only = set(PATH_SETS['behavioral']) - set(PATH_SETS['neural'])
+        for path in behavioral_only:
+            self.assertNotIn(f'data-path="{path}"', neural)
+        for path in neural_only:
+            self.assertNotIn(f'data-path="{path}"', behavioral)
+        self.assertIn('data-path="/experimental_paradigm/paradigm"', behavioral)
+        self.assertIn('data-path="/recording/brain_region"', neural)
+        # A behavioral N/A field of its own type is shown as not applicable.
+        self.assertIn('data-missing="not_applicable"',
+                      self.row(behavioral, '/experimental_paradigm/feedback'))
+
+    def test_status_badges_notes_sources_brainscore_and_task_words(self):
+        html = self.page('W2CardNeural2026.V1-pls')
+        modality = self.row(html, '/recording/modality')
+        self.assertIn('data-status="probable">Probable', modality)
+        self.assertIn('Dissent: 2/3 say Utah array.', modality)
+        self.assertIn('href="https://doi.org/10.1000/w2card"', modality)
+        self.assertIn('&lt;b&gt;A paper&lt;/b&gt;', modality)
+        self.assertIn('data-status="verified">Verified', self.row(html, '/recording/brain_region'))
+        self.assertIn('Brain-Score differs from the paper',
+                      self.row(html, '/response_processing/time_window'))
+        task = self.row(html, '/subjects/task_during_recording')
+        self.assertIn('data-task-word>passive-viewing', task)
+        self.assertIn('168 units', self.row(html, '/recording/number_of_neurons_or_sites'))
+        # An absent key is not stated and has no badge.
+        absent = self.row(html, '/subjects/sex')
+        self.assertIn('Not stated', absent)
+        self.assertNotIn('data-status', absent)
+        self.assertNotIn('data-path="/common/data_access"', html)
+
+    def test_source_url_that_is_not_https_is_not_a_link(self):
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardNeural2026.V1-pls')
+        record.fields['/recording/modality']['sources'][0]['url'] = 'javascript:alert(1)'
+        record.save()
+        row = self.row(self.page('W2CardNeural2026.V1-pls'), '/recording/modality')
+        self.assertNotIn('javascript:', row)
+
+    @staticmethod
+    def row(html, path):
+        start = html.index(f'data-path="{path}"')
+        return html[start:html.index('class="bmc-row', start + 1) if 'class="bmc-row' in html[start + 1:]
+                    else len(html)]
+
+
+@skipIf(settings.TEST_RUNNER.endswith('ExistingDatabaseTestRunner'),
+        'Run materialized view tests with web.metadata_test_settings on disposable PostgreSQL')
+class BenchmarkContextViewTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        owner = User.objects.create(email='w2-view-test@example.invalid')
+        root = BenchmarkType.objects.create(identifier='average_vision', owner=owner, visible=True)
+        cls.ids = {}
+        for identifier in ('W2ViewNeural2026.V1-pls', 'W2ViewAlias2026.V1.public-pls',
+                           'W2ViewMinimum2026-cv', 'W2ViewNothing2026-none'):
+            leaf = instance(identifier, parent=root, owner=owner)
+            model = Model.objects.create(name='w2-view-' + identifier.lower(), owner=owner, public=True)
+            Score.objects.create(model=model, benchmark=leaf, score_raw=0.5, score_ceiled=0.5,
+                                 start_timestamp=timezone.now())
+        write_records('vision', {
+            'W2ViewNeural2026.V1-pls': neural_entry(),
+            'W2ViewAlias2026public.V1-pls': neural_entry(score_identifier='W2ViewAlias2026.V1.public-pls'),
+            'W2ViewMinimum2026-cv': minimum_entry(),
+        })
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT refresh_all_materialized_views()')
+        cls.context = {row.benchmark_type_id: row for row in FinalBenchmarkContext.objects.filter(
+            benchmark_type_id__startswith='W2View')}
+
+    def test_record_joins_by_identifier_and_by_alias(self):
+        neural = self.context['W2ViewNeural2026.V1-pls'].benchmark_metadata
+        self.assertEqual(neural['brain_region'], 'v1')
+        self.assertEqual(neural['tasks'], ['passive-viewing', 'fixation'])
+        self.assertEqual(neural['recording_sites'], '168 units')
+        self.assertNotIn('fields', neural)
+        alias = self.context['W2ViewAlias2026.V1.public-pls'].benchmark_metadata
+        self.assertEqual(alias['identifier'], 'W2ViewAlias2026public.V1-pls')
+
+    def test_no_record_is_null_and_minimum_record_is_an_object(self):
+        self.assertIsNone(self.context['W2ViewNothing2026-none'].benchmark_metadata)
+        minimum = self.context['W2ViewMinimum2026-cv'].benchmark_metadata
+        self.assertIs(minimum['has_card'], False)
+        self.assertEqual(minimum['brain_region'], 'v1')
+        self.assertIsNone(minimum['species'])
+        self.assertEqual(minimum['tasks'], [])
+        self.assertIs(public_data_value(minimum), True)
+
+    def test_old_code_still_reads_the_placeholder_columns(self):
+        # The FinalBenchmarkContext of the code deployed before 0036 selects these columns.
+        with connection.cursor() as cursor:
+            cursor.execute("""SELECT meta_id, benchmark_data_meta, benchmark_metric_meta,
+                                     benchmark_stimuli_meta FROM mv_final_benchmark_context
+                              WHERE benchmark_type_id = 'W2ViewNeural2026.V1-pls'""")
+            self.assertEqual(cursor.fetchone(), (None, None, None, None))
+
+    def test_leaderboard_filter_data_and_options(self):
+        import json
+        from benchmarks.views.leaderboard import get_ag_grid_context
+        cache.clear()
+        context = get_ag_grid_context(user=None, domain='vision', show_public=True)
+        entries = {entry['identifier']: entry for entry in json.loads(context['benchmark_metadata'])}
+        neural = entries['W2ViewNeural2026.V1-pls_v2']
+        self.assertEqual((neural['region'], neural['species'], neural['task']),
+                         ('v1', 'macaque', ['passive-viewing', 'fixation']))
+        self.assertIs(neural['data_publicly_available'], True)
+        self.assertEqual(neural['num_stimuli'], 2560)
+        nothing = entries['W2ViewNothing2026-none_v2']
+        self.assertEqual((nothing['region'], nothing['task'], nothing['data_publicly_available']),
+                         (None, [], None))
+        regions = json.loads(context['filter_options'])['benchmark_regions']
+        self.assertIn({'value': 'v1', 'label': 'V1'}, regions)
+        cache.clear()
