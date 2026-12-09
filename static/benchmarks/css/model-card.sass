@@ -989,3 +989,151 @@ body:has(.mc-metadata-editor-dialog[open])
       float: none
       display: block
       margin: 4px 0 0 16px
+
+// ---------- benchmark card (benchmark.html + _benchmark_metadata*.html) ----------
+// Same chrome as the model card; status words use the model verification colors.
+
+.benchmark-card
+  .bmc-summary
+    margin-bottom: 0.75rem
+
+  .bmc-version-notice
+    font-size: 0.85rem
+    padding: 0.6rem 0.9rem
+    margin-bottom: 1rem
+
+  .bmc-empty-text
+    color: $mc-label
+    font-size: 0.9rem
+
+  .bmc-section
+    border-top: 1px solid $mc-border
+    padding: 0.5rem 0
+
+    > summary
+      cursor: pointer
+      font-weight: 700
+      font-size: 1.05rem
+      color: $brainscore_gray4
+      padding: 0.25rem 0
+
+  .bmc-subsection-title
+    text-transform: uppercase
+    letter-spacing: 0.06em
+    font-size: 0.7rem
+    font-weight: 700
+    color: $mc-label
+    margin: 0.75rem 0 0.25rem
+
+  .bmc-rows
+    margin: 0.25rem 0 0.5rem
+
+  .bmc-row
+    display: grid
+    grid-template-columns: minmax(10rem, 16rem) 1fr
+    gap: 0.75rem
+    padding: 0.35rem 0
+    border-bottom: 1px dashed $mc-border
+    font-size: 0.85rem
+
+    dt
+      font-weight: 700
+      color: $brainscore_gray4
+
+    dd
+      margin-left: 0
+      color: darken($mc-label, 18%)
+      overflow-wrap: anywhere
+
+    &.is-missing .bmc-value
+      color: $mc-muted
+      font-style: italic
+
+    @media screen and (max-width: 768px)
+      grid-template-columns: 1fr
+      gap: 0.15rem
+
+  .bmc-tags
+    display: inline-flex
+    flex-wrap: wrap
+    gap: 0.25rem
+    margin-left: 0.35rem
+
+  .bmc-brainscore
+    margin-top: 0.2rem
+    font-size: 0.8rem
+
+  .bmc-brainscore-mark
+    font-weight: 600
+    color: darken($mc-probable, 20%)
+
+  .bmc-access
+    display: flex
+    flex-wrap: wrap
+    align-items: center
+    gap: 0.4rem 0.9rem
+    margin-top: 0.3rem
+    font-size: 0.8rem
+
+  .bmc-access-label
+    font-weight: 600
+    color: $brainscore_gray4
+
+  .bmc-detail
+    margin-top: 0.25rem
+    font-size: 0.8rem
+
+    > summary
+      cursor: pointer
+      color: $mc-label
+
+    .bmc-description, .bmc-note
+      margin: 0.35rem 0
+      white-space: normal
+
+    .bmc-sources
+      margin: 0.25rem 0 0 1rem
+      list-style: disc
+
+.bmc-status
+  display: inline-block
+  margin-left: 0.35rem
+  font-size: 0.65rem
+  font-weight: 600
+  padding: 0.05rem 0.5rem
+  border-radius: 999px
+  border: 1px solid $mc-border
+  background: white
+  color: $mc-label
+  white-space: nowrap
+  vertical-align: middle
+
+  &.is-verified
+    border-color: rgba($mc-verified, 0.45)
+    color: darken($mc-verified, 18%)
+    background: rgba($mc-verified, 0.08)
+
+  &.is-probable
+    border-color: rgba($mc-probable, 0.55)
+    color: darken($mc-probable, 22%)
+    background: rgba($mc-probable, 0.08)
+
+  &.is-uncertain
+    border-color: rgba($mc-uncertain, 0.55)
+    color: darken($mc-uncertain, 18%)
+    background: rgba($mc-uncertain, 0.08)
+
+  &.is-undocumented, &.is-not_applicable
+    color: $mc-muted
+
+  &.is-confidence-high
+    border-color: rgba($mc-verified, 0.45)
+    color: darken($mc-verified, 18%)
+
+  &.is-confidence-medium
+    border-color: rgba($mc-probable, 0.55)
+    color: darken($mc-probable, 22%)
+
+  &.is-confidence-low
+    border-color: rgba($mc-uncertain, 0.55)
+    color: darken($mc-uncertain, 18%)

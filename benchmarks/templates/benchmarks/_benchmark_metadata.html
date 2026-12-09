@@ -1,0 +1,45 @@
+{% comment %}
+Benchmark card (design 7.1, 7.4). All values come from pull requests and are
+auto-escaped; never mark one safe.
+{% endcomment %}
+{% if benchmark_card.state == 'card' %}
+{% with card=benchmark_card.card %}
+<section class="box model-card-section benchmark-card" data-benchmark-card>
+    <div class="mc-heading">
+        <div>
+            <p class="mc-kicker">Benchmark card &middot; {{ card.template }}</p>
+            <h2 class="title is-3 mc-title">{{ card.dataset }}</h2>
+        </div>
+        {% if card.confidence %}
+            <span class="bmc-status is-confidence-{{ card.confidence.status }}" data-overall-confidence>Overall confidence: {{ card.confidence.label }}</span>
+        {% endif %}
+    </div>
+    {% if card.summary %}<p class="mc-panel-lede bmc-summary">{{ card.summary }}</p>{% endif %}
+    {% if card.version_notice %}
+        <p class="notification is-light bmc-version-notice" data-version-notice>{{ card.version_notice }}</p>
+    {% endif %}
+
+    {% for section in card.sections %}
+        <details class="bmc-section"{% if forloop.first %} open{% endif %}>
+            <summary class="bmc-section-title">{{ section.label }}</summary>
+            {% if section.rows %}
+                <dl class="bmc-rows">
+                    {% for row in section.rows %}{% include "benchmarks/_benchmark_metadata_row.html" %}{% endfor %}
+                </dl>
+            {% endif %}
+            {% for subsection in section.subsections %}
+                <h4 class="bmc-subsection-title">{{ subsection.label }}</h4>
+                <dl class="bmc-rows">
+                    {% for row in subsection.rows %}{% include "benchmarks/_benchmark_metadata_row.html" %}{% endfor %}
+                </dl>
+            {% endfor %}
+        </details>
+    {% endfor %}
+</section>
+{% endwith %}
+{% else %}
+<section class="box model-card-section benchmark-card" data-benchmark-card-empty>
+    <p class="mc-kicker">Benchmark card</p>
+    <p class="bmc-empty-text">No curated metadata for this benchmark.</p>
+</section>
+{% endif %}

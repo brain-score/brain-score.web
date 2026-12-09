@@ -6,7 +6,7 @@
 {% block og_title %}{{ benchmark.benchmark_type.identifier }} -  Benchmark{% endblock %}
 {% block twitter_title %}{{ benchmark.benchmark_type.identifier }} - Benchmark{% endblock %}
 
-{% block meta_description %}Brain-Score {{ benchmark.benchmark_type.domain }} benchmark {{ benchmark.benchmark_type.identifier }}.{% if benchmark.meta and benchmark.meta.number_of_stimuli %} {{ benchmark.meta.number_of_stimuli }} stimuli.{% endif %}{% endblock %}
+{% block meta_description %}Brain-Score {{ benchmark.benchmark_type.domain }} benchmark {{ benchmark.benchmark_type.identifier }}.{% if benchmark_card.record.stimulus_count %} {{ benchmark_card.record.stimulus_count }} stimuli.{% endif %}{% endblock %}
 {% block og_description %}Brain-Score {{ benchmark.benchmark_type.domain }} benchmark {{ benchmark.benchmark_type.identifier }}. Compare model scores and view stimulus samples.{% endblock %}
 {% block twitter_description %}Brain-Score {{ benchmark.benchmark_type.domain }} benchmark {{ benchmark.benchmark_type.identifier }}.{% endblock %}
 
@@ -59,23 +59,6 @@
             <p class="subtitle is-5">
                 Data: {{ data_identifier }}
             </p>
-            <span>
-                {# Stimuli #}
-                {% if benchmark.meta and benchmark.meta.number_of_stimuli %}
-                    {{ benchmark.meta.number_of_stimuli }} stimuli
-                {% endif %}
-
-                {# Brain/behavior data #}
-                {% if benchmark.meta and benchmark.meta.number_of_recording_sites %}
-                    recordings from
-                    {{ benchmark.meta.number_of_recording_sites }}
-                    sites in
-                    {{ benchmark.meta.recording_sites }}
-                {% endif %}
-                {% if benchmark.meta and benchmark.meta.behavioral_task %}
-                    {{ benchmark.meta.behavioral_task }} task
-                {% endif %}
-            </span>
             <button class="button">
                 <a href="https://github.com/search?q=repo%3Abrain-score%2F{{ benchmark.benchmark_type.domain }}%20{{ data_identifier }}&type=code"
                    target="_blank">
@@ -103,6 +86,9 @@
 
 {# Center content #}
 {% block content %}
+    {# curated benchmark metadata #}
+    {% include "benchmarks/_benchmark_metadata.html" %}
+
     {# image samples #}
     <div class="box">
         <h3 id="scores" class="title is-3">Sample stimuli</h3>

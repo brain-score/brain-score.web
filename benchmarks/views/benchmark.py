@@ -4,6 +4,7 @@ from collections import namedtuple
 from django.db.models import F
 from django.shortcuts import get_object_or_404, render
 
+from benchmarks.benchmark_metadata.card import benchmark_card_context
 from benchmarks.models import BenchmarkInstance, Score
 from benchmarks.views.index import represent, representative_color, reference_identifier, ENGINEERING_ROOT
 
@@ -13,7 +14,7 @@ _logger = logging.getLogger(__name__)
 def view(request, id: int, domain: str):
     # benchmark
     benchmark = get_object_or_404(  # `benchmark_type__domain=domain` is not needed since ids are unique
-        BenchmarkInstance.objects.select_related('benchmark_type', 'benchmark_type__reference', 'meta'), id=id)
+        BenchmarkInstance.objects.select_related('benchmark_type', 'benchmark_type__reference'), id=id)
     benchmark_identifier = benchmark.benchmark_type.identifier
     versioned_benchmark_identifier = f'{benchmark_identifier}_v{benchmark.version}'
     
@@ -101,6 +102,9 @@ def view(request, id: int, domain: str):
                'reference_bibtex': reference.bibtex if reference is not None else None,
                # scores
                'models': models,
+               # v2 benchmark metadata record (design 7.1, 7.4)
+               'benchmark_card': benchmark_card_context(
+                   benchmark.benchmark_type.domain, benchmark_identifier, benchmark.version),
                # make table-body.html happy
                'has_user': False, 'not_shown_set': set(), 'benchmark_parents': None}
 

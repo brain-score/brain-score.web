@@ -1,0 +1,40 @@
+<div class="bmc-row{% if row.missing != 'stated' %} is-missing{% endif %}" data-path="{{ row.path }}" data-missing="{{ row.missing }}">
+    <dt>
+        {{ row.label }}
+        {% if row.badge %}<span class="bmc-status is-{{ row.badge.status }}" data-status="{{ row.badge.status }}">{{ row.badge.label }}</span>{% endif %}
+    </dt>
+    <dd>
+        <span class="bmc-value">{{ row.value }}</span>
+        {% if row.tags %}
+            <span class="bmc-tags">{% for tag in row.tags %}<span class="mc-tag" data-task-word>{{ tag }}</span>{% endfor %}</span>
+        {% endif %}
+        {% if row.brainscore %}
+            <p class="bmc-brainscore" data-brainscore><span class="bmc-brainscore-mark">Brain-Score differs from the paper</span> {{ row.brainscore }}</p>
+        {% endif %}
+        {% if row.access %}
+            <div class="bmc-access" data-access>
+                {% for part in row.access.parts %}
+                    <span class="bmc-access-part" data-access-part="{{ part.label }}"><span class="bmc-access-label">{{ part.label }}:</span> {{ part.value }}</span>
+                {% endfor %}
+                {% if row.access.badge %}<span class="bmc-status is-{{ row.access.badge.status }}" data-access-status="{{ row.access.badge.status }}">{{ row.access.badge.label }}</span>{% endif %}
+            </div>
+        {% endif %}
+        {% if row.has_detail %}
+            <details class="bmc-detail">
+                <summary>{{ row.detail_label }}</summary>
+                {% if row.description %}<p class="bmc-description" data-description>{{ row.description|linebreaksbr }}</p>{% endif %}
+                {% if row.note %}<p class="bmc-note" data-note><strong>Curation note:</strong> {{ row.note|linebreaksbr }}</p>{% endif %}
+                {% if row.sources %}
+                    <ul class="bmc-sources">
+                        {% for source in row.sources %}
+                            <li data-source="{{ source.name }}">
+                                {% if source.url %}<a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.citation|default:source.name }}</a>{% else %}{{ source.citation|default:source.name }}{% endif %}
+                                {% if source.unreviewed %}<span class="mc-tag">unreviewed</span>{% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </details>
+        {% endif %}
+    </dd>
+</div>
