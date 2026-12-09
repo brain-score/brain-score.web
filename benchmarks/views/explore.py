@@ -1,3 +1,5 @@
+import re
+
 from django.db.models import F
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Coalesce, Lower
@@ -58,6 +60,23 @@ def shown_records(domain, identifiers):
     return records
 
 
+def model_order(name):
+    """Case-insensitive natural order: ``resnet-18`` before ``resnet-101``."""
+    return [int(part) if part.isdigit() else part.lower() for part in re.split(r'(\d+)', name)], name
+
+
+def model_list(query):
+    """The models of one list in page order, each with the letter heading it is shown under.
+
+    The one sort of the model lists; the database only filters.
+    """
+    models = sorted(query.values('name', 'id'), key=lambda model: model_order(model['name']))
+    for model in models:
+        first = model['name'][:1].upper()
+        model['letter'] = first if first.isalpha() else '0–9' if first.isdigit() else '#'
+    return models
+
+
 def benchmark_context(domain):
     benchmarks = shown_benchmarks(domain)
     records = shown_records(domain, [b['identifier'] for b in benchmarks])
@@ -80,15 +99,8 @@ def view(request, domain):
         Model.Group.GLOBAL_SCORE,
     ]
 
-    reference_models = (base_query
-                        .filter(group__in=reference_groups)
-                        .order_by('name')
-                        .values('name', 'id'))
-
-    other_models = (base_query
-                    .filter(group__isnull=True)
-                    .order_by('name')
-                    .values('name', 'id'))
+    reference_models = model_list(base_query.filter(group__in=reference_groups))
+    other_models = model_list(base_query.filter(group__isnull=True))
 
     total_model_count = base_query.count()
 

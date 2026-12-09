@@ -6,7 +6,7 @@
 // ex-fluid(min, max, from, to): ``min`` while the container is ``from`` wide or less, ``max``
 // from ``to`` on, linear between (clamp with container query units). ``cqi`` is 1 % of the
 // nearest container: the page (.explore-page) for the layout, the benchmarks part
-// (.explore-benchmarks) for the tiles, the models part (.explore-models) for the model chips.
+// (.explore-benchmarks) for the tiles, the models part (.explore-models) for the model list.
 // The minimum values are the compact values of the narrow page.
 @function ex-fluid($min, $max, $from, $to)
   $slope: math.div($max - $min, $to - $from)
@@ -31,8 +31,8 @@ $ex-page-wide: 3700px    // about the owner's window (4,000 px) less the sidebar
   --ex-title: #{ex-fluid(17.3px, 19.5px, $ex-narrow, $ex-content-max)}
   --ex-text: #{ex-fluid(12.8px, 14px, $ex-narrow, $ex-content-max)}
   --ex-small: #{ex-fluid(11.5px, 12.8px, $ex-narrow, $ex-content-max)}
-  // model chips, against the models part
-  --ex-model-gap: #{ex-fluid(4px, 10px, $ex-narrow, $ex-content-max)}
+  // model list, against the models part
+  --ex-model-gap: #{ex-fluid(32px, 64px, $ex-narrow, $ex-content-max)}
 
 // ---------- type colours: the one place ----------
 // On this site models are blue and data is green: no benchmark type uses either colour.
@@ -62,17 +62,10 @@ $ex-types: (neural: #6741c8, behavioral: #4f5a6b, engineering: #8c5d2a, other: #
 .explore-layout
   --ex-bar-pad: #{ex-fluid(14px, 22px, $ex-narrow, $ex-page-wide)}
   --ex-bar-title: #{ex-fluid(22px, 27px, $ex-narrow, $ex-page-wide)}
-.benchmark-box
-  background: $brainscore_green
 .model-box
   background: $brainscore_blue
-.model-box>h2, .benchmark-box>h2
+.model-box>h2
   color: white
-
-.benchmark-tag
-  background-color: rgba($brainscore_green, .25) !important
-.model-tag
-  background-color: rgba($brainscore_blue, .25) !important
 
 // ---------- dataset tiles ----------
 // The site rule ``section > :first-child`` adds 50 px above the first child of every section.
@@ -438,10 +431,45 @@ table.explore-matrix
 
 .explore-models
   container-type: inline-size
-// the model names wrap with gaps of their own (the page markup separates them by spaces only)
-.explore-models div:has(> .model-tag)
-  display: flex
-  flex-wrap: wrap
-  gap: var(--ex-model-gap)
-  .model-tag
-    margin: 0
+// Model names: plain links in aligned columns, in reading order down each column (CSS
+// columns follow the markup order, so the keyboard order is the reading order too). At most
+// four columns (the owner's choice), each at least 13rem (about 210 px, a name of about 32
+// characters; the median real name has 21), so a tablet gets fewer and a phone one. A longer
+// name wraps inside its column with a hanging indent, so it never runs into the next column
+// and stays whole: names that differ only at the end stay apart.
+$ex-model-column: 13rem
+$ex-model-columns: 4
+$ex-model-link: #17739a  // the site blue, deep enough for text: 5.3:1 on white
+.explore-model-columns
+  columns: $ex-model-column $ex-model-columns
+  column-gap: var(--ex-model-gap)
+  margin: 0
+  padding: 0
+  list-style: none
+  ul
+    margin: 0 0 .9rem
+    padding: 0
+    list-style: none
+  li
+    break-inside: avoid
+.explore-model
+  display: block
+  padding: .05rem 0 .05rem 1em
+  text-indent: -1em
+  font-size: .82rem
+  line-height: 1.3
+  color: $ex-model-link
+  overflow-wrap: anywhere
+  &:hover
+    color: $ex-model-link
+    text-decoration: underline
+.explore-model-letter
+  break-after: avoid
+  break-inside: avoid
+  margin: 0 0 .2rem !important
+  padding-bottom: .1rem
+  border-bottom: 1px solid $mc-border
+  font-size: .8rem
+  font-weight: 700
+  letter-spacing: .06em
+  color: $mc-label

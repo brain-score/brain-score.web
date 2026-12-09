@@ -5,6 +5,7 @@ write types, instances and records with the ORM inside the test transaction. Eve
 identifier starts with ``Ex`` so that nothing reads rows of other tests.
 """
 import ast
+import re
 import inspect
 from unittest import skipIf
 
@@ -370,6 +371,26 @@ class ExplorePageTests(TestCase):
         self.assertIn('Ex et al. &lt;b&gt;2020&lt;/b&gt;', html)
         self.assertNotIn('<b>2020</b>', html)
         self.assertIn('data-search="exshown2020', html)
+
+    def test_model_lists_are_sorted_columns_with_letters(self):
+        """Case-insensitive natural order, letter headings on the full set, links as before."""
+        from benchmarks.models import Model
+        for name in ('resnet-101', 'Resnet-18', 'alexnet', '2stream', 'VGG_16'):
+            Model.objects.create(name=name, owner=self.owner, public=True, domain='vision')
+        Model.objects.create(name='zeta_ref', owner=self.owner, public=True, domain='vision', group='reference')
+        Model.objects.create(name='hidden', owner=self.owner, public=False, domain='vision')
+        html = self.get()
+        names = re.findall(r'<a class="explore-model" href="/model/vision/\d+">([^<]*)</a>', html)
+        self.assertEqual(names, ['zeta_ref', '2stream', 'alexnet', 'Resnet-18', 'resnet-101', 'VGG_16'])
+        self.assertEqual(re.findall(r'<h4 class="explore-model-letter">([^<]*)</h4>', html), ['0–9', 'A', 'R', 'V'])
+        self.assertIn('Reference Models (1)', html)
+        model = Model.objects.get(name='alexnet')
+        self.assertIn(f'<a class="explore-model" href="/model/vision/{model.id}">alexnet</a>', html)
+        self.assertNotIn('model-tag', html)
+
+    def test_model_order_is_natural_and_case_insensitive(self):
+        names = ['b10', 'B2', 'a', 'b1']
+        self.assertEqual(sorted(names, key=explore_view.model_order), ['a', 'b1', 'B2', 'b10'])
 
     def test_stacked_layout_structure(self):
         """One column: benchmarks, then models, in one wrapper; headings keep their levels."""
