@@ -1168,15 +1168,26 @@ body:has(.mc-metadata-editor-dialog[open])
   .bmc-violin-figure
     margin: 0
 
+  // The same heights as the Plotly layout, so the box does not move when the plot loads.
   .bmc-violin
-    height: 210px
+    height: 380px
     width: 100%
 
+    // Below 769 px the side column drops under the main column and the box is full width:
+    // cap the plot width so that the vertical violin does not become wide and flat.
     @media screen and (max-width: 768px)
-      height: 180px
+      height: 340px
+      max-width: 22rem
+      margin: 0 auto
 
   .mc-note
-    margin-top: 0.25rem
+    margin-top: 0.5rem
+    font-size: 0.8rem
+    line-height: 1.45
+
+  .bmc-violin-line
+    display: block
+
 
 // "All benchmark details" (Layout round 3): a control at the end of the at-a-glance
 // grid; without JavaScript it opens in place, with it the body moves into the dialog.
