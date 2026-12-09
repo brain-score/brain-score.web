@@ -5,14 +5,16 @@ import unittest
 
 
 class TestMaterializedViews(BaseTestCase):
-    def test_benchmark_metadata_view_includes_public_data_availability(self):
+    def test_benchmark_context_view_reads_v2_benchmark_metadata(self):
         with connection.cursor() as cursor:
             cursor.execute("""
                 SELECT pg_get_viewdef('mv_final_benchmark_context'::regclass)
             """)
             view_definition = cursor.fetchone()[0]
 
-        self.assertIn('data_publicly_available', view_definition)
+        self.assertIn('benchmark_metadata', view_definition)
+        self.assertIn('brainscore_benchmark_metadata', view_definition)
+        self.assertNotIn('brainscore_benchmark_data_meta', view_definition)
 
     def test_refresh_materialized_views(self):
         """Test that the refresh_all_materialized_views() function executes successfully"""

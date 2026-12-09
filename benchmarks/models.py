@@ -487,15 +487,13 @@ class FinalBenchmarkContext(models.Model):
         overall_order (int): Global ordering of the benchmark
         identifier (str): Unique identifier for the benchmark (e.g., identifier + version; "Ferguson2024_v0")
         short_name (str): Display name for the benchmark (e.g., Ferguson2024)
-        benchmark_data_meta (dict, optional): JSON object containing benchmark data metadata
-        benchmark_metric_meta (dict, optional): JSON object containing benchmark metric metadata
-        benchmark_stimuli_meta (dict, optional): JSON object containing benchmark stimuli metadata
+        benchmark_metadata (dict, optional): Typed columns of the joined v2 benchmark metadata
+            record (``brainscore_benchmark_metadata``), or None when no record joins
     """
     benchmark_type_id = models.CharField(max_length=255, primary_key=True)
     version = models.IntegerField()
     ceiling = models.CharField(max_length=32)
     ceiling_error = models.FloatField(null=True, blank=True)
-    meta_id = models.IntegerField(null=True, blank=True)
     # Children returns a list of direct children of the benchmark else Null
     children = JSONBField(null=True, blank=True)
     # Parent returns a JSON object with the following keys:
@@ -514,11 +512,9 @@ class FinalBenchmarkContext(models.Model):
     identifier = models.CharField(max_length=255)
     short_name = models.CharField(max_length=255)
     benchmark_id = models.IntegerField(null=True, blank=True)
-    # Metadata related fields that returns a JSON object of the above metadata objects.
-    # Columns become keys in the JSON object.
-    benchmark_data_meta = JSONBField(null=True, blank=True)
-    benchmark_metric_meta = JSONBField(null=True, blank=True)
-    benchmark_stimuli_meta = JSONBField(null=True, blank=True)
+    # The view still has the v1 columns meta_id and benchmark_*_meta as NULL
+    # placeholders for older deployed code (migration 0036); nothing reads them.
+    benchmark_metadata = JSONBField(null=True, blank=True)
 
     class Meta:
         managed = False

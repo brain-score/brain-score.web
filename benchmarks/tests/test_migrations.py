@@ -1,3 +1,4 @@
+import re
 from importlib import import_module
 from pathlib import Path
 from unittest import TestCase
@@ -18,6 +19,7 @@ class MaterializedViewMigrationTests(TestCase):
         )
 
     def test_latest_snapshot_matches_current_definition(self):
+        """0027 snapshot, then the view blocks of 0034 and 0036, give mv.sql."""
         snapshot = import_module(
             'benchmarks.migrations.0027_refresh_materialized_view_definitions'
         ).Migration.operations[0].sql
@@ -29,7 +31,50 @@ class MaterializedViewMigrationTests(TestCase):
         ).read_text(encoding='utf-8')
 
         self.assertIn(final_context.REVERSE_SQL, snapshot)
-        self.assertEqual(
-            snapshot.replace(final_context.REVERSE_SQL, final_context.FORWARD_SQL).splitlines(),
-            current_sql.splitlines(),
-        )
+        snapshot = snapshot.replace(final_context.REVERSE_SQL, final_context.FORWARD_SQL)
+        reverse, forward = (view_blocks(sql) for sql in benchmark_context_sql())
+        self.assertEqual(list(reverse), list(BENCHMARK_CONTEXT.VIEWS))
+        self.assertEqual(list(forward), list(BENCHMARK_CONTEXT.VIEWS))
+        for view in BENCHMARK_CONTEXT.VIEWS:
+            self.assertEqual(snapshot.count(reverse[view]), 1, view)
+            snapshot = snapshot.replace(reverse[view], forward[view])
+        self.assertEqual(snapshot.splitlines(), current_sql.splitlines())
+
+    def test_0036_keeps_placeholders_and_drops_v1_joins(self):
+        _, forward = benchmark_context_sql()
+        context = view_blocks(forward)['mv_final_benchmark_context']
+        for column in ('meta_id', 'benchmark_data_meta', 'benchmark_metric_meta',
+                       'benchmark_stimuli_meta'):
+            self.assertIn(f' AS {column},', context)
+        self.assertIn('AS benchmark_metadata', context)
+        self.assertIn('LEFT JOIN brainscore_benchmark_metadata bmd', context)
+        self.assertNotIn('"fields"', context)
+        self.assertNotIn('bmd.fields', context)
+        for table in ('brainscore_benchmarkmeta', 'brainscore_benchmark_data_meta',
+                      'brainscore_benchmark_metric_meta', 'brainscore_benchmark_stimuli_meta'):
+            self.assertNotIn(table, forward)
+        self.assertNotIn('meta_id', view_blocks(forward)['mv_model_scores'])
+        self.assertNotIn('meta_id', view_blocks(forward)['mv_model_scores_enriched'])
+
+    def test_0036_reverse_restores_the_0034_definitions(self):
+        reverse, _ = benchmark_context_sql()
+        self.assertIn('LEFT JOIN brainscore_benchmarkmeta bm', reverse)
+        self.assertIn('bi.meta_id,', reverse)
+
+
+BENCHMARK_CONTEXT = import_module('benchmarks.migrations.0036_benchmark_context_reads_v2_metadata')
+
+
+def benchmark_context_sql():
+    return BENCHMARK_CONTEXT.REVERSE_SQL, BENCHMARK_CONTEXT.FORWARD_SQL
+
+
+def view_blocks(sql):
+    """View name -> its block in mv.sql form: the DROP line through the end of CREATE."""
+    blocks = {}
+    for match in re.finditer(r'^DROP MATERIALIZED VIEW IF EXISTS (\w+) CASCADE;\n', sql, re.M):
+        name = match.group(1)
+        create = sql.index(f'CREATE MATERIALIZED VIEW {name} AS\n', match.end())
+        end = re.compile(r';[ \t]*$', re.M).search(sql, create).end()
+        blocks[name] = sql[match.start():end]
+    return blocks
