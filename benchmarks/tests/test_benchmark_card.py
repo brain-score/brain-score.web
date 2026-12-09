@@ -2,13 +2,19 @@
 benchmark context view (infrastructure design web/metadata/benchmarks/design.md,
 sections 5.4, 7 and 10.1).
 
+Pages that only show metadata must work without ``brainscore_core``:
+``CoreBlockedPageTests`` renders them with core blocked, and
+``CoreDriftGuardTests`` keeps the website path tables equal to core.
+
 Safe on the shared web_tests database: every row has an identifier of its own
 (``W2Card...``), every assertion reads only those rows, and nothing commits
 outside the test transaction. The test that refreshes the materialized view
 skips there, as the other view tests do.
 """
 import copy
-from unittest import skipIf
+import sys
+from contextlib import contextmanager
+from unittest import skipIf, skipUnless
 
 from django.conf import settings
 from django.core.cache import cache
@@ -20,7 +26,9 @@ from django.utils import timezone
 from benchmarks.benchmark_metadata import card as card_module
 from benchmarks.benchmark_metadata.filters import (REGION_ORDER, SPECIES_ORDER, filter_entry,
                                                    model_page_meta, options, public_data_value)
-from benchmarks.benchmark_metadata.labels import display_label
+from benchmarks.benchmark_metadata import paths as website_paths
+from benchmarks.benchmark_metadata.labels import TOKEN_LABELS, display_label
+from benchmarks.model_metadata.github import metadata_available
 from benchmarks.models import (BenchmarkInstance, BenchmarkMetadataRecord, BenchmarkType,
                                FinalBenchmarkContext, Model, Score, User)
 from benchmarks.views import benchmark as benchmark_view
@@ -199,6 +207,7 @@ class LeaderboardTemplateTests(SimpleTestCase):
         self.assertNotIn('class="species-checkbox"', html)
 
 
+@skipUnless(metadata_available(), 'Install core with metadata support')
 @override_settings(ROOT_URLCONF='benchmarks.urls')
 class BenchmarkCardPageTests(TestCase):
     @classmethod
@@ -272,7 +281,7 @@ class BenchmarkCardPageTests(TestCase):
         self.assertIn('No magnet is used in electrophysiology.', row)
 
     def test_card_has_only_the_paths_of_its_own_type(self):
-        from brainscore_core.metadata.benchmarks import PATH_SETS
+        PATH_SETS = website_paths.PATH_SETS
         neural = self.page('W2CardNeural2026.V1-pls')
         behavioral = self.page('W2CardBehavior2026-i2n')
         neural_only = set(PATH_SETS['neural']) - set(PATH_SETS['behavioral'])
@@ -320,6 +329,7 @@ class BenchmarkCardPageTests(TestCase):
                     else len(html)]
 
 
+@skipUnless(metadata_available(), 'Install core with metadata support')
 @skipIf(settings.TEST_RUNNER.endswith('ExistingDatabaseTestRunner'),
         'Run materialized view tests with web.metadata_test_settings on disposable PostgreSQL')
 class BenchmarkContextViewTests(TestCase):
@@ -387,3 +397,151 @@ class BenchmarkContextViewTests(TestCase):
         regions = json.loads(context['filter_options'])['benchmark_regions']
         self.assertIn({'value': 'v1', 'label': 'V1'}, regions)
         cache.clear()
+
+
+@skipUnless(metadata_available(), 'Install core with metadata support')
+class CoreDriftGuardTests(SimpleTestCase):
+    """The website copies of the core tables (``benchmark_metadata.paths``) equal core."""
+
+    def test_path_sets_equal_core_for_both_types(self):
+        from brainscore_core.metadata.benchmarks import PATH_SETS
+        self.assertEqual(set(PATH_SETS), set(website_paths.PATH_SETS))
+        for kind in ('neural', 'behavioral'):
+            with self.subTest(kind=kind):
+                self.assertEqual(tuple(website_paths.PATH_SETS[kind]), tuple(PATH_SETS[kind]))
+
+    def test_field_kinds_equal_core(self):
+        from brainscore_core.metadata.benchmarks import FIELD_SPECS
+        self.assertEqual(website_paths.BOOLEAN_PATHS,
+                         {path for path, spec in FIELD_SPECS.items() if spec[1] is bool})
+        self.assertEqual(website_paths.NUMBER_PATHS,
+                         {path for path, spec in FIELD_SPECS.items() if spec[1] in (int, float)})
+
+    def test_token_paths_and_every_token_has_a_label(self):
+        from brainscore_core.metadata.vocabularies import BENCHMARK_TOKENS
+        self.assertEqual(website_paths.TOKEN_PATHS, set(BENCHMARK_TOKENS))
+        for path, tokens in BENCHMARK_TOKENS.items():
+            for token in tokens:
+                with self.subTest(path=path, token=token):
+                    label = display_label(token)
+                    self.assertTrue(label)
+                    # Without a table line, the label rule applies: ``_`` to space, first capital.
+                    if token.lower() not in TOKEN_LABELS:
+                        words = token.replace('_', ' ')
+                        self.assertEqual(label, words[:1].upper() + words[1:])
+
+
+@contextmanager
+def core_blocked():
+    """Make each ``import brainscore_core...`` fail, as on a website with no core installed."""
+    saved = {name: module for name, module in sys.modules.items()
+             if name == 'brainscore_core' or name.startswith('brainscore_core.')}
+    for name in saved:
+        sys.modules[name] = None
+    sys.modules['brainscore_core'] = None
+    try:
+        yield
+    finally:
+        for name in [name for name in sys.modules
+                     if name == 'brainscore_core' or name.startswith('brainscore_core.')]:
+            del sys.modules[name]
+        sys.modules.update(saved)
+
+
+def stored_field(value, status='verified', **extra):
+    """One value of the ``fields`` column, as core ``to_tables`` stores it."""
+    return {'value': value, 'missing': 'stated', 'status': status, 'description': None,
+            'brainscore': None, 'unit': None, 'tags': [], 'sources': [], 'note': None, **extra}
+
+
+@skipIf(settings.TEST_RUNNER.endswith('ExistingDatabaseTestRunner'),
+        'Run materialized view tests with web.metadata_test_settings on disposable PostgreSQL')
+@override_settings(ROOT_URLCONF='benchmarks.urls')
+class CoreBlockedPageTests(TestCase):
+    """GET pages read only stored rows: they render with ``brainscore_core`` blocked.
+
+    The records are written with the ORM, not with core, so this test also runs
+    where core is not installed.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        owner = User.objects.create(email='w2-nocore-test@example.invalid')
+        root = BenchmarkType.objects.create(identifier='average_vision', owner=owner, visible=True)
+        cls.benchmarks = {}
+        cls.model = Model.objects.create(name='w2-nocore-model', owner=owner, public=True)
+        for identifier in ('W2NoCoreCard2026.V1-pls', 'W2NoCoreMinimum2026-cv', 'W2NoCoreNothing2026-none'):
+            leaf = instance(identifier, parent=root, owner=owner)
+            cls.benchmarks[identifier] = leaf
+            Score.objects.create(model=cls.model, benchmark=leaf, score_raw=0.5, score_ceiled=0.5,
+                                 start_timestamp=timezone.now())
+        BenchmarkMetadataRecord.objects.create(
+            domain='vision', identifier='W2NoCoreCard2026.V1-pls', template='neural',
+            dataset='W2NoCore2026', card_version=2, summary='A card stored without core',
+            overall_confidence='high', has_card=True, data_public='yes', recorded_data_access='public',
+            species='macaque', brain_region='v1', tasks=['fixation'], stimulus_count=2560,
+            recording_sites='168 units',
+            fields={
+                '/common/dataset': stored_field('W2NoCore2026'),
+                '/common/stimulus_count': stored_field(2560),
+                '/recording/brain_region': stored_field('v1'),
+                '/recording/number_of_neurons_or_sites': stored_field(168, unit='units'),
+                '/recording/field_strength': stored_field(
+                    'N/A (electrophysiology)', status=None, missing='not_applicable',
+                    description='No magnet is used.'),
+                '/stimulus_presentation/fixation_requirement': stored_field(False),
+                '/experimental_paradigm/paradigm': stored_field('A behavioral field'),
+            })
+        BenchmarkMetadataRecord.objects.create(
+            domain='vision', identifier='W2NoCoreMinimum2026-cv', template='neural',
+            dataset='W2NoCore2026 minimum', has_card=False, data_public='yes',
+            recorded_data_access='not_stated', brain_region='v1', tasks=[], stimulus_count=1152,
+            fields={})
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT refresh_all_materialized_views()')
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def get(self, url):
+        with core_blocked():
+            with self.assertRaises(ImportError):
+                __import__('brainscore_core.metadata')
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 200, url)
+        return response.content.decode()
+
+    def test_benchmark_page_with_a_card(self):
+        html = self.get(f"/benchmark/vision/{self.benchmarks['W2NoCoreCard2026.V1-pls'].id}")
+        self.assertIn('data-benchmark-card', html)
+        self.assertIn('A card stored without core', html)
+        self.assertIn('2,560 stimuli', html)
+        self.assertIn('168 units', html)
+        self.assertIn('data-missing="not_applicable"', html)
+        self.assertIn('No magnet is used.', html)
+        self.assertIn('class="bmc-value">No</span>', BenchmarkCardPageTests.row(html, '/stimulus_presentation/fixation_requirement'))
+        # The owner rule: a field of the other type is never shown.
+        self.assertNotIn('data-path="/experimental_paradigm/paradigm"', html)
+        self.assertNotIn('A behavioral field', html)
+
+    def test_benchmark_page_with_a_minimum_record(self):
+        html = self.get(f"/benchmark/vision/{self.benchmarks['W2NoCoreMinimum2026-cv'].id}")
+        self.assertIn('No curated metadata for this benchmark.', html)
+
+    def test_benchmark_page_with_no_record(self):
+        html = self.get(f"/benchmark/vision/{self.benchmarks['W2NoCoreNothing2026-none'].id}")
+        self.assertIn('No curated metadata for this benchmark.', html)
+
+    def test_leaderboard(self):
+        self.get('/vision/leaderboard/')
+        html = self.get('/vision/leaderboard/content/')
+        self.assertIn('W2NoCoreCard2026.V1-pls', html)
+
+    def test_model_page(self):
+        html = self.get(f'/model/vision/{self.model.id}')
+        self.assertIn('recordings from 168 units in V1', html)
+
+    def test_compare_and_explore(self):
+        self.get('/vision/compare/')
+        self.get('/vision/explore/')

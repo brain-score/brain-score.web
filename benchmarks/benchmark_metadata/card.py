@@ -8,6 +8,7 @@ from django.db.models.functions import Coalesce, Lower
 
 from benchmarks.models import BenchmarkMetadataRecord
 from .labels import ACCESS_LABELS, access_label, display_label, path_label, section_label
+from .paths import BOOLEAN_PATHS, NUMBER_PATHS, PATH_SETS, TOKEN_PATHS
 
 STATUS_LABELS = {
     'verified': 'Verified',
@@ -60,17 +61,17 @@ def _number(value):
     return f'{value:g}'
 
 
-def _display(path, field, kind, token):
+def _display(path, field):
     """The visible value of a stated field."""
     value = field.get('value')
     if value is None:
         # A null number with a description is a stated value: the description is the value.
         return field.get('description')
-    if kind is bool:
+    if path in BOOLEAN_PATHS:
         return 'Yes' if value else 'No'
-    if token and isinstance(value, str):
+    if path in TOKEN_PATHS and isinstance(value, str):
         return display_label(value)
-    if kind in (int, float) and isinstance(value, (int, float)):
+    if path in NUMBER_PATHS and isinstance(value, (int, float)) and not isinstance(value, bool):
         unit = field.get('unit') if path == '/recording/number_of_neurons_or_sites' else UNITS.get(path)
         return _number(value) + (f' {unit}' if unit else '')
     return str(value)
@@ -84,8 +85,7 @@ def _sentence_list(words):
     return text[:1].upper() + text[1:]
 
 
-def _row(path, field, specs, tokens):
-    _, kind, _ = specs[path]
+def _row(path, field):
     row = {'path': path, 'label': path_label(path), 'description': None, 'brainscore': None,
            'tags': [], 'sources': [], 'note': None, 'access': None, 'badge': None}
     if field is None:
@@ -95,7 +95,7 @@ def _row(path, field, specs, tokens):
     missing = field.get('missing') or 'stated'
     row['missing'] = missing
     if missing == 'stated':
-        row['value'] = _display(path, field, kind, path in tokens)
+        row['value'] = _display(path, field)
         if field.get('value') is not None:
             row['description'] = field.get('description')
     else:
@@ -132,13 +132,14 @@ def _row(path, field, specs, tokens):
 
 
 def build_card(record, instance_version=None):
-    """Sections and rows of the card, from the path set of the record's own type only."""
-    from brainscore_core.metadata.benchmarks import FIELD_SPECS, PATH_SETS
-    from brainscore_core.metadata.vocabularies import BENCHMARK_TOKENS
+    """Sections and rows of the card, from the path set of the record's own type only.
 
+    Reads only the stored record and the website tables of ``paths``: this page
+    must not import ``brainscore_core``.
+    """
     fields = record.fields or {}
     sections = []
-    for path in PATH_SETS[record.template]:
+    for path in PATH_SETS.get(record.template, ()):
         if path in HIDDEN_PATHS:
             continue
         parts = path.strip('/').split('/')
@@ -147,7 +148,7 @@ def build_card(record, instance_version=None):
             sections.append({'slug': section_slug, 'label': section_label(section_slug),
                              'rows': [], 'subsections': []})
         section = sections[-1]
-        row = _row(path, fields.get(path), FIELD_SPECS, BENCHMARK_TOKENS)
+        row = _row(path, fields.get(path))
         if subsection_slug is None:
             section['rows'].append(row)
             continue
