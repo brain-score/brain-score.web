@@ -141,6 +141,22 @@ test('a tile opens its panel, one at a time, and close returns the focus', () =>
   assert.ok(tiles);
 });
 
+test('a click anywhere on the tile toggles its panel, but not on a link or a selection', () => {
+  const { api, win } = setup();
+  const nsd = api.items[0];
+  const text = { closest: () => null };
+  nsd.tile.fire('click', { target: text });
+  assert.equal(nsd.panel.classList.contains('is-open'), true);
+  assert.equal(nsd.button.attributes['aria-expanded'], 'true');
+  nsd.tile.fire('click', { target: text });  // a second click on the open tile closes it
+  assert.equal(nsd.panel.classList.contains('is-open'), false);
+  nsd.tile.fire('click', { target: { closest: s => (s.includes('a') ? {} : null) } });  // a link in the tile
+  assert.equal(nsd.panel.classList.contains('is-open'), false);
+  win.getSelection = () => ({ toString: () => 'NSD' });  // the click ends a text selection
+  nsd.tile.fire('click', { target: text });
+  assert.equal(nsd.panel.classList.contains('is-open'), false);
+});
+
 test('the close control of the panel closes it', () => {
   const { api, created } = setup();
   const nsd = api.items[0];

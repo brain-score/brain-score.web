@@ -2,7 +2,8 @@
 // The tiles and panels are server rendered. Without this script every tile shows
 // and its link opens the panel as the fragment target. The script turns the links
 // into buttons with aria-expanded, opens one panel at a time below the row of its
-// tile, and filters and orders the tiles. It reads only data attributes and moves
+// tile (a click anywhere on the tile does what its button does), and filters and
+// orders the tiles. It reads only data attributes and moves
 // existing elements: it writes no HTML.
 (function () {
     'use strict';
@@ -69,8 +70,18 @@
             };
             item.button = asButton(doc, tile.querySelector('[data-explore-open]'));
             item.button.setAttribute('aria-expanded', 'false');
-            item.button.addEventListener('click', function () {
-                if (current === item) close(true); else open(item, true);
+            item.button.addEventListener('click', function () { toggle(item); });
+            // The whole tile is the click target, but the button stays the one control
+            // (aria-expanded, one tab stop, Enter and Space). A click on a control in the
+            // tile, or one that ends a text selection, does not toggle: the text stays
+            // selectable.
+            tile.addEventListener('click', function (event) {
+                var target = event && event.target;
+                if (target && typeof target.closest === 'function' &&
+                    target.closest('a, button, input, select, textarea, label, summary')) return;
+                var selection = typeof win.getSelection === 'function' ? win.getSelection() : null;
+                if (selection && String(selection) !== '') return;
+                toggle(item);
             });
             var closer = panel && panel.querySelector('[data-explore-close]');
             if (closer) asButton(doc, closer).addEventListener('click', function () { close(true); });
@@ -86,6 +97,10 @@
             if (!win.history || typeof win.history.replaceState !== 'function') return;
             var base = win.location.pathname + win.location.search;
             win.history.replaceState(null, '', hash ? base + '#' + hash : base);
+        }
+
+        function toggle(item) {
+            if (current === item) close(true); else open(item, true);
         }
 
         function open(item, focus) {
