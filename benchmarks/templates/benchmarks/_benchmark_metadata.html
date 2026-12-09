@@ -1,8 +1,9 @@
 {% comment %}
-Benchmark card (design 7.1, 7.4; Layout round 1). It has the structure of the
+Benchmark card (design 7.1, 7.4; Layout rounds 1 to 3). It has the structure of the
 model card (_model_metadata.html): a section with the summary and the key facts
-as an at-a-glance grid, then the detailed sections; the provenance box is in
-the sidebar (_model_metadata_provenance.html). All values come from pull
+as an at-a-glance grid; the detailed sections open in a dialog from the end of the
+grid (_benchmark_details.html); the provenance box is in the sidebar
+(_model_metadata_provenance.html). All values come from pull
 requests and are auto-escaped; never mark one safe.
 {% endcomment %}
 {% if benchmark_card.state == 'card' %}
@@ -30,6 +31,7 @@ requests and are auto-escaped; never mark one safe.
     <dl class="mc-specs bmc-key-facts" data-key-facts>
         {% for row in card.key_facts %}{% include "benchmarks/_benchmark_metadata_row.html" %}{% endfor %}
     </dl>
+    {% if card.sections %}{% include "benchmarks/_benchmark_details.html" %}{% endif %}
     {% if card.verification.undocumented %}
         <p class="mc-note mc-doc-hint">Dashed <span class="mc-empty">Not stated</span> fields are awaiting curation. A dot marks a probable or uncertain value; open it for its sources.</p>
     {% endif %}
@@ -38,34 +40,9 @@ requests and are auto-escaped; never mark one safe.
 {# On touch screens the sidebar comes after the scores, so the provenance box is shown here. #}
 {% include "benchmarks/_model_metadata_provenance.html" with model_metadata=card provenance_class="is-hidden-desktop" %}
 
-{# score distribution: after the summary and the key facts, before the details #}
+{# score distribution: after the summary and the key facts #}
 {% include "benchmarks/_benchmark_score_violin.html" %}
 
-<section class="box model-card-section benchmark-card-details" data-benchmark-card-details>
-    <div class="mc-heading">
-        <h2 class="title is-3 mc-title">Benchmark details</h2>
-        {% include "benchmarks/_metadata_actions.html" with model_metadata=benchmark_card.schema schema_only=True %}
-    </div>
-    {% for section in card.sections %}
-        <details class="mc-panel bmc-section" data-section="{{ section.slug }}">
-            <summary class="bmc-section-title">
-                <span class="title is-5 mc-panel-title">{{ section.label }}</span>
-                <span class="mc-empty-summary">{{ section.documented }} of {{ section.total }} documented</span>
-            </summary>
-            {% if section.rows %}
-                <dl class="mc-specs">
-                    {% for row in section.rows %}{% include "benchmarks/_benchmark_metadata_row.html" %}{% endfor %}
-                </dl>
-            {% endif %}
-            {% for subsection in section.subsections %}
-                <h4 class="mc-kicker bmc-subsection-title">{{ subsection.label }}</h4>
-                <dl class="mc-specs">
-                    {% for row in subsection.rows %}{% include "benchmarks/_benchmark_metadata_row.html" %}{% endfor %}
-                </dl>
-            {% endfor %}
-        </details>
-    {% endfor %}
-</section>
 {% endwith %}
 {% else %}
 <section class="box model-card-section benchmark-card" data-benchmark-card-empty>

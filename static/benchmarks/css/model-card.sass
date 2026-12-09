@@ -1030,7 +1030,7 @@ body:has(.mc-metadata-editor-dialog[open])
   .bmc-glance-title
     margin: 0.5rem 0 0.25rem
 
-.benchmark-card, .benchmark-card-details
+.benchmark-card
   .mc-specs dd
     overflow-wrap: anywhere
 
@@ -1123,7 +1123,7 @@ body:has(.mc-metadata-editor-dialog[open])
       color: darken($mc-uncertain, 18%)
       border-color: rgba($mc-uncertain, 0.55)
 
-.benchmark-card-details
+.benchmark-card
   .bmc-section
     margin-bottom: 0.75rem
 
@@ -1177,3 +1177,79 @@ body:has(.mc-metadata-editor-dialog[open])
 
   .mc-note
     margin-top: 0.25rem
+
+// "All benchmark details" (Layout round 3): a control at the end of the at-a-glance
+// grid; without JavaScript it opens in place, with it the body moves into the dialog.
+.benchmark-card
+  .bmc-all-details
+    margin-top: 1rem
+
+    > summary
+      list-style: none
+      cursor: pointer
+      font-size: 0.8rem
+      padding: 0.35rem 0.85rem
+
+      &::-webkit-details-marker
+        display: none
+
+      &:focus-visible
+        outline: 2px solid $brainscore_sky
+        outline-offset: 3px
+
+    .bmc-all-details-count
+      font-weight: 400
+      color: $mc-label
+      margin-left: 0.25rem
+
+    &[open] > .bmc-details-body
+      margin-top: 1rem
+
+body.benchmark-page:has(dialog.mc-schema-dialog[open])
+  overflow: hidden
+
+.bmc-details-dialog
+  width: min(1040px, calc(100vw - 2rem))
+  padding-top: 0
+
+  .mc-schema-heading
+    position: sticky
+    top: 0
+    z-index: 2
+    background: white
+    padding: 1.25rem 0 0.75rem
+    border-bottom: 1px solid $mc-border
+    margin-bottom: 1rem
+
+    h2
+      margin: 0
+    .mc-kicker, .mc-empty-summary
+      margin: 0
+
+  // A fragment such as #details-recording scrolls its section below the sticky header.
+  .bmc-section
+    scroll-margin-top: 9rem
+
+  .bmc-details-actions
+    display: flex
+    flex-wrap: wrap
+    align-items: center
+    justify-content: flex-end
+    gap: 0.5rem
+
+  @media screen and (max-width: 768px)
+    width: 100vw
+    max-width: 100vw
+    height: 100dvh
+    max-height: 100dvh
+    margin: 0
+    border-radius: 0
+    border: 0
+    padding: 0 1rem 1rem
+
+    .mc-schema-heading
+      flex-direction: column
+      gap: 0.5rem
+
+    .bmc-details-actions
+      justify-content: flex-start

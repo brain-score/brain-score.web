@@ -234,6 +234,7 @@ def build_card(record, instance_version=None):
                       'note': confidence_field.get('note'),
                       'dot': _dot(confidence_field.get('status'), confidence_field.get('sources'))}
 
+    sections = _sections(detail_paths, fields)
     notice = None
     if record.card_version is not None and instance_version is not None \
             and record.card_version != instance_version:
@@ -250,7 +251,9 @@ def build_card(record, instance_version=None):
         'source': 'curated',
         'version_notice': notice,
         'key_facts': key_facts,
-        'sections': _sections(detail_paths, fields),
+        'sections': sections,
+        'details_documented': sum(section['documented'] for section in sections),
+        'details_total': sum(section['total'] for section in sections),
     }
 
 

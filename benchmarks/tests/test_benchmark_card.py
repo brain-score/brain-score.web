@@ -338,7 +338,7 @@ class BenchmarkCardPageTests(TestCase):
         html = self.page('W2CardNeural2026.V1-pls')
         headline = html.index('data-summary>A neural test card')
         key_facts = html.index('data-key-facts')
-        details = html.index('data-benchmark-card-details')
+        details = html.index('data-benchmark-details')
         self.assertLess(headline, key_facts)
         self.assertLess(key_facts, details)
         facts = html[key_facts:details]
@@ -349,13 +349,50 @@ class BenchmarkCardPageTests(TestCase):
         # Summary, overall confidence, DOI and data access are never ordinary rows.
         for path in website_paths.HEADER_PATHS:
             self.assertNotIn(f'data-path="{path}"', html)
-        # Detailed sections are closed and say how much is documented.
-        self.assertIn('<details class="mc-panel bmc-section" data-section="subjects">', html)
+        # No inline details section any more: the details are behind one control.
+        self.assertNotIn('data-benchmark-card-details', html)
+        self.assertNotIn('>Benchmark details</h2>', html)
+        self.assertIn('<details class="mc-panel bmc-section" id="details-subjects" data-section="subjects" open>', html)
         self.assertRegex(html, r'\d+ of \d+ documented')
+
+    def test_all_details_control_and_dialog(self):
+        html = self.page('W2CardNeural2026.V1-pls')
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardNeural2026.V1-pls')
+        card = card_module.build_card(record)
+        self.assertEqual(card['details_total'], len(website_paths.DETAILS['neural']))
+        self.assertEqual(card['details_documented'], sum(s['documented'] for s in card['sections']))
+        # One control at the end of the at-a-glance grid, before the doc hint and the provenance box.
+        control = html.index('data-benchmark-details-open')
+        self.assertLess(html.index('data-key-facts'), control)
+        self.assertLess(control, html.index('mc-doc-hint'))
+        self.assertIn(f"{card['details_documented']} of {card['details_total']} documented</span>", html)
+        self.assertEqual(html.count('data-benchmark-details-open'), 1)
+        # Without JavaScript the <details> element opens the content in place; the dialog is empty.
+        self.assertIn('<details class="bmc-all-details" id="details" data-benchmark-details>', html)
+        body = html[html.index('data-benchmark-details-body'):html.index('id="bmc-details-dialog"')]
+        for section in card['sections']:
+            self.assertIn(f'id="details-{section["slug"]}"', body)
+        self.assertIn('data-path="/recording/field_strength"', body)
+        self.assertIn('No magnet is used in electrophysiology.', body)  # not-applicable description
+        self.assertIn('Brain-Score differs from the paper', body)
+        dialog = html[html.index('id="bmc-details-dialog"'):]
+        dialog = dialog[:dialog.index('</dialog>')]
+        self.assertIn('class="mc-schema-dialog bmc-details-dialog"', dialog)
+        self.assertIn('data-benchmark-details-target></div>', dialog)
+        self.assertIn('Collapse all', dialog)
+        self.assertIn('class="mc-schema-close" autofocus>Close', dialog)
+        self.assertIn('benchmarks/js/benchmark-details.js', html)
+
+    def test_no_details_control_without_a_card(self):
+        for identifier in ('W2CardMinimum2026-cv', 'W2CardNothing2026-none'):
+            with self.subTest(identifier=identifier):
+                html = self.page(identifier)
+                self.assertNotIn('data-benchmark-details', html)
+                self.assertNotIn('bmc-details-dialog', html)
 
     def test_behavioral_key_facts(self):
         html = self.page('W2CardBehavior2026-i2n')
-        facts = html[html.index('data-key-facts'):html.index('data-benchmark-card-details')]
+        facts = html[html.index('data-key-facts'):html.index('data-benchmark-details')]
         self.assertIn('data-path="/experimental_paradigm/paradigm"', facts)
         self.assertIn('<dt>Behavioral task', facts)
         self.assertIn('<dt>Subjects', facts)
@@ -406,10 +443,11 @@ class BenchmarkCardPageTests(TestCase):
         heading = html[html.index('data-benchmark-card'):html.index('data-summary')]
         self.assertIn('data-schema-open', heading)
         self.assertIn('>Schema v2.0</button>', heading)
-        details = html[html.index('data-benchmark-card-details'):]
-        self.assertIn('data-schema-open', details[:details.index('bmc-section')])
+        details = html[html.index('id="bmc-details-dialog"'):]
+        self.assertIn('data-schema-open', details[:details.index('</dialog>')])  # badge in the dialog header
         self.assertEqual(html.count('id="mc-schema-dialog"'), 1)
-        dialog = html[html.index('id="mc-schema-dialog"'):html.index('</dialog>')]
+        start = html.index('id="mc-schema-dialog"')
+        dialog = html[start:html.index('</dialog>', start)]
         self.assertIn('metadata.yaml · Schema v2.0', dialog)
         self.assertIn('published entry of this benchmark', dialog)
         self.assertIn('<code>brain-score/w2-card-test</code>', dialog)
@@ -423,7 +461,7 @@ class BenchmarkCardPageTests(TestCase):
 
     def test_no_edit_button_on_the_benchmark_card(self):
         html = self.page('W2CardNeural2026.V1-pls')
-        self.assertNotIn('mc-edit-button', html)
+        self.assertNotIn('fa-pen', html)
         self.assertNotIn('Propose an edit', html)
         self.assertNotIn('data-metadata-edit-open', html)
 
