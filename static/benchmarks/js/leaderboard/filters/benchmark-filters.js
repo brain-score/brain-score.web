@@ -31,21 +31,33 @@ function updateBenchmarkFilters() {
   addBenchmarksFilteredByMetadata();
 }
 
+// Builds one checkbox per option. Option values and labels come from metadata
+// pull requests, so they are set as properties and text, never as HTML.
+function fillBenchmarkCheckboxes(container, options, className) {
+  if (!container || !Array.isArray(options)) return;
+  container.replaceChildren();
+  options.forEach(option => {
+    const value = typeof option === 'object' && option !== null ? option.value : option;
+    const text = typeof option === 'object' && option !== null ? option.label : option;
+    const label = document.createElement('label');
+    label.className = 'checkbox-label';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = String(value);
+    input.className = className;
+    const span = document.createElement('span');
+    span.textContent = String(text);
+    label.append(input, span);
+    container.appendChild(label);
+  });
+}
+
 // Sets up benchmark checkboxes and their event listeners
 function setupBenchmarkCheckboxes(filterOptions) {
-  const taskContainer = document.getElementById('taskFilter');
-  if (taskContainer && filterOptions.benchmark_tasks) {
-    taskContainer.innerHTML = '';
-    filterOptions.benchmark_tasks.forEach(task => {
-      const label = document.createElement('label');
-      label.className = 'checkbox-label';
-      label.innerHTML = `
-        <input type="checkbox" value="${task}" class="task-checkbox">
-        <span>${task}</span>
-      `;
-      taskContainer.appendChild(label);
-    });
-  }
+  fillBenchmarkCheckboxes(document.getElementById('regionFilter'), filterOptions.benchmark_regions, 'region-checkbox');
+  // The species container exists only when SHOW_SPECIES_FILTER is on.
+  fillBenchmarkCheckboxes(document.getElementById('speciesFilter'), filterOptions.benchmark_species, 'species-checkbox');
+  fillBenchmarkCheckboxes(document.getElementById('taskFilter'), filterOptions.benchmark_tasks, 'task-checkbox');
 
   document.querySelectorAll('.region-checkbox, .species-checkbox, .task-checkbox').forEach(checkbox => {
     checkbox.addEventListener('change', function() {
@@ -65,6 +77,23 @@ function setupBenchmarkCheckboxes(filterOptions) {
       }
     });
   }
+}
+
+// Region, species and task filters of one leaf benchmark entry (design 7.2).
+// Region and species compare without case; a null value or an empty task list
+// is excluded when its filter is active.
+function matchesBenchmarkMetadata(benchmark, filters) {
+  const lower = value => (typeof value === 'string' ? value.toLowerCase() : value);
+  const regions = (filters.benchmark_regions || []).map(lower);
+  if (regions.length > 0 && !regions.includes(lower(benchmark.region))) return false;
+  const species = (filters.benchmark_species || []).map(lower);
+  if (species.length > 0 && !species.includes(lower(benchmark.species))) return false;
+  const tasks = filters.benchmark_tasks || [];
+  if (tasks.length > 0) {
+    const benchmarkTasks = Array.isArray(benchmark.task) ? benchmark.task : (benchmark.task ? [benchmark.task] : []);
+    if (!benchmarkTasks.some(task => tasks.includes(task))) return false;
+  }
+  return true;
 }
 
 // Filters benchmarks based on metadata criteria
@@ -137,22 +166,8 @@ function addBenchmarksFilteredByMetadata() {
 
     // Apply metadata filters only to leaf benchmarks (parent benchmarks don't have region metadata)
     if (!isParentBenchmark) {
-      if (window.activeFilters.benchmark_regions.length > 0) {
-        if (!window.activeFilters.benchmark_regions.includes(benchmark.region)) {
-          shouldExclude = true;
-        }
-      }
-
-      if (window.activeFilters.benchmark_species.length > 0) {
-        if (!window.activeFilters.benchmark_species.includes(benchmark.species)) {
-          shouldExclude = true;
-        }
-      }
-
-      if (window.activeFilters.benchmark_tasks.length > 0) {
-        if (!window.activeFilters.benchmark_tasks.includes(benchmark.task)) {
-          shouldExclude = true;
-        }
+      if (!matchesBenchmarkMetadata(benchmark, window.activeFilters)) {
+        shouldExclude = true;
       }
 
       if (window.activeFilters.public_data_only) {
@@ -495,6 +510,7 @@ function renderBenchmarkTree(container, tree) {
 window.LeaderboardBenchmarkFilters = {
   updateBenchmarkFilters,
   setupBenchmarkCheckboxes,
+  matchesBenchmarkMetadata,
   addBenchmarksFilteredByMetadata,
   renderBenchmarkTree
 };

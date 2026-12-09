@@ -15,9 +15,12 @@ function parseURLFilters() {
   window.activeFilters.model_family = parseList('model_family');
   window.activeFilters.training_dataset = parseList('training_dataset');
   window.activeFilters.task_specialization = parseList('task_specialization');
-  window.activeFilters.benchmark_regions = parseList('benchmark_regions');
-  // A hidden Species filter must not apply from old links.
-  window.activeFilters.benchmark_species = document.querySelector('.species-checkbox') ? parseList('benchmark_species') : [];
+  // The URL holds the stored lowercase tokens; old links may say V1 or IT.
+  window.activeFilters.benchmark_regions = [...new Set(parseList('benchmark_regions').map(r => r.toLowerCase()))];
+  // A hidden Species filter must not apply from old links. Old links may say primate.
+  window.activeFilters.benchmark_species = document.querySelector('.species-checkbox')
+    ? [...new Set(parseList('benchmark_species').map(s => s.toLowerCase()).map(s => s === 'primate' ? 'macaque' : s))]
+    : [];
   window.activeFilters.benchmark_tasks = parseList('benchmark_tasks');
 
   // Parse boolean filters

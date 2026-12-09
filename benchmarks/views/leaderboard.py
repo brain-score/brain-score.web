@@ -9,6 +9,8 @@ import numpy as np
 from django.conf import settings
 from django.shortcuts import render
 
+from ..benchmark_metadata.filters import (REGION_ORDER, SPECIES_ORDER, filter_entry, options,
+                                         public_data_value)
 from ..models import Model
 from ..utils import cache_get_context, cache_page_for_public_only, load_news
 from .index import get_context, get_datetime_range
@@ -204,31 +206,23 @@ def get_ag_grid_context(user=None, domain="vision", benchmark_filter=None, model
         'public_data_available': set()
     }
 
-    # Process benchmarks to extract metadata
+    # Process benchmarks to extract metadata (v2 records, design 7.2)
     for benchmark in context['benchmarks']:
-        if hasattr(benchmark, 'benchmark_data_meta') and benchmark.benchmark_data_meta:
-            data = benchmark.benchmark_data_meta
-
-            if data.get('region'):
-                benchmark_metadata['regions'].add(data['region'])
-            if data.get('species'):
-                benchmark_metadata['species'].add(data['species'])
-            if data.get('task'):
-                benchmark_metadata['tasks'].add(data['task'])
-            if data.get('data_publicly_available') is not None:
-                benchmark_metadata['public_data_available'].add(data['data_publicly_available'])
-
-        if hasattr(benchmark, 'benchmark_stimuli_meta') and benchmark.benchmark_stimuli_meta:
-            stimuli = benchmark.benchmark_stimuli_meta
-            if stimuli.get('num_stimuli'):
-                benchmark_metadata['stimuli_ranges']['min'] = min(
-                    benchmark_metadata['stimuli_ranges']['min'],
-                    stimuli['num_stimuli']
-                )
-                benchmark_metadata['stimuli_ranges']['max'] = max(
-                    benchmark_metadata['stimuli_ranges']['max'],
-                    stimuli['num_stimuli']
-                )
+        record = getattr(benchmark, 'benchmark_metadata', None) or {}
+        if record.get('brain_region'):
+            benchmark_metadata['regions'].add(record['brain_region'])
+        if record.get('species'):
+            benchmark_metadata['species'].add(record['species'])
+        for task in record.get('tasks') or []:
+            benchmark_metadata['tasks'].add(task)
+        public = public_data_value(record)
+        if public is not None:
+            benchmark_metadata['public_data_available'].add(public)
+        if record.get('stimulus_count'):
+            benchmark_metadata['stimuli_ranges']['min'] = min(
+                benchmark_metadata['stimuli_ranges']['min'], record['stimulus_count'])
+            benchmark_metadata['stimuli_ranges']['max'] = max(
+                benchmark_metadata['stimuli_ranges']['max'], record['stimulus_count'])
 
         if benchmark.number_of_all_children == 0 and benchmark.ceiling and benchmark.ceiling != 'X':
             try:
@@ -244,28 +238,9 @@ def get_ag_grid_context(user=None, domain="vision", benchmark_filter=None, model
     for benchmark in context['benchmarks']:
         metadata_entry = {
             'identifier': benchmark.identifier,
-            'region': None,
-            'species': None,
-            'task': None,
-            'data_publicly_available': True,  # default
-            'num_stimuli': None,
+            **filter_entry(getattr(benchmark, 'benchmark_metadata', None)),
             'ceiling': None
         }
-
-        # Extract data metadata
-        if hasattr(benchmark, 'benchmark_data_meta') and benchmark.benchmark_data_meta:
-            data = benchmark.benchmark_data_meta
-            metadata_entry.update({
-                'region': data.get('region'),
-                'species': data.get('species'),
-                'task': data.get('task'),
-                'data_publicly_available': data.get('data_publicly_available', True)
-            })
-
-        # Extract stimuli metadata
-        if hasattr(benchmark, 'benchmark_stimuli_meta') and benchmark.benchmark_stimuli_meta:
-            stimuli = benchmark.benchmark_stimuli_meta
-            metadata_entry['num_stimuli'] = stimuli.get('num_stimuli')
 
         # Extract ceiling for leaf benchmarks
         if benchmark.number_of_all_children == 0 and benchmark.ceiling and benchmark.ceiling != 'X':
@@ -624,8 +599,9 @@ def get_ag_grid_context(user=None, domain="vision", benchmark_filter=None, model
                                                                                        'max'] > 0 else 1000
         },
         'runnable_options': sorted(list(model_metadata['runnable_options'])),
-        'benchmark_regions': sorted(list(benchmark_metadata['regions'])),
-        'benchmark_species': sorted(list(benchmark_metadata['species'])),
+        # Pairs of token and label in vocabulary order (design 7.2).
+        'benchmark_regions': options(benchmark_metadata['regions'], REGION_ORDER),
+        'benchmark_species': options(benchmark_metadata['species'], SPECIES_ORDER),
         'benchmark_tasks': sorted(list(benchmark_metadata['tasks'])),
         'stimuli_ranges': {
             'min': 0,
