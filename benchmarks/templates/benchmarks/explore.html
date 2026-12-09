@@ -14,7 +14,7 @@
     {% compress js %}
     <script defer src="{% static 'benchmarks/js/explore.js' %}"></script>
     {% endcompress %}
-    {# One column, benchmarks then models; on a wide page the two sit side by side (explore.sass). #}
+    {# One column, benchmarks then models; the content width stops at a maximum (explore.sass). #}
     <div class="explore-layout">
     {# Dataset tiles (explore design, round 4): every shown benchmark is a visible type with an instance. #}
     <section class="explore-benchmarks" aria-labelledby="explore-benchmarks-title" data-explore>
@@ -56,8 +56,6 @@
             <div class="banner box model-box">
                 <h2 class="title is-title-2" id="explore-models-title">{{ total_model_count }} public Models</h2>
             </div>
-            {# On a wide page only this part scrolls, under the count (explore.sass). #}
-            <div class="explore-models-list">
 
             {% if reference_models %}
             <div class="mb-4">
@@ -86,7 +84,6 @@
                         <a class="tag model-tag" href="{% url 'model-view' domain model.id %}">{{ model.name }}</a>
                     {% endfor %}
                 </div>
-            </div>
             </div>
     </section>
     </div>

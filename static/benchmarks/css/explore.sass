@@ -5,38 +5,34 @@
 // Every space and the tile type of the page grow with the room through these variables.
 // ex-fluid(min, max, from, to): ``min`` while the container is ``from`` wide or less, ``max``
 // from ``to`` on, linear between (clamp with container query units). ``cqi`` is 1 % of the
-// nearest container: the page (.explore-page) for the layout, the benchmarks column
-// (.explore-benchmarks) for the tiles, the models column (.explore-models) for the model chips.
+// nearest container: the page (.explore-page) for the layout, the benchmarks part
+// (.explore-benchmarks) for the tiles, the models part (.explore-models) for the model chips.
 // The minimum values are the compact values of the narrow page.
 @function ex-fluid($min, $max, $from, $to)
   $slope: math.div($max - $min, $to - $from)
   @return clamp(#{$min}, #{$min - $slope * $from} + #{math.div(math.round($slope * 100000), 1000)}cqi, #{$max})
 
-$ex-bench-min: 1048px   // three 340 px tiles and two 14 px gaps
-$ex-bench-max: 1500px   // three tiles of about 480 px with 28 px gaps: the tile maximum
-$ex-bench-share: 60%
-$ex-models-min: 360px   // two or three model names on a line
-$ex-models-max: 1000px  // the readable measure of a line of model names
-$ex-page-wide: 3700px   // about the owner's window (4,000 px) less the sidebar
-$ex-side-min: 12px
-$ex-gutter-min: 32px
-// the page column where the two parts sit side by side (see the wide layout)
-$ex-two-columns: $ex-bench-min + $ex-gutter-min + $ex-models-min + 2 * $ex-side-min
+$ex-narrow: 1000px       // the content width where the fluid values start (1366 px, sidebar open)
+$ex-content-max: 2560px  // the cap of the content: five tiles of about 490 px
+$ex-page-wide: 3700px    // about the owner's window (4,000 px) less the sidebar
 
 .explore-page
+  container-type: inline-size
   // layout, against the page
-  --ex-side: #{ex-fluid($ex-side-min, 40px, $ex-two-columns, $ex-page-wide)}
-  --ex-gutter: #{ex-fluid($ex-gutter-min, 72px, $ex-two-columns, 3000px)}
-  // tiles, against the benchmarks column
-  --ex-tile-gap: #{ex-fluid(14px, 28px, $ex-bench-min, $ex-bench-max)}
-  --ex-tile-pad: #{ex-fluid(15px, 24px, $ex-bench-min, $ex-bench-max)}
-  --ex-stack: #{ex-fluid(8px, 14px, $ex-bench-min, $ex-bench-max)}
-  --ex-chip-gap: #{ex-fluid(5px, 8px, $ex-bench-min, $ex-bench-max)}
-  --ex-title: #{ex-fluid(17.3px, 19.5px, $ex-bench-min, $ex-bench-max)}
-  --ex-text: #{ex-fluid(12.8px, 14px, $ex-bench-min, $ex-bench-max)}
-  --ex-small: #{ex-fluid(11.5px, 12.8px, $ex-bench-min, $ex-bench-max)}
-  // model chips, against the models column
-  --ex-model-gap: #{ex-fluid(4px, 8px, $ex-models-min, $ex-models-max)}
+  --ex-side: #{ex-fluid(12px, 40px, $ex-narrow, $ex-page-wide)}
+  --ex-section-gap: #{ex-fluid(40px, 96px, $ex-narrow, $ex-page-wide)}
+  // tiles, against the benchmarks part. The grid adds a column when a tile of at least
+  // --ex-tile-min fits: three tiles at 1,002 px as before, five of about 490 px at the cap.
+  --ex-tile-min: #{ex-fluid(320px, 440px, $ex-narrow, $ex-content-max)}
+  --ex-tile-gap: #{ex-fluid(14px, 28px, $ex-narrow, $ex-content-max)}
+  --ex-tile-pad: #{ex-fluid(15px, 24px, $ex-narrow, $ex-content-max)}
+  --ex-stack: #{ex-fluid(8px, 14px, $ex-narrow, $ex-content-max)}
+  --ex-chip-gap: #{ex-fluid(5px, 8px, $ex-narrow, $ex-content-max)}
+  --ex-title: #{ex-fluid(17.3px, 19.5px, $ex-narrow, $ex-content-max)}
+  --ex-text: #{ex-fluid(12.8px, 14px, $ex-narrow, $ex-content-max)}
+  --ex-small: #{ex-fluid(11.5px, 12.8px, $ex-narrow, $ex-content-max)}
+  // model chips, against the models part
+  --ex-model-gap: #{ex-fluid(4px, 10px, $ex-narrow, $ex-content-max)}
 
 // The header bars of the two parts must be of equal height: their two values are lengths
 // (registered), set on the layout against the page, and both parts inherit the same pixels.
@@ -49,8 +45,8 @@ $ex-two-columns: $ex-bench-min + $ex-gutter-min + $ex-models-min + 2 * $ex-side-
   inherits: true
   initial-value: 22px
 .explore-layout
-  --ex-bar-pad: #{ex-fluid(14px, 22px, $ex-two-columns, $ex-page-wide)}
-  --ex-bar-title: #{ex-fluid(22px, 27px, $ex-two-columns, $ex-page-wide)}
+  --ex-bar-pad: #{ex-fluid(14px, 22px, $ex-narrow, $ex-page-wide)}
+  --ex-bar-title: #{ex-fluid(22px, 27px, $ex-narrow, $ex-page-wide)}
 .benchmark-box
   background: $brainscore_green
 .model-box
@@ -66,7 +62,10 @@ $ex-two-columns: $ex-bench-min + $ex-gutter-min + $ex-models-min + 2 * $ex-side-
 // ---------- dataset tiles ----------
 // The site rule ``section > :first-child`` adds 50 px above the first child of every section.
 .explore-page
+  // one column, benchmarks then models; on a very wide window the content stops at
+  // $ex-content-max and the free space is at the right, under the end of the page banner
   .explore-layout
+    max-width: calc(#{$ex-content-max} + 2 * var(--ex-side))
     padding-inline: var(--ex-side)
   .explore-benchmarks > :first-child
     margin-top: .5rem
@@ -81,8 +80,8 @@ $ex-text: #55627a
 $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace
 
 .explore-benchmarks
-  container: explore-benchmarks / inline-size
-  margin-bottom: var(--ex-gutter)
+  container-type: inline-size
+  margin-bottom: var(--ex-section-gap)
   .kind-neural
     --ex-type: #{$ex-neural}
   .kind-behavioral
@@ -178,13 +177,9 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
 // A panel follows its tile in the markup; dense packing lets the next tiles fill the row.
 .explore-grid
   display: grid
-  grid-template-columns: repeat(3, minmax(0, 1fr))
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--ex-tile-min)), 1fr))
   gap: var(--ex-tile-gap)
   grid-auto-flow: row dense
-  @media (max-width: 1100px)
-    grid-template-columns: repeat(2, minmax(0, 1fr))
-  @media (max-width: 600px)
-    grid-template-columns: minmax(0, 1fr)
 
 .explore-tile
   display: flex
@@ -436,62 +431,11 @@ table.explore-matrix
   white-space: nowrap
 
 .explore-models
-  container: explore-models / inline-size
-  margin-top: 1rem
+  container-type: inline-size
 // the model names wrap with gaps of their own (the page markup separates them by spaces only)
-.explore-models-list div:has(> .model-tag)
+.explore-models div:has(> .model-tag)
   display: flex
   flex-wrap: wrap
   gap: var(--ex-model-gap)
   .model-tag
     margin: 0
-
-// ---------- wide layout ----------
-// The page column is the viewport less the sidebar (300 px open, 80 px collapsed, plus 40 px),
-// so the page width decides, not the viewport: a container query.
-// Side by side from $ex-two-columns (1,464 px of page column): 1,048 px of tiles, a 32 px
-// gutter, 360 px of models and the side padding. The benchmarks column then grows with the
-// page to $ex-bench-max (tiles of about 480 px, still three columns) and the models column to
-// the readable measure $ex-models-max; past both, the pair stays at the left, under the start
-// of the page banner, and the free space is at the right, as on the old page.
-// The models list (several hundred names) is many times taller than the tiles in a narrow
-// column, so the models column is sticky and only its list scrolls, under the count.
-.explore-page
-  container: explore-page / inline-size
-
-// The sidebar script restores a collapsed sidebar after the first paint, and the width
-// transition then crosses the breakpoint: one column, then two. No transition on this page.
-.content-container:has(.explore-page)
-  transition: none
-
-@container explore-page (min-width: #{$ex-two-columns})
-  .explore-layout
-    display: grid
-    grid-template-columns: clamp(#{$ex-bench-min}, #{$ex-bench-share}, #{$ex-bench-max}) minmax($ex-models-min, $ex-models-max)
-    justify-content: start
-    column-gap: var(--ex-gutter)
-    align-items: start
-  .explore-page .explore-benchmarks
-    margin-bottom: 0
-  .explore-page .explore-models
-    position: sticky
-    top: .75rem
-    display: flex
-    flex-direction: column
-    max-height: calc(100vh - 1.5rem)
-    margin-top: 0
-    > :first-child
-      margin-top: 0
-    .model-box
-      flex-shrink: 0
-  .explore-models-list
-    min-height: 0
-    overflow-y: auto
-    padding-right: .25rem
-    h3
-      position: sticky
-      top: 0
-      z-index: 1
-      background: white
-      padding: .35rem 0
-      margin-bottom: .5rem !important
