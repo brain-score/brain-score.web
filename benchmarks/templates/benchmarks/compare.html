@@ -7,8 +7,12 @@
 {% endblock %}
 
 {% block page_head_scripts %}
+    <link rel="stylesheet" href="{% static '/benchmarks/css/compare-filters.css' %}">
     <script defer src="{% static '/benchmarks/js/compare-dashboard.js' %}" charset="utf-8"></script>
+    <script defer src="{% static '/benchmarks/js/compare-filters.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-correlation.js' %}" charset="utf-8"></script>
+    <link rel="stylesheet" href="{% static '/benchmarks/css/compare-pca.css' %}">
+    <script defer src="{% static '/benchmarks/js/compare-embedding.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-stability.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-model-difference-tree.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-model-branch-ranks.js' %}" charset="utf-8"></script>
@@ -84,6 +88,8 @@
                 </div>
             </div>
 
+            {% include "benchmarks/components/compare-cohort-filters.html" %}
+
             <div class="compare-dashboard-kpis" aria-live="polite">
                 <div class="compare-kpi"><span>As of</span><strong id="compare-kpi-date">Loading</strong></div>
                 <div class="compare-kpi"><span>Eligible cohort models</span><strong id="compare-kpi-models">0</strong></div>
@@ -92,11 +98,11 @@
             </div>
 
             <details class="compare-completeness-details">
-                <summary>View selected-benchmark completedness before thresholding</summary>
+                <summary>View selected-benchmark completedness before thresholding (metadata filters applied)</summary>
                 <div id="compare-completeness-histogram" class="compare-completeness-histogram"></div>
             </details>
             <div id="compare-dashboard-empty" class="notification is-warning is-light" style="display:none;">
-                No models meet this cohort. Move the date forward or lower the completedness threshold.
+                No models meet this cohort. Adjust the metadata filters, move the date forward, or lower the completedness threshold.
             </div>
         </section>
 
@@ -135,17 +141,29 @@
                         </div>
                     </div>
 
-                    <div id="comparison-scatter" class="compare-analysis-plot" aria-live="polite"></div>
+                    {% include "benchmarks/components/compare-filters.html" %}
+
+                    <div class="compare-scatter-container">
+                        <div class="compare-scatter-search">
+                            <input class="input is-small" type="search" id="scatter-model-search"
+                                   placeholder="Search models…" aria-label="Search plotted models by name or ID"
+                                   aria-describedby="scatter-model-search-status">
+                            <span id="scatter-model-search-status" class="compare-search-status" role="status" aria-live="polite"></span>
+                        </div>
+                        <div id="comparison-scatter" class="compare-analysis-plot" aria-live="polite"></div>
+                    </div>
                     <div id="benchmark-compare-empty" class="notification is-light" style="display:none;">
                         Fewer than two models have valid scores for this benchmark pair in the selected cohort.
                     </div>
                     <p class="help compare-analysis-method">
-                        Hover for model details. Each dot is a model with finite scores for both selected benchmarks.
+                        Hover for model details. Click a legend category to hide it; double-click to isolate it. Statistics describe the full paired cohort.
                     </p>
                     <div class="buttons are-small compare-analysis-downloads">
+                        <button id="downloadPNGButton" class="button is-outlined" type="button">Download plot as PNG</button>
                         <button id="downloadSVGButton" class="button is-outlined" type="button">Download plot as SVG</button>
                         <button id="downloadCSVButton" class="button is-outlined" type="button">Download data as CSV</button>
                     </div>
+                    <p id="scatter-export-status" class="help" role="status" aria-live="polite"></p>
                 </section>
             </div>
 
@@ -294,6 +312,11 @@
                 </div>
             </div>
         </section>
+        <div class="columns benchmark-scatter-layout">
+            <div class="comparison column is-two-thirds">
+                {% include "benchmarks/components/compare-embedding.html" %}
+            </div>
+        </div>
     </div>
 
     {# ==================== Tab 2: Compare Models ==================== #}

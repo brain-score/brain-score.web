@@ -1,0 +1,8 @@
+<div class="content is-small">
+    <h4>Methodology</h4>
+    <p>PCA uses the filtered cohort’s active, non-engineering leaf benchmark scores. It excludes benchmarks with fewer than three scores or no variation and models with fewer than two scores. Benchmark eligibility is checked again after excluding models.</p>
+    <p>Missing scores are filled with benchmark means. Each benchmark is then centered and scaled to unit sample variance. PCA finds perpendicular directions that explain successively less variation in the resulting scores.</p>
+    <h4>Interpretation</h4>
+    <p>Each dot is a model. Nearby dots have similar scores along the displayed components, but can differ on omitted components. Axis percentages show the share of total variance explained. Loadings show which benchmarks contribute most to each axis. Their signs indicate direction, not better or worse performance.</p>
+    <p>Metadata changes colors only. Cohort or benchmark changes refit the axes, and imputed scores can influence apparent groups. Click a legend category to hide it or double-click to isolate it.</p>
+</div>

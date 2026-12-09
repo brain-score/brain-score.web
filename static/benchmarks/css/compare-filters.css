@@ -1,0 +1,113 @@
+/* Loaded directly because the main Sass bundle may be compiled offline. */
+.compare-cohort-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem .75rem;
+    margin-bottom: .75rem;
+}
+.compare-cohort-filters > .label {
+    margin: 0;
+}
+.compare-cohort-filters > .help {
+    flex-basis: 100%;
+    margin-top: 0;
+}
+#compare-metadata-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem;
+}
+.compare-metadata-filter {
+    position: relative;
+}
+.compare-metadata-filter > summary {
+    position: relative;
+    max-width: 17rem;
+    padding: .2rem 1.7rem .2rem .65rem;
+    overflow: hidden;
+    border: 1px solid #dbdbdb;
+    border-radius: 6px;
+    background: #fff;
+    font-size: .85rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    list-style: none;
+}
+.compare-metadata-filter > summary::-webkit-details-marker {
+    display: none;
+}
+.compare-metadata-filter > summary::after {
+    content: "";
+    position: absolute;
+    right: .65rem;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -5px;
+    border: solid #078930;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+}
+.compare-metadata-filter > summary > span {
+    font-weight: 600;
+}
+.compare-metadata-filter.is-active > summary {
+    border-color: #078930;
+    background: #f0f8f2;
+}
+.compare-metadata-filter-menu {
+    position: absolute;
+    z-index: 30;
+    top: calc(100% + 4px);
+    left: 0;
+    min-width: 100%;
+    max-height: 16rem;
+    padding: .4rem .7rem;
+    overflow-y: auto;
+    border: 1px solid #dbdbdb;
+    border-radius: 6px;
+    background: #fff;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+    font-size: .85rem;
+    white-space: nowrap;
+}
+.compare-metadata-filter-menu label {
+    display: block;
+    padding: .15rem 0;
+    cursor: pointer;
+}
+
+.compare-scatter-container {
+    position: relative;
+}
+.compare-scatter-search {
+    position: relative;
+    padding: 10px 14px;
+    border: 1px solid #edf1ee;
+    border-bottom: 0;
+    border-radius: 6px 6px 0 0;
+    background: #fff;
+}
+.compare-scatter-search .input {
+    width: min(240px, 100%);
+    background: rgba(255, 255, 255, 0.95);
+    border-radius: 6px;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+.compare-search-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+.compare-metadata-filter-clear[hidden] {
+    display: none;
+}

@@ -12,6 +12,11 @@ from benchmarks.views.compare_models import (
 
 
 class TestCompareDashboardPayload(SimpleTestCase):
+    def setUp(self):
+        patcher = patch("benchmarks.views.compare_models.get_compare_metadata", return_value={})
+        self.compare_metadata = patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _benchmark(self, type_id, version=0, parent=None, children=0):
         return SimpleNamespace(
             benchmark_type_id=type_id,
@@ -74,6 +79,33 @@ class TestCompareDashboardPayload(SimpleTestCase):
             [version["value"] for version in result["models"][0]["scores"]["Example.V1-pls"]],
             [0.6, ".700"],
         )
+
+    def test_architecture_attaches_to_exact_checkpoint_only(self):
+        self.compare_metadata.return_value = {
+            'vit_base_patch16_clip_224:openai_ft_in1k': {'architecture_family': 'vision_transformer'},
+        }
+        models = [
+            self._model(1, 'vit_base_patch16_clip_224:openai_ft_in1k', []),
+            self._model(2, 'vit_base_patch16_clip_224:openai_ft_in12k_in1k', []),
+        ]
+        payload = _build_compare_dashboard_payload([], models, 'vision', {})
+        self.assertEqual(payload['models'][0]['architecture_family'], 'vision_transformer')
+        self.assertEqual(payload['models'][0]['architecture_source'], 'metadata_record')
+        self.assertIsNone(payload['models'][1]['architecture_family'])
+        self.assertEqual([row['id'] for row in payload['models']], [1, 2])
+
+    def test_dashboard_includes_documented_filter_tags(self):
+        tags = {
+            "parameter_count": 25000000,
+            "supervision": "supervised",
+            "training_data": "ImageNet",
+        }
+        self.compare_metadata.return_value = {"checkpoint": tags}
+        payload = _build_compare_dashboard_payload(
+            [], [self._model(1, " Checkpoint", [])], "vision", {})
+        self.compare_metadata.assert_called_once_with("vision")
+        for key, value in tags.items():
+            self.assertEqual(payload["models"][0][key], value)
 
     def test_model_metadata_uses_ids_when_names_collide(self):
         models = [
