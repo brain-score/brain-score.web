@@ -1,6 +1,9 @@
-{% extends "benchmarks/components/app-view.html" %}
+{% extends "benchmarks/components/frame-view.html" %}
 {% load static compress %}
 
+
+{# One large grid: the wide maximum of the frame. #}
+{% block frame_width %}frame-container--wide{% endblock %}
 
 {% block banner %}
     <h1>Explore Benchmarks and Models</h1>
@@ -14,7 +17,7 @@
     {% compress js %}
     <script defer src="{% static 'benchmarks/js/explore.js' %}"></script>
     {% endcompress %}
-    {# One column, benchmarks then models; the content width stops at a maximum (explore.sass). #}
+    {# One column, benchmarks then models; the frame holds the maximum width (_frame.sass). #}
     <div class="explore-layout">
     {# Dataset tiles (explore design, round 4): every shown benchmark is a visible type with an instance. #}
     <section class="explore-benchmarks" aria-labelledby="explore-benchmarks-title" data-explore>

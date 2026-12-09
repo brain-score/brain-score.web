@@ -273,7 +273,7 @@ class BenchmarkCardPageTests(TestCase):
                 self.assertGreaterEqual(len(boxes), 4)  # Ceiling, Data, Metric, usage, scores, bibtex
                 for classes in boxes:
                     self.assertTrue({'model-card-section', 'model-sidebar-card'} & set(classes.split()), classes)
-                side = html[html.index('class="info-section column"'):]
+                side = html[html.index('class="frame-side"'):]
                 self.assertIn('<p class="subtitle is-5 model-sidebar-title">\n                Ceiling', side)
 
     def test_short_summary_is_in_the_banner_and_not_in_the_card(self):
@@ -876,13 +876,13 @@ class ScoreViolinTests(TestCase):
 
     def test_the_box_is_in_the_side_column_under_the_ceiling(self):
         html = self.page(self.v1)
-        side = html[html.index('class="info-section column"'):]
+        side = html[html.index('class="frame-side"'):]
         self.assertIn('data-score-violin', side)
         self.assertLess(side.index('Ceiling'), side.index('data-score-violin'))
         self.assertLess(side.index('data-score-violin'), side.index('Data: '))
         self.assertLess(side.index('data-score-violin'), side.index('Metric: '))
         self.assertEqual(html.count('data-score-violin'), 1)
-        main = html[html.index('main-cell'):html.index('class="info-section column"')]
+        main = html[html.index('class="frame-main"'):html.index('class="frame-side"')]
         self.assertNotIn('Score distribution', main)
 
     def test_fewer_than_two_scores_is_the_empty_state(self):

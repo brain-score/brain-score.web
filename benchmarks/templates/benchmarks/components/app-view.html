@@ -7,15 +7,10 @@
   {% include "benchmarks/components/left-sidebar.html" %}
 </div>
 
+{# A page that extends frame-view.html replaces this block with the page frame (_frame.sass). #}
+{% block page %}
 <div class="content-container">
-  <div class="social-icons">
-    <a href="https://github.com/brain-score" target="_blank" rel="noopener noreferrer">
-      <i class="fa-brands fa-square-github"></i>
-    </a>
-    <a href="https://twitter.com/brain_score" target="_blank" rel="noopener noreferrer">
-      <i class="fa-brands fa-square-twitter"></i>
-    </a>
-  </div>
+  {% include "benchmarks/components/social-icons.html" %}
   <div class="banner box gradient">
     {% block banner %}
     <h1>Welcome to Brain-Score!</h1>
@@ -35,6 +30,7 @@
   </div>
   {% endblock %}
 </div>
+{% endblock %}
 <!-- Add spinner component to leaderboard app view -->
 {% include "benchmarks/components/loader-animation.html" %}
 

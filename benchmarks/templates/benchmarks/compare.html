@@ -1,4 +1,4 @@
-{% extends "benchmarks/components/app-view.html" %}
+{% extends "benchmarks/components/frame-view.html" %}
 {% load static %}
 
 {% block third_party_viz_libs %}
@@ -100,8 +100,8 @@
             </div>
         </section>
 
-        <div class="columns benchmark-scatter-layout">
-            <div class="comparison column is-two-thirds">
+        <div class="frame-layout--side benchmark-scatter-layout">
+            <div class="comparison frame-main">
                 <section id="benchmark-scatter-panel" class="box compare-analysis-panel compare-benchmark-scatter-panel" aria-labelledby="benchmark-scatter-title">
                     <div class="compare-analysis-heading">
                         <div>
@@ -149,7 +149,7 @@
                 </section>
             </div>
 
-            <div class="column benchmark-scatter-side-column">
+            <div class="frame-side benchmark-scatter-side-column">
                 {% if domain == 'vision' %}
                 <aside class="benchmark-scatter-examples-panel" aria-labelledby="benchmark-scatter-examples-title">
                     <div class="benchmark-scatter-examples-heading">
@@ -434,8 +434,8 @@
                     </div>
                 </section>
 
-                <div class="columns is-variable is-4 compare-model-secondary-analyses">
-                    <div class="column is-half">
+                <div class="frame-row compare-model-secondary-analyses">
+                    <div class="frame-cell">
                         <section id="model-top-differences-panel" class="box compare-analysis-panel">
                             <div class="compare-analysis-heading">
                                 <div>
@@ -450,7 +450,7 @@
                         </section>
                     </div>
 
-                    <div class="column is-half">
+                    <div class="frame-cell">
                         <section id="model-difference-tree-panel" class="box compare-analysis-panel" aria-labelledby="model-difference-tree-title">
                             <div class="compare-analysis-heading">
                                 <div>

@@ -1,0 +1,141 @@
+// Page frame: one container, two layouts, one spacing scale, one heading scale.
+// Opt-in: a page that extends components/frame-view.html gets the frame classes; other
+// pages keep .content-container (v2.sass). Nothing in this file names a page. Imported right
+// after Bulma: a page rule of the same weight (an expanded panel, for example) still wins.
+@use "sass:math"
+
+// fluid(min, max, from, to): ``min`` while the container is ``from`` wide or less, ``max``
+// from ``to`` on, linear between (clamp with container query units). ``cqi`` is 1 % of the
+// nearest container: .frame-area for the frame values.
+@function fluid($min, $max, $from, $to)
+  $slope: math.div($max - $min, $to - $from)
+  @return clamp(#{$min}, #{$min - $slope * $from} + #{math.div(math.round($slope * 100000), 1000)}cqi, #{$max})
+
+$frame-narrow: 1000px  // the frame area of a 1366 px window with the menu open
+$frame-wide: 1600px
+
+// Registered as lengths: each value is computed once, on .frame-container, against the
+// frame area. A part of a page that is a container itself (the explore grid) then gets
+// the same pixels, not a new value against its own width.
+@each $name, $initial in (frame-gutter: 12px, frame-gap: 16px, frame-pad: 16px, frame-section: 32px, title-page: 28px, title-box: 20px)
+  @property --#{$name}
+    syntax: '<length>'
+    inherits: true
+    initial-value: #{$initial}
+
+:root
+  // content maximum: the standard; the maximum of a page that is one large grid; the side column
+  --frame-max: 1600px
+  --frame-max-wide: 2560px
+  --frame-side: 360px
+  // spacing scale: the only step values
+  --space-1: 0.25rem
+  --space-2: 0.5rem
+  --space-3: 0.75rem
+  --space-4: 1rem
+  --space-5: 1.5rem
+  --space-6: 2rem
+  --space-7: 3rem
+  // text scale: the base size stays 16 px at each window width; nothing is smaller than 12.8 px
+  --text-s: 0.875rem
+  --text-xs: 0.8rem
+  --title-sub: 1.125rem
+
+// ---------- the area right of the menu ----------
+.frame-area
+  margin-left: $sidebar_width
+  container: frame / inline-size
+  transition: margin-left 0.3s ease
+  &.sidebar-collapsed
+    margin-left: 80px
+  @media (max-width: 1024px)
+    margin-left: 80px
+
+// ---------- the one content container, in the centre of the area ----------
+.frame-container
+  --frame-gutter: #{fluid(12px, 32px, $frame-narrow, 1664px)}
+  --frame-gap: #{fluid(16px, 24px, $frame-narrow, $frame-wide)}
+  --frame-pad: #{fluid(16px, 24px, $frame-narrow, $frame-wide)}
+  --frame-section: #{fluid(32px, 48px, $frame-narrow, $frame-wide)}
+  --title-page: #{fluid(28px, 40px, $frame-narrow, $frame-wide)}
+  --title-box: #{fluid(20px, 24px, $frame-narrow, $frame-wide)}
+  max-width: calc(var(--frame-max) + 2 * var(--frame-gutter))
+  margin-inline: auto
+  padding-inline: var(--frame-gutter)
+  padding-bottom: var(--frame-section)
+  &.frame-container--wide
+    max-width: calc(var(--frame-max-wide) + 2 * var(--frame-gutter))
+
+  > .social-icons
+    display: flex
+    justify-content: flex-end
+    gap: 15px
+    padding: var(--space-4) 0 var(--space-3)
+    a
+      color: $brainscore_gray4
+    i.fa-brands
+      font-size: 2.5em
+
+  // the banner is a box (padding and gap below) with the same edges as the content
+  > .banner h1
+    font-size: var(--title-page)
+    line-height: 1.2
+    font-weight: 700
+    margin-bottom: var(--space-3)
+
+  // one rule for the gap between boxes, one for the padding in a box
+  .box
+    padding: var(--frame-pad)
+    margin: 0 0 var(--frame-gap)
+  .box > .card-content
+    padding: 0
+  // sections.sass adds 50 px above the first child of each section (an anchor offset for
+  // a fixed header); the frame pages have no fixed header
+  section > :first-child
+    margin-top: 0
+
+  // heading scale: box title, then side box and panel title
+  .box :is(.title.is-3, .subtitle.is-4)
+    font-size: var(--title-box)
+    line-height: 1.25
+    font-weight: 600
+    color: $brainscore_gray4
+  .box :is(.title.is-5, .subtitle.is-5, .subtitle.is-6)
+    font-size: var(--title-sub)
+    line-height: 1.3
+    font-weight: 600
+    color: $brainscore_gray4
+  .help
+    font-size: var(--text-s)
+
+// ---------- layout 1 of 2: full width (no class needed) ----------
+// ---------- layout 2 of 2: main plus side column ----------
+.frame-layout--side
+  display: grid
+  grid-template-columns: minmax(0, 1fr) var(--frame-side)
+  column-gap: var(--frame-gap)
+  align-items: start
+.frame-main, .frame-side
+  min-width: 0
+@container frame (max-width: 1199.98px)
+  .frame-layout--side
+    --frame-side: 300px
+@container frame (max-width: 1000px)
+  .frame-layout--side
+    grid-template-columns: minmax(0, 1fr)
+
+// a row of equal boxes inside either layout
+.frame-row
+  display: grid
+  grid-template-columns: repeat(var(--frame-row-n, 2), minmax(0, 1fr))
+  column-gap: var(--frame-gap)
+  align-items: stretch
+.frame-cell
+  min-width: 0
+  display: flex
+  flex-direction: column
+  > .box
+    flex: 1
+@container frame (max-width: 1000px)
+  .frame-row
+    grid-template-columns: minmax(0, 1fr)

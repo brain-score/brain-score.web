@@ -1,38 +1,27 @@
-// Explore page. Imported after model-card: the dataset tiles use the mc- look and variables.
-@use "sass:math"
+// Explore page. Imported after the frame and model-card: the dataset tiles use the mc- look
+// and variables, the layout and spacing use the frame tokens (_frame.sass).
 
 // ---------- spacing: the one place ----------
-// Every space and the tile type of the page grow with the room through these variables.
-// ex-fluid(min, max, from, to): ``min`` while the container is ``from`` wide or less, ``max``
-// from ``to`` on, linear between (clamp with container query units). ``cqi`` is 1 % of the
-// nearest container: the page (.explore-page) for the layout, the benchmarks part
-// (.explore-benchmarks) for the tiles, the models part (.explore-models) for the model list.
+// The tile type and spaces grow with the room through these variables, with fluid() of the
+// frame. ``cqi`` is 1 % of the nearest container: the benchmarks part (.explore-benchmarks)
+// for the tiles, the models part (.explore-models) for the model list.
 // The minimum values are the compact values of the narrow page.
-@function ex-fluid($min, $max, $from, $to)
-  $slope: math.div($max - $min, $to - $from)
-  @return clamp(#{$min}, #{$min - $slope * $from} + #{math.div(math.round($slope * 100000), 1000)}cqi, #{$max})
-
-$ex-narrow: 1000px       // the content width where the fluid values start (1366 px, sidebar open)
-$ex-content-max: 2560px  // the cap of the content: five tiles of about 490 px
-$ex-page-wide: 3700px    // about the owner's window (4,000 px) less the sidebar
+$ex-content-max: 2560px  // the cap of the content (the wide frame): five tiles of about 490 px
 
 .explore-page
   container-type: inline-size
-  // layout, against the page
-  --ex-side: #{ex-fluid(12px, 40px, $ex-narrow, $ex-page-wide)}
-  --ex-section-gap: #{ex-fluid(40px, 96px, $ex-narrow, $ex-page-wide)}
   // tiles, against the benchmarks part. The grid adds a column when a tile of at least
   // --ex-tile-min fits: three tiles at 1,002 px as before, five of about 490 px at the cap.
-  --ex-tile-min: #{ex-fluid(320px, 440px, $ex-narrow, $ex-content-max)}
-  --ex-tile-gap: #{ex-fluid(14px, 28px, $ex-narrow, $ex-content-max)}
-  --ex-tile-pad: #{ex-fluid(15px, 24px, $ex-narrow, $ex-content-max)}
-  --ex-stack: #{ex-fluid(8px, 14px, $ex-narrow, $ex-content-max)}
-  --ex-chip-gap: #{ex-fluid(5px, 8px, $ex-narrow, $ex-content-max)}
-  --ex-title: #{ex-fluid(17.3px, 19.5px, $ex-narrow, $ex-content-max)}
-  --ex-text: #{ex-fluid(12.8px, 14px, $ex-narrow, $ex-content-max)}
-  --ex-small: #{ex-fluid(11.5px, 12.8px, $ex-narrow, $ex-content-max)}
+  --ex-tile-min: #{fluid(320px, 440px, $frame-narrow, $ex-content-max)}
+  --ex-tile-gap: #{fluid(14px, 28px, $frame-narrow, $ex-content-max)}
+  --ex-tile-pad: #{fluid(15px, 24px, $frame-narrow, $ex-content-max)}
+  --ex-stack: #{fluid(8px, 14px, $frame-narrow, $ex-content-max)}
+  --ex-chip-gap: #{fluid(5px, 8px, $frame-narrow, $ex-content-max)}
+  --ex-title: #{fluid(17.3px, 19.5px, $frame-narrow, $ex-content-max)}
+  --ex-text: #{fluid(12.8px, 14px, $frame-narrow, $ex-content-max)}
+  --ex-small: #{fluid(11.5px, 12.8px, $frame-narrow, $ex-content-max)}
   // model list, against the models part
-  --ex-model-gap: #{ex-fluid(32px, 64px, $ex-narrow, $ex-content-max)}
+  --ex-model-gap: #{fluid(32px, 64px, $frame-narrow, $ex-content-max)}
 
 // ---------- type colours: the one place ----------
 // On this site models are blue and data is green: no benchmark type uses either colour.
@@ -49,44 +38,19 @@ $ex-types: (neural: #6741c8, behavioral: #4f5a6b, engineering: #8c5d2a, other: #
     --ex-type-tint: #{mix($colour, white, 12%)}
     --ex-type-edge: #{mix($colour, white, 35%)}
 
-// The header bars of the two parts must be of equal height: their two values are lengths
-// (registered), set on the layout against the page, and both parts inherit the same pixels.
-@property --ex-bar-pad
-  syntax: '<length>'
-  inherits: true
-  initial-value: 14px
-@property --ex-bar-title
-  syntax: '<length>'
-  inherits: true
-  initial-value: 22px
-.explore-layout
-  --ex-bar-pad: #{ex-fluid(14px, 22px, $ex-narrow, $ex-page-wide)}
-  --ex-bar-title: #{ex-fluid(22px, 27px, $ex-narrow, $ex-page-wide)}
 .model-box
   background: $brainscore_blue
 .model-box>h2
   color: white
 
 // ---------- dataset tiles ----------
-// The site rule ``section > :first-child`` adds 50 px above the first child of every section.
-.explore-page
-  // one column, benchmarks then models; on a very wide window the content stops at
-  // $ex-content-max and the free space is at the right, under the end of the page banner
-  .explore-layout
-    max-width: calc(#{$ex-content-max} + 2 * var(--ex-side))
-    padding-inline: var(--ex-side)
-  .explore-benchmarks > :first-child
-    margin-top: .5rem
-  .explore-panel > :first-child, .explore-models > :first-child
-    margin-top: 0
-
 $ex-ink: $brainscore_gray4
 $ex-text: #55627a
 $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace
 
 .explore-benchmarks
   container-type: inline-size
-  margin-bottom: var(--ex-section-gap)
+  margin-bottom: var(--frame-section)
   .aka
     font-weight: 500
     color: $mc-label
@@ -94,19 +58,20 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
 
 // The two parts have a pair of coloured header bars of equal height, as the old page had:
 // green for the benchmarks, blue for the models.
+// Equal height: both use the frame padding and box title (registered lengths, equal pixels).
 .explore-head, .explore-models .model-box
   display: flex
   align-items: center
   flex-wrap: wrap
   gap: 6px 16px
-  min-height: calc(var(--ex-bar-title) * 1.3 + 2 * var(--ex-bar-pad))
-  padding: var(--ex-bar-pad) calc(var(--ex-bar-pad) * 1.25)
+  min-height: calc(var(--title-box) * 1.3 + 2 * var(--frame-pad))
+  padding: var(--frame-pad) calc(var(--frame-pad) * 1.25)
   border-radius: 8px
-  margin: 0 0 calc(var(--ex-stack) * 1.25) !important
+  margin: 0 0 var(--frame-gap) !important
   .title
     margin: 0 !important
     color: white
-    font-size: var(--ex-bar-title) !important
+    font-size: var(--title-box) !important
     line-height: 1.3
     font-weight: 600
 .explore-head

@@ -2,7 +2,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     const sidebarToggle = document.getElementById('sidebarToggle');
     const sidebar = document.querySelector('.left-sidebar');
-    const contentContainer = document.querySelector('.content-container');
+    const contentContainer = document.querySelector('.content-container, .frame-area');
     
     // Check for saved state in localStorage
     const isCollapsed = localStorage.getItem('sidebarCollapsed') === 'true';
