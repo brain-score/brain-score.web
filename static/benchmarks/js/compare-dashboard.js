@@ -56,9 +56,75 @@
         });
     }
 
-    if (root.document) load();
+    if (root.document) {
+        core.populateColorSelects(root.document);
+        load();
+    }
 }(typeof globalThis !== 'undefined' ? globalThis : this, function () {
     'use strict';
+
+    // Semantic signatures deliberately ignore prose length and documentation qualifiers.
+    // Dataset aliases and distinct training additions determine family and shade.
+    function trainingDataSignature(description) {
+        var text = String(description || '').toLowerCase();
+        if (!text.trim() || /^(unknown|n\/a|none|not documented)$/.test(text.trim())) {
+            return {family: 'Unknown', extensions: 0};
+        }
+        var datasets = [
+            ['ImageNet-21K', /imagenet[\s_-]*(?:21k|22k|21,?000|22,?000)/],
+            ['ImageNet', /imagenet|ilsvrc/],
+            ['Instagram', /instagram|ig[\s_-]*940m/],
+            ['JFT', /\bjft(?:[\s_-]*\d+[mb]?)?\b/],
+            ['LAION', /laion/], ['WebImageText', /webimagetext|web image text|\bwit[\s_-]*400m/],
+            ['THINGS', /\bthings(?:[\s_-]*eeg2)?\b/],
+            ['COCO', /\bcoco\b/], ['CIFAR', /cifar/],
+            ['Places', /places(?:365)?/], ['OpenImages', /open[\s_-]*images/]
+        ];
+        var found = datasets.filter(function (entry) { return entry[1].test(text); })
+            .map(function (entry) { return entry[0]; });
+        // The larger ImageNet label already implies the ImageNet family.
+        if (found.indexOf('ImageNet-21K') >= 0) found = found.filter(function (name) { return name !== 'ImageNet'; });
+        var additions = [
+            /adversarial|advprop|robustness[ -]library/,
+            /stylized|stylised/, /noisy[ -]student/, /cutmix/, /augmix/,
+            /(?:\bsam\b|sharpness.aware)/, /human.*eeg|eeg.*human/,
+            /distill/, /pseudo[ -]label/,
+            /imagenet[ -]*(?:c|a|r|sketch)\b/
+        ].filter(function (pattern) { return pattern.test(text); }).length;
+        if (!found.length) {
+            // Conservative fallback: merge formatting aliases, never guess an unknown dataset.
+            return {family: text.split(/[;(]/)[0].trim().replace(/[\s_-]+/g, ' '), extensions: additions};
+        }
+        return {family: found[0], extensions: found.length - 1 + additions};
+    }
+
+    function trainingDataCategories(description) {
+        var text = String(description || '');
+        // Protect numeric commas, then split training stages and dataset lists.
+        var parts = text.replace(/(\d),(?=\d{3}\b)/g, '$1')
+            .split(/\+|,|;|->|→|\bfine[ -]?tun(?:e|ing)\b\s*:?/i);
+        var known = ['ImageNet', 'ImageNet-21K', 'Instagram', 'JFT', 'LAION',
+            'WebImageText', 'THINGS', 'COCO', 'CIFAR', 'Places', 'OpenImages'];
+        var families = parts.map(trainingDataSignature).map(function (signature) { return signature.family; })
+            .filter(function (family) { return known.indexOf(family) >= 0; });
+        return families.length ? Array.from(new Set(families)) : [trainingDataSignature(text).family];
+    }
+
+    function metadataValue(row, field) {
+        var value = row[field];
+        if (value === null || value === undefined || String(value).trim() === '') return 'Unknown';
+        if (field === 'parameter_count') {
+            var count = Number(value);
+            if (!Number.isFinite(count) || count <= 0) return 'Unknown';
+            return count < 10000000 ? '<10M' : count < 100000000 ? '10M–100M' : count < 1000000000 ? '100M–1B' : '≥1B';
+        }
+        return String(value).trim();
+    }
+
+    function metadataFilterValue(row, field) {
+        var value = metadataValue(row, field);
+        return field === 'training_data' ? trainingDataCategories(value).join(' + ') : value;
+    }
 
     function parseTimestamp(value) {
         if (!value) return null;
@@ -132,6 +198,46 @@
         var middle = Math.floor(sorted.length / 2);
         if (sorted.length % 2) return sorted[middle];
         return (sorted[middle - 1] + sorted[middle]) / 2;
+    }
+
+    // The single list of model metadata fields. The metadata filters, both
+    // "Color by" controls and the CSV exports read it, so a field added here
+    // (and sent by the server payload) shows in all of them.
+    var METADATA_FIELDS = [
+        {field: 'architecture_family', colorValue: 'architecture', label: 'Architecture'},
+        {field: 'parameter_count', colorValue: 'parameter_count', label: 'Parameter count'},
+        {field: 'supervision', colorValue: 'supervision', label: 'Supervision'},
+        {field: 'training_data', colorValue: 'training_data', label: 'Training data'},
+        {field: 'recurrent', colorValue: 'recurrent', label: 'Recurrent'}
+    ];
+
+    function metadataFieldNames() {
+        return METADATA_FIELDS.map(function (entry) { return entry.field; });
+    }
+
+    function populateColorSelects(document) {
+        if (typeof document.querySelectorAll !== 'function') return;
+        Array.prototype.forEach.call(document.querySelectorAll('select[data-compare-color-by]'), function (select) {
+            METADATA_FIELDS.map(function (entry) { return [entry.colorValue, entry.label]; })
+                .concat([['none', 'None']]).forEach(function (entry) {
+                    var option = document.createElement('option');
+                    option.value = entry[0];
+                    option.textContent = entry[1];
+                    select.appendChild(option);
+                });
+        });
+    }
+
+    // Values in one field are alternatives; a row must match every filtered field.
+    function matchesMetadataFilters(row, filters) {
+        return Object.keys(filters || {}).every(function (field) {
+            var selected = [].concat(filters[field] || []).filter(Boolean);
+            if (!selected.length) return true;
+            var values = field === 'training_data'
+                ? trainingDataCategories(row.training_data)
+                : [metadataFilterValue(row, field)];
+            return values.some(function (value) { return selected.indexOf(value) >= 0; });
+        });
     }
 
     function filterRowsByCompleteness(rows, minimumCompleteness) {
@@ -250,10 +356,15 @@
 
             var row = {
                 model_id: model.id,
+                architecture_family: model.architecture_family || null,
+                architecture_source: model.architecture_source || null,
                 model: model.name,
                 rank: model.rank,
                 submission_timestamp: model.submission_timestamp
             };
+            METADATA_FIELDS.forEach(function (entry) {
+                if (!(entry.field in row)) row[entry.field] = model[entry.field];
+            });
 
             benchmarks.forEach(function (benchmark) {
                 if (!benchmark.is_leaf || !activeBenchmarkIds[benchmark.id]) return;
@@ -323,7 +434,10 @@
             availableRows.push(row);
         });
 
-        var rows = filterRowsByCompleteness(availableRows, minimumCompleteness);
+        var metadataRows = availableRows.filter(function (row) {
+            return matchesMetadataFilters(row, state.metadataFilters);
+        });
+        var rows = filterRowsByCompleteness(metadataRows, minimumCompleteness);
         var aggregateBenchmark = benchmarks.find(function (benchmark) {
             return benchmark.type_id === 'average_' + payload.domain;
         });
@@ -359,6 +473,7 @@
             minimumCompleteness: minimumCompleteness,
             rows: rows,
             availableRows: availableRows,
+            metadataRows: metadataRows,
             eligibleIds: eligibleIds,
             activeBenchmarkIds: activeBenchmarkIds,
             activeVersionById: activeVersionById,
@@ -388,6 +503,7 @@
         var state = {
             asOfDate: clampDate(params.get('as_of'), minimumDate, maximumDate),
             minimumCompleteness: 0,
+            metadataFilters: {},
             comparisonBenchmarkIds: []
         };
         var resolved = resolveCohort(payload, state);
@@ -426,6 +542,7 @@
             return {
                 asOfDate: state.asOfDate,
                 minimumCompleteness: state.minimumCompleteness,
+                metadataFilters: Object.assign({}, state.metadataFilters),
                 comparisonBenchmarkIds: state.comparisonBenchmarkIds.slice(),
                 cutoffMs: resolved.cutoffMs
             };
@@ -482,6 +599,16 @@
                 var version = resolved.activeVersionById[benchmarkId];
                 return version ? version.version : null;
             },
+            setMetadataFilters: function (filters) {
+                state.metadataFilters = {};
+                Object.keys(filters || {}).forEach(function (field) {
+                    var values = [].concat(filters[field] || []).map(String).filter(Boolean);
+                    if (metadataFieldNames().indexOf(field) >= 0 && values.length) {
+                        state.metadataFilters[field] = values;
+                    }
+                });
+                notify();
+            },
             setAsOfDate: function (dateValue) {
                 var next = clampDate(String(dateValue || '').slice(0, 10), minimumDate, maximumDate);
                 if (next === state.asOfDate) return;
@@ -512,6 +639,7 @@
                 notify();
             },
             reset: function () {
+                state.metadataFilters = {};
                 state.asOfDate = maximumDate;
                 state.minimumCompleteness = 0;
                 notify();
@@ -640,7 +768,7 @@
 
             renderHistogram(
                 document.getElementById('compare-completeness-histogram'),
-                resolved.availableRows
+                resolved.metadataRows
             );
 
             var empty = document.getElementById('compare-dashboard-empty');
@@ -649,6 +777,13 @@
     }
 
     return {
+        metadataFields: METADATA_FIELDS,
+        metadataFieldNames: metadataFieldNames,
+        populateColorSelects: populateColorSelects,
+        metadataValue: metadataValue,
+        metadataFilterValue: metadataFilterValue,
+        trainingDataSignature: trainingDataSignature,
+        trainingDataCategories: trainingDataCategories,
         activeVersionAt: activeVersionAt,
         completenessLeavesForSelection: completenessLeavesForSelection,
         dateToUtcDay: dateToUtcDay,
