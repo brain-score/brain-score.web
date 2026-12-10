@@ -8,8 +8,10 @@
 
 {% block page_head_scripts %}
     <link rel="stylesheet" href="{% static '/benchmarks/css/compare-filters.css' %}">
+    <script defer src="{% static '/benchmarks/js/compare-sample-size.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-dashboard.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-filters.js' %}" charset="utf-8"></script>
+    <script defer src="{% static '/benchmarks/js/compare-model-filter.js' %}" charset="utf-8"></script>
     <script defer src="{% static '/benchmarks/js/compare-correlation.js' %}" charset="utf-8"></script>
     <link rel="stylesheet" href="{% static '/benchmarks/css/compare-pca.css' %}">
     <script defer src="{% static '/benchmarks/js/compare-embedding.js' %}" charset="utf-8"></script>
@@ -53,6 +55,8 @@
                 </div>
                 <button id="compare-dashboard-reset" class="button is-small is-outlined" type="button">Reset cohort</button>
             </div>
+
+            {% include "benchmarks/components/compare-model-filter.html" %}
 
             <div id="compare-dashboard-loading" class="notification is-light" role="status">
                 Loading comparison data&hellip;
@@ -251,7 +255,7 @@
                     <div id="benchmark-correlation-stability" class="compare-analysis-plot" aria-live="polite"></div>
                     <p class="help benchmark-stability-compact-caption">Pearson r over time; bars show the paired-model cohort.</p>
                     <div id="benchmark-correlation-stability-empty" class="notification is-light" style="display:none;">
-                        No historical snapshot has at least two paired models with variable scores for this benchmark pair.
+                        No historical snapshot has at least three paired models with variable scores for this benchmark pair.
                     </div>
                     <p class="help compare-analysis-method benchmark-stability-method">
                         Snapshots are quarterly before the latest year and monthly thereafter. They use the current completedness threshold and the same finite paired-score rule as the scatterplot. Select a point to update the wayback date.

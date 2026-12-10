@@ -139,7 +139,16 @@
             nullTable.tBodies[0].textContent = '';
             analysisStatus.textContent = '';
             var benchmarks = core.selectBenchmarks(root.compare_dashboard_data.benchmarks, resolved.activeBenchmarkIds, subset.value);
-            result = core.project(resolved.rows, benchmarks, 0, 3);
+            var sampleSize = root.CompareSampleSize;
+            var guard = sampleSize.check('pca', resolved.rows.length, resolved.rows.length);
+            result = guard.status === 'block' ? {error: guard.message} : core.project(resolved.rows, benchmarks, 0, 3);
+            if (!result.error) {
+                guard = sampleSize.check('pca', result.points.length, resolved.rows.length,
+                    result.points.length <= result.benchmarks.length
+                        ? 'There are not more models than benchmarks, so the explained variance is inflated.' : '');
+            }
+            // A PCA error already replaces the plot with its own message.
+            sampleSize.apply(root.document, plotElement, result.error ? {status: 'ok'} : guard);
             if (result.error) {
                 root.document.getElementById('compare-embedding-loadings').textContent = '';
                 summary.textContent = result.error;

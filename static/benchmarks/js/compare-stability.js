@@ -3,12 +3,16 @@
 
     var dashboardCore = root.CompareDashboardCore;
     var correlationCore = root.CompareCorrelationCore;
+    var sampleSize = root.CompareSampleSize;
     if (typeof module === 'object' && module.exports) {
         dashboardCore = require('./compare-dashboard.js');
         correlationCore = require('./compare-correlation.js');
+        sampleSize = require('./compare-sample-size.js');
     }
     var core = factory(dashboardCore, function () {
         return correlationCore || root.CompareCorrelationCore;
+    }, function () {
+        return sampleSize || root.CompareSampleSize;
     });
     if (typeof module === 'object' && module.exports) module.exports = core;
     root.CompareStabilityCore = core;
@@ -33,7 +37,7 @@
             initialize();
         }
     }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function (dashboardCore, getCorrelationCore) {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (dashboardCore, getCorrelationCore, getSampleSize) {
     'use strict';
 
     function stabilitySnapshotDates(minimumDate, maximumDate) {
@@ -73,7 +77,8 @@
             left.push(first);
             right.push(second);
         });
-        return correlationCore.pearsonCorrelation(left, right, 2);
+        // Same hard minimum as the scatter: two paired models always give r = +-1.
+        return correlationCore.pearsonCorrelation(left, right, getSampleSize().thresholds.correlation.hard);
     }
 
     function buildStabilitySeries(payload, options) {
@@ -91,6 +96,7 @@
         var resolved = dashboardCore.resolveCohort(payload, {
             asOfDate: date,
             metadataFilters: options.metadataFilters || {},
+            modelFilter: options.modelFilter,
             minimumCompleteness: options.minimumCompleteness || 0,
             comparisonBenchmarkIds: [options.firstBenchmarkId, options.secondBenchmarkId]
         });
@@ -315,6 +321,7 @@
         var latestState = null;
         var latestSelection = null;
         var expanded = false;
+        var sampleSize = getSampleSize();
 
         function selection() {
             var first = document.getElementById('xlabel');
@@ -348,8 +355,23 @@
                 compact: !expanded,
                 expandedHeight: Math.max(500, (browserRoot.innerHeight || 800) - 210)
             };
-            var hasCorrelation = latestSeries.some(function (point) { return point.r !== null; });
-            if (empty) empty.style.display = hasCorrelation ? 'none' : '';
+            var plotted = latestSeries.filter(function (point) { return point.r !== null; });
+            var hasCorrelation = plotted.length > 0;
+            var largest = Math.max.apply(null, [0].concat(latestSeries.map(function (point) { return point.n; })));
+            var selectedCount = dashboard.getResolved ? dashboard.getResolved().rows.length : null;
+            var guard = sampleSize.check('correlation', largest, selectedCount);
+            if (hasCorrelation) {
+                var smallest = Math.min.apply(null, plotted.map(function (point) { return point.n; }));
+                guard = sampleSize.check('correlation', smallest);
+                if (guard.status === 'caution') {
+                    guard.message = 'Caution: some snapshots use only ' + smallest + ' paired models. ' +
+                        'Correlations from fewer than ' + guard.soft + ' models are unstable.';
+                }
+            }
+            // With no plotted snapshot the empty message explains it; no caution.
+            if (!hasCorrelation && guard.status === 'caution') guard = {status: 'ok', message: ''};
+            var blocked = sampleSize.apply(document, container, guard);
+            if (empty) empty.style.display = hasCorrelation || blocked ? 'none' : '';
             container.style.display = hasCorrelation ? '' : 'none';
             if (!hasCorrelation) return;
 
@@ -373,7 +395,8 @@
                 selected.firstBenchmarkId,
                 selected.secondBenchmarkId,
                 state.minimumCompleteness,
-                JSON.stringify(state.metadataFilters || {})
+                JSON.stringify(state.metadataFilters || {}),
+                JSON.stringify(state.modelFilter || {})
             ].join('|');
             if (nextKey === seriesKey) {
                 draw();
@@ -389,7 +412,8 @@
                 firstBenchmarkId: selected.firstBenchmarkId,
                 secondBenchmarkId: selected.secondBenchmarkId,
                 minimumCompleteness: state.minimumCompleteness,
-                metadataFilters: state.metadataFilters
+                metadataFilters: state.metadataFilters,
+                modelFilter: state.modelFilter
             }, schedule, function () {
                 return generation !== buildGeneration;
             }).then(function (series) {

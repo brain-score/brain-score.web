@@ -240,6 +240,48 @@
         });
     }
 
+    // Model filter: ids are the state, names are only for display. Include keeps
+    // the chosen models, exclude drops them; no ids means all models.
+    function normalizeModelFilter(filter) {
+        filter = filter || {};
+        var seen = {};
+        var ids = [].concat(filter.ids || []).map(String).filter(function (id) {
+            if (!id || seen[id]) return false;
+            seen[id] = true;
+            return true;
+        });
+        return {mode: filter.mode === 'exclude' ? 'exclude' : 'include', ids: ids};
+    }
+
+    function filterRowsByModels(rows, filter) {
+        var normalized = normalizeModelFilter(filter);
+        if (!normalized.ids.length) return rows || [];
+        var chosen = {};
+        normalized.ids.forEach(function (id) { chosen[id] = true; });
+        var keep = normalized.mode === 'include';
+        return (rows || []).filter(function (row) {
+            return !!chosen[String(row.model_id)] === keep;
+        });
+    }
+
+    // Model ids in the address: '.'-separated (no percent encoding). Past
+    // MODEL_URL_MAX_CHARS the address does not keep the list; the page does.
+    var MODEL_URL_MAX_CHARS = 2000;
+
+    function encodeModelFilter(filter) {
+        var normalized = normalizeModelFilter(filter);
+        var value = normalized.ids.join('.');
+        if (!value) return {models: null, mode: null, overflow: false};
+        if (value.length > MODEL_URL_MAX_CHARS) return {models: null, mode: null, overflow: true};
+        return {models: value, mode: normalized.mode === 'exclude' ? 'exclude' : null, overflow: false};
+    }
+
+    function decodeModelFilter(models, mode) {
+        var ids = String(models || '').split(/[.,]/).map(function (id) { return id.trim(); })
+            .filter(function (id) { return /^\d+$/.test(id); });
+        return normalizeModelFilter({mode: mode, ids: ids});
+    }
+
     function filterRowsByCompleteness(rows, minimumCompleteness) {
         var minimum = Math.max(0, Math.min(100, Number(minimumCompleteness) || 0));
         return (rows || []).filter(function (row) {
@@ -434,10 +476,14 @@
             availableRows.push(row);
         });
 
-        var metadataRows = availableRows.filter(function (row) {
+        var cohortMetadataRows = availableRows.filter(function (row) {
             return matchesMetadataFilters(row, state.metadataFilters);
         });
+        // The model filter narrows the set that the other filters produce.
+        var metadataRows = filterRowsByModels(cohortMetadataRows, state.modelFilter);
         var rows = filterRowsByCompleteness(metadataRows, minimumCompleteness);
+        var cohortCount = metadataRows === cohortMetadataRows ? rows.length
+            : filterRowsByCompleteness(cohortMetadataRows, minimumCompleteness).length;
         var aggregateBenchmark = benchmarks.find(function (benchmark) {
             return benchmark.type_id === 'average_' + payload.domain;
         });
@@ -472,6 +518,7 @@
             cutoffMs: cutoffMs,
             minimumCompleteness: minimumCompleteness,
             rows: rows,
+            cohortCount: cohortCount,
             availableRows: availableRows,
             metadataRows: metadataRows,
             eligibleIds: eligibleIds,
@@ -504,10 +551,15 @@
             asOfDate: clampDate(params.get('as_of'), minimumDate, maximumDate),
             minimumCompleteness: 0,
             metadataFilters: {},
+            modelFilter: decodeModelFilter(params.get('models'), params.get('model_mode')),
             comparisonBenchmarkIds: []
         };
+        var modelUrlOverflow = false;
+        var resetCount = 0;
         var resolved = resolveCohort(payload, state);
-        var latestResolved = state.asOfDate === maximumDate && state.minimumCompleteness === 0
+        // The Compare Models tab reads this; the model filter does not apply to it.
+        var latestResolved = state.asOfDate === maximumDate && state.minimumCompleteness === 0 &&
+            !state.modelFilter.ids.length
             ? resolved
             : resolveCohort(payload, {
                 asOfDate: maximumDate,
@@ -520,6 +572,13 @@
             if (state.asOfDate === maximumDate) current.searchParams.delete('as_of');
             else current.searchParams.set('as_of', state.asOfDate);
             current.searchParams.delete('min_complete');
+            var encoded = encodeModelFilter(state.modelFilter);
+            modelUrlOverflow = encoded.overflow;
+            ['models', 'model_mode'].forEach(function (key) {
+                var value = encoded[key === 'models' ? 'models' : 'mode'];
+                if (value) current.searchParams.set(key, value);
+                else current.searchParams.delete(key);
+            });
             browserRoot.history.replaceState({}, '', current.pathname + current.search + current.hash);
         }
 
@@ -543,6 +602,9 @@
                 asOfDate: state.asOfDate,
                 minimumCompleteness: state.minimumCompleteness,
                 metadataFilters: Object.assign({}, state.metadataFilters),
+                modelFilter: normalizeModelFilter(state.modelFilter),
+                modelUrlOverflow: modelUrlOverflow,
+                resetCount: resetCount,
                 comparisonBenchmarkIds: state.comparisonBenchmarkIds.slice(),
                 cutoffMs: resolved.cutoffMs
             };
@@ -638,8 +700,17 @@
                 state.comparisonBenchmarkIds = next;
                 notify();
             },
+            setModelFilter: function (filter) {
+                var next = normalizeModelFilter(filter);
+                var current = state.modelFilter;
+                if (next.mode === current.mode && next.ids.join('.') === current.ids.join('.')) return;
+                state.modelFilter = next;
+                notify();
+            },
             reset: function () {
                 state.metadataFilters = {};
+                state.modelFilter = normalizeModelFilter(null);
+                resetCount += 1;
                 state.asOfDate = maximumDate;
                 state.minimumCompleteness = 0;
                 notify();
@@ -790,6 +861,11 @@
         defaultComparisonBenchmarkTypes: defaultComparisonBenchmarkTypes,
         endOfUtcDay: endOfUtcDay,
         filterRowsByCompleteness: filterRowsByCompleteness,
+        filterRowsByModels: filterRowsByModels,
+        normalizeModelFilter: normalizeModelFilter,
+        encodeModelFilter: encodeModelFilter,
+        decodeModelFilter: decodeModelFilter,
+        modelUrlMaxChars: MODEL_URL_MAX_CHARS,
         topRankedModelIds: topRankedModelIds,
         numericScore: numericScore,
         resolveCohort: resolveCohort,

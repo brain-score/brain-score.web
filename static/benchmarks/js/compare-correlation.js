@@ -310,6 +310,25 @@
         });
     }
 
+    // The one variance test of the page: scatter, regression, Spearman, stability
+    // and matrix all use it. Values vary when their range is larger than
+    // SCORE_TOLERANCE times their largest magnitude (at least 1). An exact zero
+    // test fails for equal values, because the mean of equal floats can differ
+    // from them by about 1e-18; real score differences (1e-4 and larger) pass.
+    var SCORE_TOLERANCE = 1e-9;
+
+    function scoresVary(values) {
+        var minimum = Infinity;
+        var maximum = -Infinity;
+        (values || []).forEach(function (value) {
+            if (value < minimum) minimum = value;
+            if (value > maximum) maximum = value;
+        });
+        if (!(maximum >= minimum)) return false;
+        var scale = Math.max(1, Math.abs(minimum), Math.abs(maximum));
+        return maximum - minimum > SCORE_TOLERANCE * scale;
+    }
+
     function pearsonCorrelation(leftValues, rightValues, minimumOverlap) {
         var pairs = [];
         for (var index = 0; index < Math.min(leftValues.length, rightValues.length); index++) {
@@ -320,6 +339,8 @@
         var n = pairs.length;
         var minimum = Math.max(2, Number(minimumOverlap) || 8);
         if (n < minimum) return {r: null, n: n};
+        if (!scoresVary(pairs.map(function (pair) { return pair[0]; })) ||
+            !scoresVary(pairs.map(function (pair) { return pair[1]; }))) return {r: null, n: n};
         var meanLeft = pairs.reduce(function (sum, pair) { return sum + pair[0]; }, 0) / n;
         var meanRight = pairs.reduce(function (sum, pair) { return sum + pair[1]; }, 0) / n;
         var numerator = 0;
@@ -358,6 +379,21 @@
             modelCount: aggregatedRows.length,
             minimumOverlap: Math.max(2, Number(minimumOverlap) || 8)
         };
+    }
+
+    // Paired-model counts over the off-diagonal cells: the largest, and the
+    // smallest among the cells that have a correlation.
+    function matrixPairedRange(matrix) {
+        var max = 0;
+        var min = null;
+        matrix.cells.forEach(function (row, rowIndex) {
+            row.forEach(function (cell, columnIndex) {
+                if (rowIndex === columnIndex) return;
+                max = Math.max(max, cell.n);
+                if (cell.r !== null) min = min === null ? cell.n : Math.min(min, cell.n);
+            });
+        });
+        return {max: max, min: min === null ? max : min};
     }
 
     function displayLabel(benchmark) {
@@ -610,8 +646,9 @@
         var yValues = points.map(function (point) { return point.y; });
         var xRange = paddedScatterRange(xValues);
         var yRange = paddedScatterRange(yValues);
-        var regression = options.regression || {slope: 0, intercept: 0};
-        var regressionX = [xRange[0], xRange[1]];
+        // No regression (identical scores): the line trace stays, empty.
+        var regression = options.regression;
+        var regressionX = regression ? [xRange[0], xRange[1]] : [];
         var regressionY = regressionX.map(function (value) {
             return regression.slope * value + regression.intercept;
         });
@@ -1103,6 +1140,15 @@
             relayoutHandler = null;
             if (plotly && matrixContainer.data) plotly.purge(matrixContainer);
             matrixContainer.innerHTML = '';
+            var sampleSize = browserRoot.CompareSampleSize;
+            var guard = sampleSize.check('matrix', resolved.rows.length, resolved.rows.length);
+            if (sampleSize.apply(document, matrixContainer, guard)) {
+                latestMatrix = null;
+                if (downloadSvg) downloadSvg.disabled = true;
+                if (downloadCsv) downloadCsv.disabled = true;
+                if (summary) summary.textContent = resolved.rows.length + ' eligible cohort models';
+                return;
+            }
             var matrix = buildCorrelationMatrix(
                 resolved.rows,
                 benchmarks,
@@ -1125,6 +1171,14 @@
                     'notification is-light',
                     'Select at least two active benchmarks to build the correlation matrix.'
                 ));
+                return;
+            }
+            var pairedRange = matrixPairedRange(matrix);
+            guard = sampleSize.check('matrix', pairedRange.max < 8 ? pairedRange.max : pairedRange.min,
+                matrix.modelCount);
+            if (sampleSize.apply(document, matrixContainer, guard)) {
+                if (downloadSvg) downloadSvg.disabled = true;
+                if (downloadCsv) downloadCsv.disabled = true;
                 return;
             }
             if (!plotly) {
@@ -1313,6 +1367,8 @@
         matrixToCsv: matrixToCsv,
         paddedScatterRange: paddedScatterRange,
         pearsonCorrelation: pearsonCorrelation,
+        scoresVary: scoresVary,
+        matrixPairedRange: matrixPairedRange,
         responsiveScatterHeight: responsiveScatterHeight,
         selectAllBenchmarks: selectAllBenchmarks,
         setBenchmarkMode: setBenchmarkMode,
