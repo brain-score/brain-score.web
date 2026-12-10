@@ -79,14 +79,6 @@ def _display(path, field):
     return str(value)
 
 
-def _sentence_list(words):
-    """``['description', 'curation note']`` -> ``Description and curation note``."""
-    if not words:
-        return ''
-    text = words[0] if len(words) == 1 else ', '.join(words[:-1]) + ' and ' + words[-1]
-    return text[:1].upper() + text[1:]
-
-
 def _source_names(sources):
     """``benchmark_code`` -> ``benchmark code``: the source text of the model card dot."""
     names = [str(source.get('name') or source.get('kind') or '').replace('_', ' ') for source in sources]
@@ -120,7 +112,7 @@ def count_status(field):
 
 def _row(path, field, label=None):
     row = {'path': path, 'label': label or path_label(path), 'description': None, 'brainscore': None,
-           'tags': [], 'note': None, 'access': None, 'status': None,
+           'tags': [], 'access': None, 'status': None,
            'status_label': None, 'dot': None, 'link': None, 'na_text': None}
     if field is None:
         # An absent key is not stated; no assertion of its own, so no status.
@@ -145,7 +137,6 @@ def _row(path, field, label=None):
     row['dot'] = _dot(status, field.get('sources'))
     row['brainscore'] = field.get('brainscore')
     row['tags'] = list(field.get('tags') or [])
-    row['note'] = field.get('note')
     if path == '/common/data_public' and field.get('access'):
         access = field['access']
         access_status = field.get('access_status')
@@ -156,11 +147,10 @@ def _row(path, field, label=None):
             'parts': [{'label': label, 'value': access_label(access.get(key))}
                       for key, label in ACCESS_LABELS],
         }
-    # The sources are in the Sources section of the details dialog, not on each row.
-    parts = [name for name, present in (('description', row['description']),
-                                         ('curation note', row['note'])) if present]
-    row['has_detail'] = bool(parts)
-    row['detail_label'] = _sentence_list(parts)
+    # The sources are in the Sources section of the details dialog, and the curation note
+    # stays in the published entry: the card shows the confidence dots, not the notes.
+    row['has_detail'] = bool(row['description'])
+    row['detail_label'] = 'Description' if row['description'] else ''
     return row
 
 
@@ -272,7 +262,6 @@ def build_card(record, instance_version=None):
     if record.overall_confidence:
         confidence = {'status': record.overall_confidence,
                       'label': display_label(record.overall_confidence),
-                      'note': confidence_field.get('note'),
                       'dot': _dot(confidence_field.get('status'), confidence_field.get('sources'))}
 
     sections = _sections(detail_paths, fields)

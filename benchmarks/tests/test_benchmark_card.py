@@ -382,7 +382,8 @@ class BenchmarkCardPageTests(TestCase):
         self.assertIn('data-status-word="probable">Probable', modality)
         self.assertIn('class="mc-field-dot"', modality)  # the model card dot of a probable value
         self.assertIn('Probable — dataset paper', modality)
-        self.assertIn('Dissent: 2/3 say Utah array.', modality)
+        # The curation note stays in the published entry; the card shows the dot (round 3).
+        self.assertNotIn('Dissent: 2/3 say Utah array.', modality)
         # The sources are in the Sources section of the dialog, not in the row.
         self.assertNotIn('data-source=', modality)
         self.assertNotIn('href="https://doi.org/10.1000/w2card"', modality)
@@ -565,8 +566,10 @@ class BenchmarkCardPageTests(TestCase):
         html = self.page('W2CardSources2026.V1-pls')
         self.assertNotIn('class="bmc-sources"', html)
         self.assertNotIn('and sources</summary>', html)
-        for path, label in (('/recording/modality', 'Curation note'),
-                            ('/recording/field_strength', 'Description'),
+        self.assertNotIn('uration note', html)
+        # Its only detail is a curation note, which the card leaves out: no fold-out.
+        self.assertNotIn('class="bmc-detail"', self.row(html, '/recording/modality'))
+        for path, label in (('/recording/field_strength', 'Description'),
                             ('/common/data_public', 'Description')):
             with self.subTest(path=path):
                 row = self.row(html, path)
@@ -586,11 +589,11 @@ class BenchmarkCardPageTests(TestCase):
         region = self.row(html, '/recording/brain_region')
         self.assertEqual(region.count('data-status-word="verified"'), 1)
         self.assertIn('data-row-status', region)
-        # A fold-out: the word stays in the fold-out and is not doubled on the row.
+        # Its only detail was a curation note: no fold-out, the word is on the row, once.
         modality = self.row(html, '/recording/modality')
         self.assertEqual(modality.count('data-status-word="probable"'), 1)
-        self.assertNotIn('data-row-status', modality)
-        self.assertLess(modality.index('class="bmc-detail"'), modality.index('data-status-word'))
+        self.assertIn('data-row-status', modality)
+        self.assertNotIn('class="bmc-detail"', modality)
         # Public data has a fold-out (description): its status and access words are there, once.
         public = self.row(html, '/common/data_public')
         self.assertEqual(public.count('data-status-word='), 1)
@@ -607,6 +610,30 @@ class BenchmarkCardPageTests(TestCase):
             row = self.row(html, path)
             with self.subTest(path=path):
                 self.assertEqual(row.count('data-status-word='), 1 if 'data-status="' in row[:200] else 0)
+
+    def test_curation_notes_are_not_on_the_card_or_in_the_dialog(self):
+        note = ('Capped at Medium: no dataset paper exists; value comes from Brain-Score '
+                'plugin code and the curation workbook.')
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardSources2026.V1-pls')
+        for path in ('/recording/modality', '/recording/brain_region', '/common/overall_confidence',
+                     '/common/data_public'):
+            record.fields[path]['note'] = note
+        record.save()
+        html = self.page('W2CardSources2026.V1-pls')
+        card = html[html.index('data-benchmark-card'):]
+        card = card[:card.index('</dialog>')]
+        self.assertIn('data-card-sources', card)  # the dialog is in the checked part
+        start = html.index('model-metadata-provenance')
+        for part in (card, html[start:html.index('</div>\n</div>', start)]):
+            self.assertNotIn('Capped at Medium', part)
+            self.assertNotIn('uration note', part)
+        # The dot and the status word stay on each such row.
+        for path, status in (('/recording/modality', 'probable'), ('/recording/brain_region', 'verified')):
+            with self.subTest(path=path):
+                row = self.row(html, path)
+                self.assertEqual(row.count(f'data-status-word="{status}"'), 1)
+                self.assertEqual('class="mc-field-dot"' in row, status == 'probable')
+        self.assertIn('class="mc-field-dot"', self.row(html, '/common/dataset'))
 
     def test_sources_section_lists_each_source_once_after_the_fields(self):
         html = self.page('W2CardSources2026.V1-pls')
