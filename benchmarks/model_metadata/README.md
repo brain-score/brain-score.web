@@ -18,7 +18,11 @@ App secret and `https://www.brain-score.org/metadata/github/callback/`.
 The callback uses the canonical `www` host: the bare-domain redirect drops query
 parameters required by GitHub authorization.
 `MODEL_METADATA_EDIT_ENABLED=0` disables editing. Dev, staging and test settings
-require explicit enablement. Apply the existing metadata migrations through 0033
+require explicit enablement. The benchmark editor (the edit entry of the benchmark
+page) has its own switch, `BENCHMARK_METADATA_EDIT_ENABLED=1`, which is off by default
+in every environment, also on canonical production. It works only when the model
+editor is configured as well (App, callback, `benchmark_root` in
+`MODEL_METADATA_REPOSITORIES`); it needs no other secret. Apply the existing metadata migrations through 0033
 before deploying to production; register the production callback in the GitHub
 App settings. Manual publication imports merged PRs; automatic publication
 remains disabled until its deployment is configured.
