@@ -4,11 +4,18 @@ The real file ``fixtures/benchmark_metadata/freemanziemba2013.yaml`` (four bench
 from the brain-score/vision v2 metadata) is the repository file. No test calls
 GitHub: a fake repository answers the reads, and the App is mocked as in the model
 editor tests. Nothing writes metadata rows except the test setup.
+
+Jenkins runs these tests on the populated database ``web_tests`` (``ExistingDatabaseTestRunner``,
+no test database), which already holds the real benchmark types, instances, records and
+publications of the fixture files. The setup therefore reuses an existing benchmark type,
+adds a new instance above its highest version, replaces the publication in place and makes
+users with new e-mail addresses. ``TestCase`` rolls every change back.
 """
 
 import copy
 import difflib
 import sys
+import uuid
 from pathlib import Path
 from unittest import skipUnless
 from unittest.mock import Mock, patch
@@ -46,6 +53,40 @@ ENABLED = dict(
 
 def content():
     return FIXTURE.read_text(encoding="utf-8")
+
+
+def contributor():
+    """A new active user; its e-mail address cannot collide with an existing user."""
+    return User.objects._create_user(f"bench-edit-{uuid.uuid4().hex}@example.invalid", "test-password",
+                                     is_active=True)
+
+
+def latest_test_instance(identifier, ceiling=0.8):
+    """A new instance above the highest version of the benchmark type; the type is reused if it exists."""
+    from django.db.models import Max
+
+    owner = User.objects.get_or_create(email="bench-edit-test@example.invalid")[0]
+    kind = BenchmarkType.objects.get_or_create(
+        identifier=identifier, defaults={"domain": "vision", "owner": owner, "visible": True})[0]
+    highest = BenchmarkInstance.objects.filter(benchmark_type=kind).aggregate(Max("version"))["version__max"]
+    return BenchmarkInstance.objects.create(benchmark_type=kind, version=(highest or 0) + 1, ceiling=ceiling)
+
+
+def unpublish(identifier):
+    """No live publication for ``identifier`` (real revisions protect the row, so it is marked removed)."""
+    from django.utils import timezone
+
+    BenchmarkMetadataPublication.objects.filter(domain__iexact="vision", identifier__iexact=identifier).update(
+        removed_at=timezone.now())
+
+
+def publish(identifier, path, document):
+    """The publication of ``identifier`` names ``path`` of the target repository (an existing row is replaced)."""
+    values = dict(repository="brain-score/vision", path=path, commit_sha="c" * 40, blob_sha="blob",
+                  pull_request=1, document=document, removed_at=None)
+    existing = BenchmarkMetadataPublication.objects.filter(domain__iexact="vision", identifier__iexact=identifier)
+    if not existing.update(**values):
+        BenchmarkMetadataPublication.objects.create(domain="vision", identifier=identifier, **values)
 
 
 def field_index(path, template="neural"):
@@ -172,20 +213,13 @@ class BenchmarkEditorFlowTests(TestCase):
 
         cls.document = load(content(), "vision")
         write_tables(BENCHMARK.to_tables(cls.document), kind=BENCHMARK)
-        owner = User.objects.create(email="bench-edit-test@example.invalid")
-        cls.instance = BenchmarkInstance.objects.create(
-            benchmark_type=BenchmarkType.objects.create(identifier=EDITED, domain="vision", owner=owner,
-                                                        visible=True),
-            version=1, ceiling=0.8)
-        BenchmarkMetadataPublication.objects.create(
-            domain="vision", identifier=EDITED, repository="brain-score/vision", path=PATH,
-            commit_sha="c" * 40, blob_sha="blob", pull_request=1,
-            document=cls.document["benchmarks"][EDITED])
+        cls.instance = latest_test_instance(EDITED)
+        publish(EDITED, PATH, cls.document["benchmarks"][EDITED])
 
     def setUp(self):
         cache.clear()
         self.addCleanup(cache.clear)
-        self.user = User.objects._create_user("bench-edit@example.org", "test-password", is_active=True)
+        self.user = contributor()
         self.client.force_login(self.user)
         self.repository = FakeRepository({PATH: (content(), "blob")})
         reader = patch("benchmarks.views.benchmark_metadata_edit.GitHub.reader",
@@ -284,7 +318,7 @@ class BenchmarkEditorFlowTests(TestCase):
         self.assertIn("Metadata changed while you were editing", response.content.decode())
 
     def test_no_publication_uses_the_folder_search_then_the_folder_choice(self):
-        BenchmarkMetadataPublication.objects.all().delete()
+        unpublish(EDITED)
         with patch("benchmarks.model_metadata.proposal_source.discover_model_folder",
                    return_value=("freemanziemba2013", "")) as discover:
             form = self.open_form().content.decode()
@@ -303,7 +337,7 @@ class BenchmarkEditorFlowTests(TestCase):
         self.assertContains(response, "Review changes")
 
     def test_folders_without_a_v2_entry_are_refused(self):
-        BenchmarkMetadataPublication.objects.all().delete()
+        unpublish(EDITED)
         legacy = "brainscore_vision/benchmarks/legacy/metadata.yaml"
         other = "brainscore_vision/benchmarks/other/metadata.yaml"
         self.repository.files[legacy] = ("benchmarks:\n  X:\n    data: {}\n", "l")
@@ -333,7 +367,8 @@ class BenchmarkEditorFlowTests(TestCase):
         self.assertNotIn("data-metadata-edit-open", html)
 
     def newer_version(self):
-        return BenchmarkInstance.objects.create(benchmark_type=self.instance.benchmark_type, version=2,
+        return BenchmarkInstance.objects.create(benchmark_type=self.instance.benchmark_type,
+                                                version=self.instance.version + 1,
                                                 ceiling=0.8)
 
     def test_older_version_page_links_to_the_latest_version(self):
@@ -610,11 +645,7 @@ class BenchmarkEntryWithoutCoreTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        owner = User.objects.create(email="bench-edit-nocore@example.invalid")
-        cls.instance = BenchmarkInstance.objects.create(
-            benchmark_type=BenchmarkType.objects.create(identifier="BenchEditNoCore2026-cv", domain="vision",
-                                                        owner=owner, visible=True),
-            version=1, ceiling=0.8)
+        cls.instance = latest_test_instance("BenchEditNoCore2026-cv")
         BenchmarkMetadataRecord.objects.create(
             domain="vision", identifier="BenchEditNoCore2026-cv", template="neural",
             dataset="BenchEditNoCore2026", has_card=True, summary="Stored without core",
@@ -623,7 +654,7 @@ class BenchmarkEntryWithoutCoreTests(TestCase):
     def test_benchmark_page_has_a_disabled_entry_and_the_editor_is_absent(self):
         from benchmarks.tests.test_benchmark_card import core_blocked
 
-        self.client.force_login(User.objects._create_user("bench-edit-nocore@example.org", "pw", is_active=True))
+        self.client.force_login(contributor())
         with core_blocked():
             with self.assertRaises(ImportError):
                 __import__("brainscore_core.metadata")
@@ -657,20 +688,13 @@ class BenchmarkEvidenceTests(TestCase):
         cls.text = RAJALINGHAM.read_text(encoding="utf-8")
         cls.document = load(cls.text, "vision")
         write_tables(BENCHMARK.to_tables(cls.document), kind=BENCHMARK)
-        owner = User.objects.create(email="bench-evidence-test@example.invalid")
-        cls.instance = BenchmarkInstance.objects.create(
-            benchmark_type=BenchmarkType.objects.create(identifier=I2N, domain="vision", owner=owner,
-                                                        visible=True),
-            version=1, ceiling=0.5)
-        BenchmarkMetadataPublication.objects.create(
-            domain="vision", identifier=I2N, repository="brain-score/vision", path=RAJALINGHAM_PATH,
-            commit_sha="c" * 40, blob_sha="blob", pull_request=1, document=cls.document["benchmarks"][I2N])
+        cls.instance = latest_test_instance(I2N, ceiling=0.5)
+        publish(I2N, RAJALINGHAM_PATH, cls.document["benchmarks"][I2N])
 
     def setUp(self):
         cache.clear()
         self.addCleanup(cache.clear)
-        user = User.objects._create_user("bench-evidence@example.org", "test-password", is_active=True)
-        self.client.force_login(user)
+        self.client.force_login(contributor())
         repository = FakeRepository({RAJALINGHAM_PATH: (self.text, "blob")})
         reader = patch("benchmarks.views.benchmark_metadata_edit.GitHub.reader",
                        side_effect=lambda config: repository)
@@ -792,20 +816,13 @@ class BenchmarkSectionStatusTests(TestCase):
         cls.text = HEBART.read_text(encoding="utf-8")
         cls.document = load(cls.text, "vision")
         write_tables(BENCHMARK.to_tables(cls.document), kind=BENCHMARK)
-        owner = User.objects.create(email="bench-section-test@example.invalid")
-        cls.instance = BenchmarkInstance.objects.create(
-            benchmark_type=BenchmarkType.objects.create(identifier=MATCH, domain="vision", owner=owner,
-                                                        visible=True),
-            version=1, ceiling=0.5)
-        BenchmarkMetadataPublication.objects.create(
-            domain="vision", identifier=MATCH, repository="brain-score/vision", path=HEBART_PATH,
-            commit_sha="c" * 40, blob_sha="blob", pull_request=1, document=cls.document["benchmarks"][MATCH])
+        cls.instance = latest_test_instance(MATCH, ceiling=0.5)
+        publish(MATCH, HEBART_PATH, cls.document["benchmarks"][MATCH])
 
     def setUp(self):
         cache.clear()
         self.addCleanup(cache.clear)
-        user = User.objects._create_user("bench-section@example.org", "test-password", is_active=True)
-        self.client.force_login(user)
+        self.client.force_login(contributor())
         repository = FakeRepository({HEBART_PATH: (self.text, "blob")})
         reader = patch("benchmarks.views.benchmark_metadata_edit.GitHub.reader",
                        side_effect=lambda config: repository)
