@@ -769,3 +769,111 @@ class BenchmarkEvidenceTests(TestCase):
 
 def entry_description(document):
     return document["benchmarks"][I2N]["common"]["data_normalized_description"]
+
+
+HEBART = Path(__file__).parent / "fixtures" / "benchmark_metadata" / "hebart2023.yaml"
+HEBART_PATH = "brainscore_vision/benchmarks/hebart2023/metadata.yaml"
+MATCH = "Hebart2023-match"
+DEGREES = "/stimulus_presentation/visual_degrees"  # no own assertion; section undocumented
+OVERLAP = "/evaluation/data_splits/train_test_overlap"  # no own assertion; section probable
+
+
+@skipUnless(metadata_available(), "Install core with metadata support")
+@override_settings(**ENABLED)
+class BenchmarkSectionStatusTests(TestCase):
+    """A field without its own assertion: its status changes only when its value changes."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from brainscore_core.metadata import load
+        from benchmarks.model_metadata.kinds import BENCHMARK
+        from benchmarks.model_metadata.writer import write_tables
+
+        cls.text = HEBART.read_text(encoding="utf-8")
+        cls.document = load(cls.text, "vision")
+        write_tables(BENCHMARK.to_tables(cls.document), kind=BENCHMARK)
+        owner = User.objects.create(email="bench-section-test@example.invalid")
+        cls.instance = BenchmarkInstance.objects.create(
+            benchmark_type=BenchmarkType.objects.create(identifier=MATCH, domain="vision", owner=owner,
+                                                        visible=True),
+            version=1, ceiling=0.5)
+        BenchmarkMetadataPublication.objects.create(
+            domain="vision", identifier=MATCH, repository="brain-score/vision", path=HEBART_PATH,
+            commit_sha="c" * 40, blob_sha="blob", pull_request=1, document=cls.document["benchmarks"][MATCH])
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        user = User.objects._create_user("bench-section@example.org", "test-password", is_active=True)
+        self.client.force_login(user)
+        repository = FakeRepository({HEBART_PATH: (self.text, "blob")})
+        reader = patch("benchmarks.views.benchmark_metadata_edit.GitHub.reader",
+                       side_effect=lambda config: repository)
+        reader.start()
+        self.addCleanup(reader.stop)
+        self.edit_url = f"/benchmark/vision/{self.instance.id}/metadata/edit/"
+        self.entry = self.document["benchmarks"][MATCH]
+
+    def propose(self, path, part, value):
+        from brainscore_core.metadata import load
+
+        values = form_values(self.client.get(self.edit_url, HTTP_X_METADATA_MODAL="1").content.decode())
+        values.update({f"bm_{field_index(path, 'behavioral')}_{part}": value, "reason": "r",
+                       "source_url": "https://example.org/section", "source_kind": "other"})
+        response = self.client.post(self.edit_url, values, HTTP_X_METADATA_MODAL="1")
+        self.assertEqual(response.status_code, 302, response.content.decode())
+        draft = cache.get("metadata-draft:" + response.url.rstrip("/").rsplit("/", 1)[-1])
+        entry = load(draft["after"], "vision")["benchmarks"][MATCH]
+        own = [a for a in entry["assertions"] if a["path"] == path]
+        self.assertEqual(len(own), 1)
+        self.assertEqual(set(own[0]), {"path", "status", "sources"})
+        self.assertEqual(entry["sources"][own[0]["sources"][0]],
+                         {"kind": "other", "url": "https://example.org/section"})
+        self.assertEqual(len(own[0]["sources"]), 1)
+        findings = pr_check(self.text, draft["after"], path=HEBART_PATH)
+        self.assertEqual(findings[-1]["status"], "valid")
+        self.assertFalse([finding for finding in findings if "protected_fields" in finding])
+        review = self.client.get(response.url, HTTP_X_METADATA_MODAL="1").content.decode()
+        return own[0]["status"], review
+
+    def section_status(self, path):
+        from benchmarks.benchmark_metadata.editor import covering_assertion
+
+        self.assertFalse([a for a in self.entry["assertions"] if a["path"] == path])
+        return covering_assertion(self.entry, path)["status"]
+
+    def test_description_under_an_undocumented_section_keeps_undocumented(self):
+        self.assertEqual(self.section_status(DEGREES), "undocumented")
+        status, review = self.propose(DEGREES, "description",
+                                      self.entry["stimulus_presentation"]["visual_degrees_description"] + " Checked.")
+        self.assertEqual(status, "undocumented")
+        self.assertIn("undocumented (kept)", review)
+        self.assertNotIn("&rarr;", review)
+
+    def test_value_under_an_undocumented_section_becomes_probable(self):
+        status, review = self.propose(DEGREES, "value", "6")
+        self.assertEqual(status, "probable")
+        self.assertIn("undocumented &rarr; probable", review)
+
+    def test_description_under_a_probable_section_keeps_probable(self):
+        self.assertEqual(self.section_status(OVERLAP), "probable")
+        status, review = self.propose(OVERLAP, "description", "Disjoint images; checked in the code.")
+        self.assertEqual(status, "probable")
+        self.assertIn("probable (kept)", review)
+
+    def test_field_without_any_cover_gets_probable(self):
+        from copy import deepcopy
+        from brainscore_core.metadata import validate
+        from benchmarks.benchmark_metadata.editor import add_benchmark_evidence, describe_benchmark_changes
+
+        document = deepcopy(self.document)
+        entry = document["benchmarks"][MATCH]
+        entry["assertions"] = [a for a in entry["assertions"] if a["path"] != "/stimulus_presentation"]
+        before = deepcopy(entry)
+        entry["stimulus_presentation"]["visual_degrees_description"] = "Checked."
+        add_benchmark_evidence(entry, [DEGREES], set(), {"source_kind": "other", "source_url": "https://example.org/n"})
+        own = [a for a in entry["assertions"] if a["path"] == DEGREES]
+        self.assertEqual([a["status"] for a in own], ["probable"])
+        validate(document, "vision")
+        evidence = describe_benchmark_changes(before, entry, [DEGREES])[0]["evidence"]
+        self.assertEqual((evidence["status_before"], evidence["status_after"]), ("none", "probable"))

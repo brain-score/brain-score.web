@@ -121,27 +121,45 @@ def read_field(entry, path):
     return {"value": value, **extra}
 
 
+def covering_assertion(entry, path, own=True):
+    """The assertion whose status the card shows for ``path``: the longest covering path.
+
+    Core's lookup: the assertions ``related`` to the path (core ``policy.related``) that
+    are the path itself or a section above it; the longest one wins, as in core
+    ``benchmarks.to_tables``. With ``own=False`` only a section above the path counts.
+    """
+    from brainscore_core.metadata.policy import related
+
+    covering = [a for a in entry.get("assertions", []) if related(a["path"], path)
+                and ((own and a["path"] == path) or path.startswith(a["path"] + "/"))]
+    return max(covering, key=lambda a: len(a["path"])) if covering else None
+
+
 def status_of(entry, path):
-    """The status the card shows: the assertion with the longest path that covers ``path``."""
-    covering = [a for a in entry.get("assertions", [])
-                if path == a["path"] or path.startswith(a["path"] + "/")]
-    return max(covering, key=lambda a: len(a["path"]))["status"] if covering else None
+    """The status the card shows for ``path``, or None."""
+    covering = covering_assertion(entry, path)
+    return covering["status"] if covering else None
 
 
 def add_benchmark_evidence(updated, changed, value_changed, cleaned_data):
     """Cite the proposal source for each changed path; nothing curated is removed.
 
-    Core allows one assertion for each path. An existing assertion of the path keeps
-    its note and its sources and gets the new source; its status becomes ``probable``
-    only when the value changed (the curated status described the old value). A path
-    with no assertion of its own gets a new ``probable`` assertion.
+    Core allows one assertion for each path. The status of a field changes only when
+    its value changes: then it becomes ``probable`` (the curated status described the
+    old value). An existing assertion of the path keeps its note and its sources and
+    gets the new source. A path with no assertion of its own gets a new assertion with
+    the new source: ``probable`` after a value change or when no section covers it;
+    after a change of description, unit or tags only, the status of the covering
+    section (never ``verified``: a verified section locks the field).
     """
     source_id = cite_source(updated, cleaned_data)
     assertions = updated.setdefault("assertions", [])
     for path in changed:
         existing = next((a for a in assertions if a["path"] == path), None)
         if existing is None:
-            assertions.append({"path": path, "status": "probable", "sources": [source_id]})
+            section = None if path in value_changed else covering_assertion(updated, path, own=False)
+            status = section["status"] if section and section["status"] != "verified" else "probable"
+            assertions.append({"path": path, "status": status, "sources": [source_id]})
             continue
         sources = existing.setdefault("sources", [])
         if source_id not in sources:
