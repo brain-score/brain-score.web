@@ -123,6 +123,9 @@ def load_metadata_github_settings(environ, secret_reader=None):
             )
     config.update(
         MODEL_METADATA_EDIT_ENABLED=enabled,
+        # The benchmark editor has its own switch, off unless set, also on production.
+        # It uses the model editor's App configuration and adds no secret.
+        BENCHMARK_METADATA_EDIT_ENABLED=environ.get("BENCHMARK_METADATA_EDIT_ENABLED", "0") == "1",
         METADATA_GITHUB_SECRET_NAME=name,
         METADATA_GITHUB_SECRET_REGION=region,
     )

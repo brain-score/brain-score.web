@@ -495,11 +495,15 @@ class BenchmarkCardPageTests(TestCase):
         self.assertNotIn('annotated template', dialog)
         self.assertIn("benchmarks/js/model-card.js", html)
 
-    def test_no_edit_button_on_the_benchmark_card(self):
+    def test_edit_entry_is_disabled_without_contributions(self):
+        # The model page rule: without the GitHub App settings the entry is a disabled button.
         html = self.page('W2CardNeural2026.V1-pls')
-        self.assertNotIn('fa-pen', html)
-        self.assertNotIn('Propose an edit', html)
+        self.assertIn('fa-pen', html)
+        self.assertIn('Propose an edit', html)
+        self.assertIn('disabled title="GitHub metadata contributions are not enabled', html)
         self.assertNotIn('data-metadata-edit-open', html)
+        self.assertNotIn('mc-metadata-editor-dialog"', html)
+        self.assertIn('Add metadata', self.page('W2CardMinimum2026-cv'))
 
     def test_schema_badge_states(self):
         minimum = self.page('W2CardMinimum2026-cv')

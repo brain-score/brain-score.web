@@ -79,6 +79,32 @@ class MetadataGitHubSettingsTests(SimpleTestCase):
             reader.assert_not_called()
             self.assertFalse(config["MODEL_METADATA_EDIT_ENABLED"])
 
+    def test_benchmark_editor_is_off_by_default_in_every_environment(self):
+        values = dict(self.fixture(), GITHUB_APP_ID="123", GITHUB_APP_PRIVATE_KEY="private-key")
+        for environ in [
+            {},
+            {"DOMAIN": "brain-score.org"},
+            {"DOMAIN": "www.brain-score.org", "MODEL_METADATA_EDIT_ENABLED": "1"},
+            {"DOMAIN": "brain-score.org", "DJANGO_ENV": "development"},
+            {"DOMAIN": "brain-score.org", "DJANGO_ENV": "staging"},
+        ]:
+            config = load_metadata_github_settings(environ, Mock(return_value=values))
+            self.assertFalse(config["BENCHMARK_METADATA_EDIT_ENABLED"], environ)
+
+    def test_benchmark_editor_switch_adds_no_secret_and_needs_no_other_value(self):
+        reader = Mock()
+        config = load_metadata_github_settings({"BENCHMARK_METADATA_EDIT_ENABLED": "1"}, reader)
+        reader.assert_not_called()
+        self.assertTrue(config["BENCHMARK_METADATA_EDIT_ENABLED"])
+        self.assertFalse(config["MODEL_METADATA_EDIT_ENABLED"])
+        values = dict(self.fixture(), GITHUB_APP_ID="123", GITHUB_APP_PRIVATE_KEY="private-key")
+        reader = Mock(return_value=values)
+        config = load_metadata_github_settings(
+            {"DOMAIN": "brain-score.org", "BENCHMARK_METADATA_EDIT_ENABLED": "1"}, reader)
+        reader.assert_called_once_with("Brain-Score_Contributions_GitHub_App", "us-east-2")
+        self.assertTrue(config["BENCHMARK_METADATA_EDIT_ENABLED"])
+        self.assertTrue(config["MODEL_METADATA_EDIT_ENABLED"])
+
     def test_production_enablement_rejects_incomplete_app_configuration(self):
         with self.assertRaises(ImproperlyConfigured):
             load_metadata_github_settings({"DOMAIN": "brain-score.org"}, lambda *args: self.fixture())

@@ -30,7 +30,57 @@ def field_label(path):
     )
 
 
-def editor_sections(form, groups):
+def normalized(value):
+    if isinstance(value, str):
+        return value.replace("\r\n", "\n").replace("\r", "\n")
+    if isinstance(value, list):
+        return [normalized(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: normalized(item)
+            for key, item in value.items()
+            if item not in (None, "")
+        }
+    return value
+
+
+class MetadataText(forms.CharField):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, strip=False, **kwargs)
+
+    def to_python(self, value):
+        return normalized(super().to_python(value))
+
+
+class ProposalForm(forms.Form):
+    reason = forms.CharField(
+        label="Why are you proposing this change?",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 3}),
+    )
+    source_url = forms.URLField(
+        label="Supporting source",
+        max_length=2000,
+        assume_scheme="https",
+        help_text="An HTTPS link supporting your changes.",
+    )
+    source_kind = forms.ChoiceField(
+        label="Source type",
+        choices=[
+            ("other", "Other source"),
+            ("paper", "Paper"),
+            ("huggingface", "Hugging Face"),
+        ],
+    )
+
+    def clean_source_url(self):
+        value = self.cleaned_data["source_url"]
+        if not value.startswith("https://"):
+            raise forms.ValidationError("Use an HTTPS link.")
+        return value
+
+
+def editor_sections(form, groups, labels=SECTION_LABELS):
     """Present editable fields first without changing validation or submitted names."""
     sections = {}
     locked_fields, locked_groups = [], []
@@ -54,7 +104,7 @@ def editor_sections(form, groups):
             group
         )
     result = []
-    for key, label in SECTION_LABELS.items():
+    for key, label in labels.items():
         if key not in sections:
             continue
         section = dict(sections[key], label=label)
@@ -77,9 +127,11 @@ def editor_sections(form, groups):
     }
 
 
-def describe_changes(before, after, paths):
+def describe_changes(before, after, paths, labels=SECTION_LABELS, label=field_label, read=None):
     from brainscore_core.metadata.contract import get_path
     import yaml
+
+    read = read or get_path
 
     def display(value):
         if value is None or value == "" or value == []:
@@ -92,10 +144,10 @@ def describe_changes(before, after, paths):
 
     return [
         {
-            "label": field_label(path),
-            "section": SECTION_LABELS[path.split("/")[1]],
-            "before": display(get_path(before, path)),
-            "after": display(get_path(after, path)),
+            "label": label(path),
+            "section": labels[path.split("/")[1]],
+            "before": display(read(before, path)),
+            "after": display(read(after, path)),
         }
         for path in paths
     ]
@@ -105,53 +157,6 @@ def make_editor(entry, data=None):
     from brainscore_core.metadata.contract import FIELD_SPECS, LIST_PATHS, get_path, put_path
     from brainscore_core.metadata.policy import evidence
     from .policy import editability
-
-    def normalized(value):
-        if isinstance(value, str):
-            return value.replace("\r\n", "\n").replace("\r", "\n")
-        if isinstance(value, list):
-            return [normalized(item) for item in value]
-        if isinstance(value, dict):
-            return {
-                key: normalized(item)
-                for key, item in value.items()
-                if item not in (None, "")
-            }
-        return value
-
-    class MetadataText(forms.CharField):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, strip=False, **kwargs)
-
-        def to_python(self, value):
-            return normalized(super().to_python(value))
-
-    class ProposalForm(forms.Form):
-        reason = forms.CharField(
-            label="Why are you proposing this change?",
-            max_length=2000,
-            widget=forms.Textarea(attrs={"rows": 3}),
-        )
-        source_url = forms.URLField(
-            label="Supporting source",
-            max_length=2000,
-            assume_scheme="https",
-            help_text="An HTTPS link supporting your changes.",
-        )
-        source_kind = forms.ChoiceField(
-            label="Source type",
-            choices=[
-                ("other", "Other source"),
-                ("paper", "Paper"),
-                ("huggingface", "Hugging Face"),
-            ],
-        )
-
-        def clean_source_url(self):
-            value = self.cleaned_data["source_url"]
-            if not value.startswith("https://"):
-                raise forms.ValidationError("Use an HTTPS link.")
-            return value
 
     form = ProposalForm(data)
     paths = {}
@@ -315,27 +320,38 @@ def make_editor(entry, data=None):
         if not changed:
             form.add_error(None, "No metadata values have changed.")
             return None
-        source = {
-            "kind": form.cleaned_data["source_kind"],
-            "url": form.cleaned_data["source_url"],
-        }
-        source_id = (
-            "proposal_" + hashlib.sha256(source["url"].encode()).hexdigest()[:16]
-        )
-        # A URL reused with a different kind must not rewrite earlier evidence.
-        source_id += "_" + source["kind"]
-        while (
-            source_id in updated.get("sources", {})
-            and updated["sources"][source_id] != source
-        ):
-            source_id += "_new"
-        updated.setdefault("sources", {})[source_id] = source
-        assertions = updated.setdefault("assertions", [])
-        for path in changed:
-            assertions[:] = [a for a in assertions if a["path"] != path]
-            assertions.append(
-                {"path": path, "status": "probable", "sources": [source_id]}
-            )
+        add_evidence(updated, changed, form.cleaned_data)
         return updated, changed
 
     return form, sets, document_changes
+
+
+def add_evidence(updated, changed, cleaned_data):
+    """Cite the proposal source as ``probable`` evidence for each changed path."""
+    source_id = cite_source(updated, cleaned_data)
+    assertions = updated.setdefault("assertions", [])
+    for path in changed:
+        assertions[:] = [a for a in assertions if a["path"] != path]
+        assertions.append(
+            {"path": path, "status": "probable", "sources": [source_id]}
+        )
+
+
+def cite_source(updated, cleaned_data):
+    """Add the proposal source to the entry's sources; return its ID."""
+    source = {
+        "kind": cleaned_data["source_kind"],
+        "url": cleaned_data["source_url"],
+    }
+    source_id = (
+        "proposal_" + hashlib.sha256(source["url"].encode()).hexdigest()[:16]
+    )
+    # A URL reused with a different kind must not rewrite earlier evidence.
+    source_id += "_" + source["kind"]
+    while (
+        source_id in updated.get("sources", {})
+        and updated["sources"][source_id] != source
+    ):
+        source_id += "_new"
+    updated.setdefault("sources", {})[source_id] = source
+    return source_id

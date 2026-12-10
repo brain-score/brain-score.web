@@ -883,6 +883,27 @@ $mc-undocumented: #c3cbd9
     .metadata-proposed-value
       background: #f0f8f4
       border-left: 1px solid $mc-border
+  .metadata-change-evidence
+    padding: 12px 16px
+    border-top: 1px solid $mc-border
+    font-size: 0.9rem
+    p
+      margin: 0 0 6px
+    pre
+      font-family: inherit
+      font-size: inherit
+      padding: 0
+      margin: 4px 0 0
+      white-space: pre-wrap
+      overflow-wrap: anywhere
+      background: transparent
+    details > summary
+      cursor: pointer
+      color: #526577
+    .metadata-evidence-short
+      margin: 4px 0
+    [data-evidence-note]:has(details[open]) .metadata-evidence-short
+      display: none
   .metadata-value-label
     color: #526577
     font-size: 0.8rem
@@ -920,6 +941,14 @@ $mc-undocumented: #c3cbd9
 // The editor uses the same native dialog behavior as the schema popup.
 body:has(.mc-metadata-editor-dialog[open])
   overflow: hidden
+
+// On the benchmark page the editor takes the data accent (green) of its card.
+.benchmark-page .mc-metadata-editor-dialog
+  border-top: 3px solid var(--mc-accent)
+  .metadata-editor-actions .button.is-primary
+    background-color: var(--mc-accent-text)
+    border-color: transparent
+    color: white
 
 .mc-metadata-editor-dialog
   width: min(900px, calc(100vw - 32px))

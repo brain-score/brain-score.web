@@ -15,7 +15,7 @@
                         {% for group in section.groups %}{% include "benchmarks/_metadata_editor_group.html" %}{% endfor %}
                     </div>
                 </details>
-                {% empty %}<p>No fields are available to edit for this model.</p>{% endfor %}
+                {% empty %}<p>No fields are available to edit for this {{ subject|default:"model" }}.</p>{% endfor %}
             </div>
             {% if sections %}
             <section class="metadata-evidence" aria-labelledby="metadata-evidence-title">

@@ -26,6 +26,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.debug import sensitive_variables
 from benchmarks.models import FinalModelContext, ModelMetadataPublication
 from benchmarks.model_metadata.github import GitHub, ProposalError, target, configured, allowed_path
+from benchmarks.model_metadata.kinds import BENCHMARK, MODEL
 
 DRAFT_TTL = 1800
 
@@ -61,16 +62,42 @@ def claim_submission_attempt(user_id):
         ) from None
 
 
-def contributor_required(view):
+def contributor_required(view=None, *, subject="model"):
+    if view is None:
+        return lambda view: contributor_required(view, subject=subject)
+
     @wraps(view)
     def guarded(request, *args, **kwargs):
         if not request.user.is_authenticated or not request.user.is_active:
             if request.headers.get("X-Metadata-Modal") == "1":
-                return render(request, "benchmarks/metadata_login.html", status=401)
+                return render(request, "benchmarks/metadata_login.html",
+                              {"subject": subject}, status=401)
             return HttpResponseRedirect("/profile/")
         return view(request, *args, **kwargs)
 
     return guarded
+
+
+def store_draft(request, draft):
+    """Keep a reviewed proposal on the server, bound to this account and browser session."""
+    owner = request.session.setdefault(
+        "metadata_owner", secrets.token_urlsafe(32)
+    )
+    request.session.modified = True
+    key = secrets.token_urlsafe(32)
+    cache.set(
+        "metadata-draft:" + key,
+        {"owner": owner, "user_id": request.user.pk, **draft},
+        DRAFT_TTL,
+    )
+    return HttpResponseRedirect(reverse("metadata-review", kwargs={"key": key}))
+
+
+def draft_page(draft):
+    """The page of the draft's subject, where the editor dialog opens."""
+    if draft.get("kind") == "benchmark":
+        return f"/benchmark/{draft['domain']}/{draft['benchmark_id']}"
+    return f"/model/{draft['domain']}/{draft['model_id']}"
 
 
 def lookup(domain, id):
@@ -218,16 +245,9 @@ def edit(request, domain, id):
                 except MetadataError as exc:
                     form.add_error(None, str(exc))
                 else:
-                    owner = request.session.setdefault(
-                        "metadata_owner", secrets.token_urlsafe(32)
-                    )
-                    request.session.modified = True
-                    key = secrets.token_urlsafe(32)
-                    cache.set(
-                        "metadata-draft:" + key,
+                    return store_draft(
+                        request,
                         {
-                            "owner": owner,
-                            "user_id": request.user.pk,
                             "domain": domain,
                             "model_id": id,
                             "identifier": identifier,
@@ -242,10 +262,6 @@ def edit(request, domain, id):
                             "paths": paths,
                             "changes": describe_changes(entry, updated, paths),
                         },
-                        DRAFT_TTL,
-                    )
-                    return HttpResponseRedirect(
-                        reverse("metadata-review", kwargs={"key": key})
                     )
         return render(
             request,
@@ -285,8 +301,7 @@ def review(request, key):
     draft = draft_for(request, key)
     if request.method == "GET" and request.headers.get("X-Metadata-Modal") != "1":
         return HttpResponseRedirect(
-            f"/model/{draft['domain']}/{draft['model_id']}?"
-            + urlencode({"metadata_proposal": key})
+            draft_page(draft) + "?" + urlencode({"metadata_proposal": key})
         )
     if request.method == "POST":
         # Bound nonce plus server-side storage protects both the account flow and
@@ -371,6 +386,12 @@ def callback(request):
             raise ProposalError(
                 "GitHub authorization was not completed. Your proposal is still available."
             )
+        if draft.get("kind") == "benchmark":
+            from benchmarks.views.benchmark_metadata_edit import draft_refusal
+
+            refusal = draft_refusal(draft)
+            if refusal:
+                raise ProposalError(refusal)
         claim_submission_attempt(request.user.pk)
         response = requests.post(
             "https://github.com/login/oauth/access_token",
@@ -397,12 +418,14 @@ def callback(request):
         if not re.fullmatch(r"[A-Za-z0-9-]{1,39}", github_login):
             raise ProposalError("GitHub did not return a valid contributor account.")
         preview_url = None
-        if draft.get("model_id"):
+        benchmark = draft.get("kind") == "benchmark"
+        subject_id = draft.get("benchmark_id") if benchmark else draft.get("model_id")
+        if subject_id:
             preview_path = reverse(
-                "metadata-preview",
+                "benchmark-metadata-preview" if benchmark else "metadata-preview",
                 kwargs={
                     "domain": draft["domain"],
-                    "id": draft["model_id"],
+                    "id": subject_id,
                     "number": 0,
                 },
             )
@@ -425,6 +448,7 @@ def callback(request):
                 github_login=github_login,
                 preview_url=preview_url,
                 initial=draft.get("initial", False),
+                kind=BENCHMARK if benchmark else MODEL,
             )
         finally:
             app.session.close()
@@ -447,15 +471,8 @@ def callback(request):
         return HttpResponseRedirect(reverse("metadata-review", kwargs={"key": key}))
 
 
-@never_cache
-@require_GET
-def preview(request, domain, id, number):
-    model, publication, config = lookup(domain, id)
-    from brainscore_core.metadata import load, MetadataError
-    from benchmarks.model_metadata.policy import protected_changes
-    from brainscore_core.metadata.storage import to_tables
-    from benchmarks.model_metadata import repository
-
+def preview_limit(request):
+    """A 429 or 503 response when previews of all kinds exceed their shared limits."""
     visitor = (
         str(request.user.pk)
         if request.user.is_authenticated
@@ -479,6 +496,21 @@ def preview(request, domain, id, number):
         return HttpResponse(
             "Metadata previews are temporarily unavailable.", status=503
         )
+    return None
+
+
+@never_cache
+@require_GET
+def preview(request, domain, id, number):
+    model, publication, config = lookup(domain, id)
+    from brainscore_core.metadata import load, MetadataError
+    from benchmarks.model_metadata.policy import protected_changes
+    from brainscore_core.metadata.storage import to_tables
+    from benchmarks.model_metadata import repository
+
+    limited = preview_limit(request)
+    if limited is not None:
+        return limited
     github = None
     try:
         github = GitHub.reader(config)

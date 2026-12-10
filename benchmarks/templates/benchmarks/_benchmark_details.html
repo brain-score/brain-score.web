@@ -43,7 +43,7 @@ from the summary and from the fragments #details and #details-<section>.
         </div>
         <div class="bmc-details-actions">
             <button type="button" class="mc-edit-button" data-details-toggle-all aria-pressed="false">Collapse all</button>
-            {% include "benchmarks/_metadata_actions.html" with model_metadata=benchmark_card.schema schema_only=True %}
+            {% include "benchmarks/_metadata_actions.html" with model_metadata=benchmark_card.schema schema_only=benchmark_schema_only %}
             <form method="dialog"><button type="submit" class="mc-schema-close" autofocus>Close</button></form>
         </div>
     </div>
