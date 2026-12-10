@@ -13,12 +13,12 @@
     var THRESHOLDS = {
         // Pearson, Spearman, regression line and p-value of two benchmarks.
         // Two points always give r = +-1 and the t test has no degree of freedom.
-        correlation: {hard: 3, soft: 10, unit: 'models with scores on both benchmarks'},
+        correlation: {hard: 3, soft: 10, unit: 'with scores on both benchmarks'},
         // A cell of the correlation matrix. The matrix already leaves a cell
         // empty below 8 paired models; under 20 the r of a cell is wide.
-        matrix: {hard: 8, soft: 20, unit: 'models with scores on both benchmarks'},
+        matrix: {hard: 8, soft: 20, unit: 'with scores on both benchmarks'},
         // PCA and its permutation test. Two components need n - 1 >= 2.
-        pca: {hard: 3, soft: 20, unit: 'models with enough recorded scores'}
+        pca: {hard: 3, soft: 20, unit: 'with enough recorded scores'}
     };
 
     function plural(count, word) {
@@ -33,7 +33,7 @@
         var n = Math.max(0, Number(count) || 0);
         var hasSelected = selected !== undefined && selected !== null;
         var m = hasSelected ? Math.max(0, Number(selected) || 0) : n;
-        var detail = hasSelected && m !== n ? ' (' + n + ' ' + threshold.unit + ')' : '';
+        var detail = hasSelected && m !== n ? ' (' + plural(n, 'model') + ' ' + threshold.unit + ')' : '';
         if (n < threshold.hard) {
             return {
                 status: 'block', count: n, hard: threshold.hard, soft: threshold.soft,

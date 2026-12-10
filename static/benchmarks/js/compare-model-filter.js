@@ -34,7 +34,15 @@
         var message = known.length < initial.ids.length
             ? (initial.ids.length - known.length) + ' model id(s) in the address are unknown and were ignored.' : '';
 
+        var overflowText = '';
+        var resetCount = dashboard.getState().resetCount;
+        function renderStatus() {
+            status.textContent = [message, overflowText].filter(Boolean).join(' ');
+        }
+        // Each edit replaces the previous status message (paste sets its own after).
         function schedule() {
+            message = '';
+            renderStatus();
             root.clearTimeout(timer);
             renderChips();
             // One recompute of the plots after the last change, not one per chip.
@@ -148,7 +156,7 @@
         }
         function setStatus(text) {
             message = text;
-            status.textContent = text;
+            renderStatus();
         }
 
         input.addEventListener('focus', renderPlaceholder);
@@ -193,23 +201,30 @@
         });
         clear.addEventListener('click', function () {
             pending = {mode: pending.mode, ids: []};
-            setStatus('');
             schedule();
             input.focus();
         });
 
         if (known.length !== initial.ids.length) dashboard.setModelFilter(pending);
         dashboard.subscribe(function (resolved, state) {
-            // With no edit waiting, follow the dashboard (for example Reset cohort).
+            // Reset cohort wins over an edit that waits for the debounce.
+            if (state.resetCount !== resetCount) {
+                resetCount = state.resetCount;
+                root.clearTimeout(timer);
+                timer = null;
+                message = '';
+            }
+            // With no edit waiting, follow the dashboard.
             if (timer === null) pending = {mode: state.modelFilter.mode, ids: state.modelFilter.ids.slice()};
             renderChips();
             count.textContent = resolved.rows.length === resolved.cohortCount
                 ? resolved.rows.length + ' models'
                 : resolved.rows.length + ' of ' + resolved.cohortCount + ' models';
-            status.textContent = [message, state.modelUrlOverflow
+            overflowText = state.modelUrlOverflow
                 ? 'This selection is too long for the page address (over ' +
                     root.CompareDashboardCore.modelUrlMaxChars + ' characters); a reload or a shared link does not keep it.'
-                : ''].filter(Boolean).join(' ');
+                : '';
+            renderStatus();
         });
     }
 

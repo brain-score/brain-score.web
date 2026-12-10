@@ -555,6 +555,7 @@
             comparisonBenchmarkIds: []
         };
         var modelUrlOverflow = false;
+        var resetCount = 0;
         var resolved = resolveCohort(payload, state);
         // The Compare Models tab reads this; the model filter does not apply to it.
         var latestResolved = state.asOfDate === maximumDate && state.minimumCompleteness === 0 &&
@@ -603,6 +604,7 @@
                 metadataFilters: Object.assign({}, state.metadataFilters),
                 modelFilter: normalizeModelFilter(state.modelFilter),
                 modelUrlOverflow: modelUrlOverflow,
+                resetCount: resetCount,
                 comparisonBenchmarkIds: state.comparisonBenchmarkIds.slice(),
                 cutoffMs: resolved.cutoffMs
             };
@@ -708,6 +710,7 @@
             reset: function () {
                 state.metadataFilters = {};
                 state.modelFilter = normalizeModelFilter(null);
+                resetCount += 1;
                 state.asOfDate = maximumDate;
                 state.minimumCompleteness = 0;
                 notify();

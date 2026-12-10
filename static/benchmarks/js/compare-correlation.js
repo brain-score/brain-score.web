@@ -310,6 +310,25 @@
         });
     }
 
+    // The one variance test of the page: scatter, regression, Spearman, stability
+    // and matrix all use it. Values vary when their range is larger than
+    // SCORE_TOLERANCE times their largest magnitude (at least 1). An exact zero
+    // test fails for equal values, because the mean of equal floats can differ
+    // from them by about 1e-18; real score differences (1e-4 and larger) pass.
+    var SCORE_TOLERANCE = 1e-9;
+
+    function scoresVary(values) {
+        var minimum = Infinity;
+        var maximum = -Infinity;
+        (values || []).forEach(function (value) {
+            if (value < minimum) minimum = value;
+            if (value > maximum) maximum = value;
+        });
+        if (!(maximum >= minimum)) return false;
+        var scale = Math.max(1, Math.abs(minimum), Math.abs(maximum));
+        return maximum - minimum > SCORE_TOLERANCE * scale;
+    }
+
     function pearsonCorrelation(leftValues, rightValues, minimumOverlap) {
         var pairs = [];
         for (var index = 0; index < Math.min(leftValues.length, rightValues.length); index++) {
@@ -320,6 +339,8 @@
         var n = pairs.length;
         var minimum = Math.max(2, Number(minimumOverlap) || 8);
         if (n < minimum) return {r: null, n: n};
+        if (!scoresVary(pairs.map(function (pair) { return pair[0]; })) ||
+            !scoresVary(pairs.map(function (pair) { return pair[1]; }))) return {r: null, n: n};
         var meanLeft = pairs.reduce(function (sum, pair) { return sum + pair[0]; }, 0) / n;
         var meanRight = pairs.reduce(function (sum, pair) { return sum + pair[1]; }, 0) / n;
         var numerator = 0;
@@ -1346,6 +1367,7 @@
         matrixToCsv: matrixToCsv,
         paddedScatterRange: paddedScatterRange,
         pearsonCorrelation: pearsonCorrelation,
+        scoresVary: scoresVary,
         matrixPairedRange: matrixPairedRange,
         responsiveScatterHeight: responsiveScatterHeight,
         selectAllBenchmarks: selectAllBenchmarks,

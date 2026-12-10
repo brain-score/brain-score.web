@@ -358,7 +358,8 @@
             var plotted = latestSeries.filter(function (point) { return point.r !== null; });
             var hasCorrelation = plotted.length > 0;
             var largest = Math.max.apply(null, [0].concat(latestSeries.map(function (point) { return point.n; })));
-            var guard = sampleSize.check('correlation', largest);
+            var selectedCount = dashboard.getResolved ? dashboard.getResolved().rows.length : null;
+            var guard = sampleSize.check('correlation', largest, selectedCount);
             if (hasCorrelation) {
                 var smallest = Math.min.apply(null, plotted.map(function (point) { return point.n; }));
                 guard = sampleSize.check('correlation', smallest);
@@ -367,6 +368,8 @@
                         'Correlations from fewer than ' + guard.soft + ' models are unstable.';
                 }
             }
+            // With no plotted snapshot the empty message explains it; no caution.
+            if (!hasCorrelation && guard.status === 'caution') guard = {status: 'ok', message: ''};
             var blocked = sampleSize.apply(document, container, guard);
             if (empty) empty.style.display = hasCorrelation || blocked ? 'none' : '';
             container.style.display = hasCorrelation ? '' : 'none';

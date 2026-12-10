@@ -116,7 +116,8 @@ function initializeBenchmarkComparison() {
         let pValue = null;
         if (n > 2 && rSquared < 1) {
             const tStatistic = correlation * Math.sqrt((n - 2) / (1 - rSquared));
-            pValue = 2 * (1 - jStat.studentt.cdf(Math.abs(tStatistic), n - 2));
+            // The lower tail keeps precision; 1 - cdf rounds small p-values to 0.
+            pValue = 2 * jStat.studentt.cdf(-Math.abs(tStatistic), n - 2);
         }
 
         return {correlation, rSquared, pValue};  // Return correlation, R^2, and p-value
@@ -146,7 +147,10 @@ function initializeBenchmarkComparison() {
         const sumXY = xArr.map((xi, i) => xi * yArr[i]).reduce((a, b) => a + b, 0);
         const sumX2 = xArr.map(xi => xi * xi).reduce((a, b) => a + b, 0);
         const denominator = n * sumX2 - sumX * sumX;
-        const slope = denominator === 0 ? 0 : (n * sumXY - sumX * sumY) / denominator;
+        // Same variance test as the correlation: no slope for constant x.
+        const varies = window.CompareCorrelationCore
+            ? window.CompareCorrelationCore.scoresVary(xArr) : denominator !== 0;
+        const slope = varies ? (n * sumXY - sumX * sumY) / denominator : 0;
         const intercept = (sumY - slope * sumX) / n;
         return {slope, intercept};
     }
@@ -187,8 +191,9 @@ function initializeBenchmarkComparison() {
         sampleSize.apply(document, scatterElement, guard);
 
         const regression = correlation === null ? null : calculateLinearRegression(xValues, yValues);
-        var pValueStr = pValue === null ? 'p-value: N/A' : (pValue >= 0.01
+        var pValueStr = pValue === null || !Number.isFinite(pValue) ? 'p-value: N/A' : (pValue >= 0.01
             ? `p-value: ${pValue.toFixed(2)}`
+            : pValue < 1e-300 ? 'p-value: < 1e-300'
             : `p-value: ${pValue.toExponential(1).replace(/^(\d)\.?\d*e/, '$1e')}`);
         var statsText = "Pearson R: " + (correlation === null ? 'N/A' : correlation.toFixed(2))
             + "    Spearman rho: " + (spearman.correlation === null ? 'N/A' : spearman.correlation.toFixed(2))

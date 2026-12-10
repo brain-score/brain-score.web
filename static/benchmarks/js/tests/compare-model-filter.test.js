@@ -202,3 +202,66 @@ test('the scatter regression line is left out when it is undefined', () => {
     assert.deepEqual(plot.data[0].x, []);
     assert.deepEqual(plot.data[0].y, []);
 });
+
+// Real scores of the deit models: equal floats whose mean is not exact.
+const NEURAL = 0.0300952380952381;
+const BEHAVIOR = 0.028444444444444446;
+
+function pairedRows(xs, ys) {
+    return xs.map((x, i) => ({model_id: i, 'a-score': x, 'a-is_complete': 1, 'b-score': ys[i], 'b-is_complete': 1}));
+}
+
+test('equal real-shaped floats have no correlation in every analysis', () => {
+    // The mean of three copies is not the value, so an exact zero test fails.
+    assert.notEqual((NEURAL + NEURAL + NEURAL) / 3, NEURAL);
+    [3, 9].forEach(count => {
+        const xs = Array(count).fill(NEURAL);
+        const ys = Array(count).fill(BEHAVIOR);
+        assert.equal(correlation.scoresVary(xs), false);
+        assert.deepEqual(correlation.pearsonCorrelation(xs, ys, 2), {r: null, n: count});
+        assert.equal(stability.pairedCorrelation(pairedRows(xs, ys), 'a', 'b').r, null);
+        const matrix = correlation.buildCorrelationMatrix(pairedRows(xs, ys),
+            [{id: 'a', parent_id: null}, {id: 'b', parent_id: null}],
+            {a: 'select', b: 'select'}, {a: true, b: true}, 2);
+        assert.equal(matrix.cells[0][1].r, null);
+    });
+});
+
+test('one constant benchmark gives no r; both varying, even in the 4th decimal, give an r', () => {
+    const constant = Array(9).fill(NEURAL);
+    const varying = Array.from({length: 9}, (_v, i) => BEHAVIOR + i * 0.01);
+    assert.equal(correlation.pearsonCorrelation(constant, varying, 2).r, null);
+    assert.equal(correlation.pearsonCorrelation(varying, constant, 2).r, null);
+    const small = [NEURAL, NEURAL + 0.0001, NEURAL + 0.0003, NEURAL + 0.0002];
+    const other = [BEHAVIOR, BEHAVIOR + 0.0002, BEHAVIOR + 0.0005, BEHAVIOR + 0.0001];
+    assert.equal(correlation.scoresVary(small), true);
+    const result = correlation.pearsonCorrelation(small, other, 2);
+    assert.ok(Number.isFinite(result.r) && Math.abs(result.r) < 1);
+    // Noise at float precision does not count as variation.
+    assert.equal(correlation.scoresVary([NEURAL, NEURAL + 1e-17, NEURAL - 1e-17]), false);
+    // Spearman: equal values get equal mid-ranks, also no r.
+    assert.equal(correlation.pearsonCorrelation([2, 2, 2], [1, 2, 3], 2).r, null);
+});
+
+test('PCA leaves out a benchmark with equal real-shaped scores', () => {
+    const rows = Array.from({length: 6}, (_v, i) => ({
+        model_id: i, 'a-score': NEURAL, 'b-score': 0.1 * i, 'c-score': 0.05 * i * i
+    }));
+    const result = embedding.project(rows, [{id: 'a'}, {id: 'b'}, {id: 'c'}], 0, 3);
+    assert.deepEqual(result.benchmarks.map(b => b.id), ['b', 'c']);
+});
+
+test('messages use singular and plural model counts', () => {
+    assert.equal(sampleSize.check('correlation', 1, 4).message,
+        'Needs at least 3 models; 4 selected (1 model with scores on both benchmarks).');
+    assert.match(sampleSize.check('matrix', 2, 9).message, /\(2 models with scores/);
+});
+
+test('reset is counted so that a waiting filter edit can yield to it', () => {
+    const root = fakeRoot('?models=11');
+    const instance = dashboard.createDashboard(payload(), root);
+    const before = instance.getState().resetCount;
+    instance.reset();
+    assert.equal(instance.getState().resetCount, before + 1);
+    assert.deepEqual(instance.getState().modelFilter.ids, []);
+});
