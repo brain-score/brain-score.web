@@ -735,6 +735,7 @@ class CardSourcesTests(SimpleTestCase):
         self.assertEqual(card_module._card_sources(('/common/dataset',), {}), [])
 
 
+@skipUnless(metadata_available(), 'Install core with metadata support')
 class CoreDriftGuardTests(SimpleTestCase):
     """The website copies of the core tables (``benchmark_metadata.paths``) equal core."""
 
