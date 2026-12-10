@@ -921,6 +921,14 @@ $mc-undocumented: #c3cbd9
 body:has(.mc-metadata-editor-dialog[open])
   overflow: hidden
 
+// On the benchmark page the editor takes the data accent (green) of its card.
+.benchmark-page .mc-metadata-editor-dialog
+  border-top: 3px solid var(--mc-accent)
+  .metadata-editor-actions .button.is-primary
+    background-color: var(--mc-accent-text)
+    border-color: transparent
+    color: white
+
 .mc-metadata-editor-dialog
   width: min(900px, calc(100vw - 32px))
   max-width: none

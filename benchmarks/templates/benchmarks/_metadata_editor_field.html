@@ -1,6 +1,7 @@
 <div class="metadata-editor-field{% if field.field.disabled %} is-locked{% endif %}">
     <label for="{{ field.id_for_label }}">{{ field.field.metadata_label|default:field.label }}</label>
     {{ field.errors }}{{ field }}
+    {% if field.field.metadata_choices and not field.field.disabled %}<datalist id="{{ field.auto_id }}-choices">{% for choice in field.field.metadata_choices %}<option value="{{ choice }}"></option>{% endfor %}</datalist>{% endif %}
     {% if field.field.disabled %}<p class="help">{{ field.help_text }}</p>{% endif %}
     {% if field.field.metadata_lines and not field.field.disabled %}<p class="help">One entry per line.</p>{% endif %}
     {% if field.field.metadata_sources %}

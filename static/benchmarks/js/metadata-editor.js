@@ -1,4 +1,4 @@
-// Keep metadata editing and review on the model card.
+// Keep metadata editing and review on the model or benchmark card.
 document.addEventListener('DOMContentLoaded', function () {
     const dialog = document.querySelector('[data-metadata-dialog]');
     if (!dialog) return;
@@ -17,7 +17,8 @@ document.addEventListener('DOMContentLoaded', function () {
         const choosing = Boolean(body.querySelector('[data-metadata-stage="destination"]'));
         const adding = choosing || Boolean(body.querySelector('[data-metadata-adding="1"]'));
         dialog.classList.toggle('is-signing-in', signingIn);
-        title.textContent = signingIn ? 'Sign in to contribute metadata' : reviewing ? 'Review metadata changes' : adding ? 'Add model metadata' : 'Propose metadata changes';
+        const subject = dialog.dataset.subject === 'benchmark' ? 'benchmark' : 'model';
+        title.textContent = signingIn ? 'Sign in to contribute metadata' : reviewing ? 'Review metadata changes' : adding ? 'Add ' + subject + ' metadata' : 'Propose metadata changes';
         const back = body.querySelector('[data-metadata-back]');
         if (back) back.hidden = !savedEdit;
         const scroll = body.querySelector('[data-metadata-scroll]');

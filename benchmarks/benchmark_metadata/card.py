@@ -317,6 +317,8 @@ def benchmark_card_context(domain, identifier, instance_version=None):
     if record is None:
         return {'state': 'none', 'card': None, 'record': None}
     schema = published_schema(record)
+    # The label of the edit entry: "Propose an edit" on a card, "Add metadata" otherwise.
+    schema['has_metadata_content'] = bool(record.has_card)
     if not record.has_card:
         return {'state': 'minimum', 'card': None, 'record': record, 'schema': schema}
     return {'state': 'card', 'card': build_card(record, instance_version), 'record': record,

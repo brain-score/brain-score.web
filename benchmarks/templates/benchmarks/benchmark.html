@@ -180,6 +180,8 @@ score = benchmark(my_model)</pre>
             <pre class="mt-0">{{ reference_bibtex }}</pre>
         </div>
     </div>
+    {% include "benchmarks/_metadata_editor_dialog.html" %}
+    <script src="{% static 'benchmarks/js/metadata-editor.js' %}"></script>
     {# opens the schema dialog of the card headers #}
     <script src="{% static 'benchmarks/js/model-card.js' %}"></script>
     <script defer src="{% static 'benchmarks/js/benchmark-violin.js' %}"></script>

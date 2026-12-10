@@ -1,0 +1,23 @@
+{% extends "benchmarks/components/frame-view.html" %}
+{% load static %}
+{% block third_party_viz_libs %}{% endblock %}
+{% block body_class %}model-page benchmark-page{% endblock %}
+{% block page_title %}Metadata PR preview{% endblock %}
+{% block banner %}<h1 class="title">Metadata proposal preview</h1><p>{{ identifier }}</p>{% endblock %}
+{% block content %}
+{% if error %}<div class="box" role="alert">{{ error }}</div>{% else %}
+<div class="box model-card-section" data-proposal-notice>
+    <p><strong>Unpublished proposal.</strong> These values are from <a href="{{ pr_url }}">PR #{{ number }}</a> at <code>{{ revision }}</code>. The live benchmark card has not been changed.</p>
+    {% if protected %}<p>This PR changes verified metadata. A maintainer should check these fields before merging:</p><ul>{% for field in protected %}<li>{{ field }}</li>{% endfor %}</ul>{% endif %}
+    <p><a href="/benchmark/{{ benchmark.benchmark_type.domain }}/{{ benchmark.id }}">Back to the benchmark page</a></p>
+</div>
+{% include "benchmarks/_benchmark_metadata.html" with benchmark_schema_only=True %}
+<script src="{% static 'benchmarks/js/model-card.js' %}"></script>
+<script defer src="{% static 'benchmarks/js/benchmark-details.js' %}"></script>
+{% endif %}
+{% endblock %}
+{% block info_section %}
+{% if not error and benchmark_card.state == 'card' %}
+    {% include "benchmarks/_model_metadata_provenance.html" with model_metadata=benchmark_card.card provenance_class="is-hidden-touch" %}
+{% endif %}
+{% endblock %}

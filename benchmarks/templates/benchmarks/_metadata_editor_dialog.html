@@ -1,12 +1,12 @@
 {% if metadata_edit_url %}
 <dialog id="mc-metadata-editor-dialog" class="mc-metadata-editor-dialog"
         aria-labelledby="mc-metadata-editor-title" data-metadata-dialog
-        data-edit-url="{{ metadata_edit_url }}"
+        data-edit-url="{{ metadata_edit_url }}" data-subject="{{ metadata_subject|default:'model' }}"
         data-review-url="{% url 'metadata-review' key='PROPOSAL' %}">
     <header class="metadata-dialog-heading">
         <div>
             <h2 id="mc-metadata-editor-title" tabindex="-1">Propose metadata changes</h2>
-            <p>{{ model.name }}</p>
+            <p>{% firstof metadata_subject_name model.name %}</p>
         </div>
         <button type="button" class="metadata-dialog-close" data-metadata-close aria-label="Close metadata editor">Close</button>
     </header>
