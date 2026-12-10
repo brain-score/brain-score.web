@@ -1,5 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
 
 const dashboard = require('../compare-dashboard.js');
 const filter = require('../compare-model-filter.js');
@@ -264,4 +267,89 @@ test('reset is counted so that a waiting filter edit can yield to it', () => {
     instance.reset();
     assert.equal(instance.getState().resetCount, before + 1);
     assert.deepEqual(instance.getState().modelFilter.ids, []);
+});
+
+test('a second choice of the same ids removes them; new ids are added once', () => {
+    assert.deepEqual(filter.toggleChoice(['1'], ['2', '2']), ['1', '2']);
+    assert.deepEqual(filter.toggleChoice(['1', '2'], ['2']), ['1']);
+    assert.deepEqual(filter.toggleChoice(['1', '2'], ['1', '2']), []);
+});
+
+// A minimal DOM: enough for the combobox of compare-model-filter.js.
+function fakeElement(tag) {
+    const element = {
+        tagName: tag, children: [], dataset: {}, attributes: {}, listeners: {}, hidden: false, value: '', scrollTop: 0,
+        classList: {toggle() {}},
+        set textContent(value) { this.children = []; this.text = value; },
+        get textContent() { return this.text; },
+        appendChild(child) { this.children.push(child); },
+        setAttribute(name, value) { this.attributes[name] = String(value); },
+        getAttribute(name) { return this.attributes[name]; },
+        removeAttribute(name) { delete this.attributes[name]; },
+        addEventListener(type, handler) { (this.listeners[type] = this.listeners[type] || []).push(handler); },
+        fire(type, event) { (this.listeners[type] || []).forEach(handler => handler(Object.assign({preventDefault() {}}, event))); },
+        focus() {}, scrollIntoView() {},
+        querySelector() { return fakeElement('div'); },
+        querySelectorAll() { return this.children.filter(child => child.attributes.role === 'option' && !('aria-disabled' in child.attributes)); }
+    };
+    return element;
+}
+
+function mountFilter() {
+    const elements = {};
+    const document = {
+        getElementById: id => (elements[id] = elements[id] || fakeElement('div')),
+        createElement: fakeElement, addEventListener() {}, activeElement: null
+    };
+    const container = document.getElementById('compare-model-filter');
+    container.querySelectorAll = () => [];
+    const state = {modelFilter: {mode: 'include', ids: []}, resetCount: 0};
+    const context = {
+        document, setTimeout: () => 1, clearTimeout() {},
+        compare_dashboard_data: {models: NAMES.map((name, i) => ({id: 10 + i, name}))},
+        CompareDashboard: {getState: () => state, setModelFilter() {}, subscribe() {}}
+    };
+    vm.createContext(context);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../compare-model-filter.js'), 'utf8'), context);
+    return {input: elements['compare-model-filter-input'], list: elements['compare-model-filter-list'],
+        chips: elements['compare-model-filter-chips']};
+}
+
+test('the option list stays open with the query after a choice, and a second choice removes the model', () => {
+    const {input, list, chips} = mountFilter();
+    input.value = 'alex';
+    input.fire('input');
+    const [all, first] = list.children;
+    assert.equal(all.text, 'Select all 2 matches');
+    list.scrollTop = 40;
+    first.fire('click');
+    assert.equal(input.value, 'alex');
+    assert.equal(list.hidden, false);
+    assert.equal(list.children[1], first, 'the list is not rebuilt');
+    assert.equal(list.scrollTop, 40);
+    assert.equal(first.attributes['aria-selected'], 'true');
+    assert.equal(chips.children.length, 1);
+    input.fire('keydown', {key: 'ArrowDown'});
+    input.fire('keydown', {key: 'ArrowDown'});
+    input.fire('keydown', {key: 'Enter'});
+    assert.equal(first.attributes['aria-selected'], 'false');
+    assert.equal(chips.children.length, 0);
+    assert.equal(list.hidden, false);
+});
+
+test('select all keeps the list open and then offers to remove all matches', () => {
+    const {input, list, chips} = mountFilter();
+    input.value = 'alex';
+    input.fire('input');
+    list.children[0].fire('click');
+    assert.equal(list.hidden, false);
+    assert.equal(chips.children.length, 2);
+    assert.equal(list.children[0].text, 'Remove all 2 matches');
+    assert.ok(list.children.every(item => item.attributes['aria-selected'] === 'true'));
+    list.children[0].fire('click');
+    assert.equal(chips.children.length, 0);
+    assert.equal(list.children[0].text, 'Select all 2 matches');
+    input.fire('keydown', {key: 'Escape'});
+    assert.equal(list.hidden, true);
+    assert.equal(input.value, '');
 });

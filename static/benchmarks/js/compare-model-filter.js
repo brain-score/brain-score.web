@@ -85,6 +85,7 @@
             });
             clear.hidden = !pending.ids.length;
             renderPlaceholder();
+            markChosen();
             modeButtons.forEach(function (button) {
                 var selected = button.dataset.modelFilterMode === pending.mode;
                 button.setAttribute('aria-pressed', selected ? 'true' : 'false');
@@ -107,12 +108,10 @@
             active = -1;
             input.removeAttribute('aria-activedescendant');
             if (!open) return;
-            var chosen = {};
-            pending.ids.forEach(function (id) { chosen[id] = true; });
             var options = [];
-            if (matches.length > 1) options.push({id: '*', label: 'Select all ' + matches.length + ' matches'});
+            if (matches.length > 1) options.push({id: '*', label: ''});
             matches.slice(0, MAX_OPTIONS).forEach(function (model) {
-                options.push({id: model.id, label: model.name, chosen: !!chosen[model.id]});
+                options.push({id: model.id, label: model.name});
             });
             if (!matches.length) options.push({id: '', label: 'No model name contains "' + query + '"'});
             options.forEach(function (option, position) {
@@ -121,7 +120,7 @@
                 item.setAttribute('role', 'option');
                 item.dataset.modelId = option.id;
                 item.textContent = option.label;
-                item.setAttribute('aria-selected', option.chosen ? 'true' : 'false');
+                item.setAttribute('aria-selected', 'false');
                 if (!option.id) item.setAttribute('aria-disabled', 'true');
                 if (option.id === '*') item.className = 'is-select-all';
                 item.addEventListener('mousedown', function (event) { event.preventDefault(); });
@@ -134,6 +133,19 @@
                 more.textContent = (matches.length - MAX_OPTIONS) + ' more; type more of the name.';
                 list.appendChild(more);
             }
+            markChosen();
+        }
+        // Marks the chosen options in place, so the scroll position and the
+        // active option stay. "Select all" becomes "Remove all" when all match.
+        function markChosen() {
+            var chosen = {};
+            pending.ids.forEach(function (id) { chosen[id] = true; });
+            var all = matches.every(function (model) { return chosen[model.id]; });
+            options().forEach(function (item) {
+                var id = item.dataset.modelId;
+                if (id === '*') item.textContent = (all ? 'Remove all ' : 'Select all ') + matches.length + ' matches';
+                item.setAttribute('aria-selected', (id === '*' ? all : chosen[id]) ? 'true' : 'false');
+            });
         }
         function options() {
             return Array.prototype.slice.call(list.querySelectorAll('[role="option"]:not([aria-disabled])'));
@@ -149,9 +161,10 @@
         function choose(item) {
             var id = item && item.dataset.modelId;
             if (!id) return;
-            select(id === '*' ? matches.map(function (model) { return model.id; }) : [id]);
-            input.value = '';
-            renderList();
+            // The query and the open list stay, to choose more of the same matches.
+            var choice = id === '*' ? matches.map(function (model) { return model.id; }) : [id];
+            pending = {mode: pending.mode, ids: core.toggleChoice(pending.ids, choice)};
+            schedule();
             input.focus();
         }
         function setStatus(text) {
@@ -159,7 +172,10 @@
             renderStatus();
         }
 
-        input.addEventListener('focus', renderPlaceholder);
+        input.addEventListener('focus', function () {
+            renderPlaceholder();
+            if (list.hidden && input.value.trim()) renderList();
+        });
         input.addEventListener('blur', function () {
             renderPlaceholder();
             root.setTimeout(function () { if (document.activeElement !== input) { list.hidden = true; input.setAttribute('aria-expanded', 'false'); } }, 0);
@@ -278,5 +294,15 @@
         return {ids: ids.filter(function (id, position) { return ids.indexOf(id) === position; }), unmatched: unmatched};
     }
 
-    return {buildIndex: buildIndex, searchModels: searchModels, parsePastedNames: parsePastedNames};
+    // Adds the missing ids of a choice; when all are already chosen, removes them.
+    function toggleChoice(ids, choice) {
+        var all = choice.every(function (id) { return ids.indexOf(id) >= 0; });
+        if (all) return ids.filter(function (id) { return choice.indexOf(id) < 0; });
+        return ids.concat(choice.filter(function (id, position) {
+            return ids.indexOf(id) < 0 && choice.indexOf(id) === position;
+        }));
+    }
+
+    return {buildIndex: buildIndex, searchModels: searchModels, parsePastedNames: parsePastedNames,
+        toggleChoice: toggleChoice};
 }));

@@ -947,8 +947,17 @@ body.benchmark-correlation-expanded
     &:hover
       background: rgba($brainscore_blue, 0.15)
 
+    // The check mark shows a chosen option without colour.
+    &[role="option"]::before
+      content: ""
+      display: inline-block
+      width: 1.25em
+
     &[aria-selected="true"]
       font-weight: 600
+
+      &::before
+        content: "\2713"
 
     &.is-select-all
       border-bottom: 1px solid #edf1ee
