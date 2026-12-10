@@ -18,7 +18,7 @@ requests and are auto-escaped; never mark one safe.
     {# The status dot of /common/summary stays in the card, after its description. #}
     {% if card.summary.paragraph %}
         <div class="mc-panel-lede bmc-summary" data-summary-paragraph>{{ card.summary.paragraph|linebreaksbr }}{% include "benchmarks/_mc_field_dot.html" with source=card.summary.dot %}</div>
-    {% elif card.summary.dot.status == 'probable' or card.summary.dot.status == 'uncertain' %}
+    {% elif card.summary.dot %}
         <div class="mc-note bmc-summary" data-summary-paragraph>Summary in the banner{% include "benchmarks/_mc_field_dot.html" with source=card.summary.dot %}</div>
     {% endif %}
     {% if card.version_notice %}
@@ -31,7 +31,7 @@ requests and are auto-escaped; never mark one safe.
     </dl>
     {% if card.sections %}{% include "benchmarks/_benchmark_details.html" %}{% endif %}
     {% if card.verification.undocumented %}
-        <p class="mc-note mc-doc-hint">Dashed <span class="mc-empty">Not stated</span> fields are awaiting curation. A dot marks a probable or uncertain value; the Sources section of All benchmark details lists the sources.</p>
+        <p class="mc-note mc-doc-hint">Dashed <span class="mc-empty">Not stated</span> fields are awaiting curation. A dot marks an uncertain value; the Sources section of All benchmark details lists the sources.</p>
     {% endif %}
 </section>
 

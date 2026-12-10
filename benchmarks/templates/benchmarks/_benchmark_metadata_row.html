@@ -29,12 +29,8 @@
         {% if row.has_detail %}
             <details class="bmc-detail">
                 <summary>{{ row.detail_label }}</summary>
-                {% if row.status_label %}<p class="bmc-detail-status"><span class="mc-tag is-{{ row.status }}" data-status-word="{{ row.status }}">{{ row.status_label }}</span>{% if row.access.status_label %} <span class="mc-tag is-{{ row.access.status }}" data-access-status-word="{{ row.access.status }}">Access: {{ row.access.status_label }}</span>{% endif %}</p>{% endif %}
                 {% if row.description %}<p class="bmc-description" data-description>{{ row.description|linebreaksbr }}</p>{% endif %}
             </details>
-        {% elif row.status_label %}
-            {# No fold-out: the status word is on the row, so that each row with a status shows it once. #}
-            <p class="bmc-detail-status bmc-row-status" data-row-status><span class="mc-tag is-{{ row.status }}" data-status-word="{{ row.status }}">{{ row.status_label }}</span>{% if row.access.status_label %} <span class="mc-tag is-{{ row.access.status }}" data-access-status-word="{{ row.access.status }}">Access: {{ row.access.status_label }}</span>{% endif %}</p>
         {% endif %}
     </dd>
 </div>

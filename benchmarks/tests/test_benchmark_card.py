@@ -12,6 +12,7 @@ outside the test transaction. The test that refreshes the materialized view
 skips there, as the other view tests do.
 """
 import copy
+import re
 import sys
 from contextlib import contextmanager
 from unittest import skipIf, skipUnless
@@ -348,9 +349,10 @@ class BenchmarkCardPageTests(TestCase):
         self.assertIn('<dt>Recorded data:</dt><dd>public</dd>', row)
         self.assertIn('<dt>Stimulus set:</dt><dd>restricted</dd>', row)
         self.assertIn('<dt>Brain-Score copy:</dt><dd>private</dd>', row)
-        # The access status has its own dot and its own word, apart from the public-data status.
+        # The uncertain access status has its own dot; no status word (round 5).
         self.assertIn('class="mc-field-dot is-uncertain"', row)
-        self.assertIn('data-access-status-word="uncertain">Access: Uncertain', row)
+        self.assertNotIn('data-access-status-word', row)
+        self.assertNotIn('Access: Uncertain', row)
 
     def test_not_applicable_field_of_the_own_type_shows_text_and_description(self):
         row = self.row(self.page('W2CardNeural2026.V1-pls'), '/recording/field_strength')
@@ -379,19 +381,20 @@ class BenchmarkCardPageTests(TestCase):
         html = self.page('W2CardNeural2026.V1-pls')
         modality = self.row(html, '/recording/modality')
         self.assertIn('data-status="probable"', modality)
-        self.assertIn('data-status-word="probable">Probable', modality)
-        self.assertIn('class="mc-field-dot"', modality)  # the model card dot of a probable value
-        self.assertIn('Probable — dataset paper', modality)
+        # A probable value has no dot and no word on the benchmark card (round 5).
+        self.assertNotIn('mc-field-dot', modality)
+        self.assertNotIn('data-status-word', modality)
         # The curation note stays in the published entry; the card shows the dot (round 3).
         self.assertNotIn('Dissent: 2/3 say Utah array.', modality)
         # The sources are in the Sources section of the dialog, not in the row.
         self.assertNotIn('data-source=', modality)
         self.assertNotIn('href="https://doi.org/10.1000/w2card"', modality)
         region = self.row(html, '/recording/brain_region')
-        # Its only detail was its sources, so it has no fold-out; the status word is on the row.
+        # Its only detail was its sources, so it has no fold-out; no status word, no dot.
         self.assertNotIn('class="bmc-detail"', region)
-        self.assertIn('data-row-status><span class="mc-tag is-verified" data-status-word="verified">Verified', region)
-        self.assertNotIn('mc-field-dot', region)  # verified values have no dot, as on the model card
+        self.assertIn('data-status="verified"', region)
+        self.assertNotIn('data-status-word', region)
+        self.assertNotIn('mc-field-dot', region)
         self.assertIn('Brain-Score differs from the paper',
                       self.row(html, '/response_processing/time_window'))
         task = self.row(html, '/subjects/task_during_recording')
@@ -578,38 +581,36 @@ class BenchmarkCardPageTests(TestCase):
         # A row whose only detail was its sources has no fold-out.
         self.assertNotIn('class="bmc-detail"', self.row(html, '/recording/brain_region'))
         self.assertNotIn('class="bmc-detail"', self.row(html, '/common/benchmark_type'))
-        # The dot keeps the source names; the hint sends the reader to the Sources section.
-        self.assertRegex(self.row(html, '/recording/modality'), r'Probable — [^<]*dataset paper')
-        self.assertIn('the Sources section of All benchmark details lists the sources.', html)
+        # The hint: a dot marks an uncertain value; the Sources section lists the sources.
+        self.assertIn('A dot marks an uncertain value; the Sources section of All benchmark details '
+                      'lists the sources.', html)
+        self.assertNotIn('probable or uncertain', html)
         self.assertNotIn('open it for its sources', html)
 
-    def test_status_word_once_on_the_row_or_in_its_fold_out(self):
+    def test_rows_show_no_status_words_and_a_dot_only_for_uncertain(self):
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardSources2026.V1-pls')
+        record.fields['/recording/brain_region']['status'] = 'uncertain'
+        record.save()
         html = self.page('W2CardSources2026.V1-pls')
-        # No fold-out: the word is on the row, once.
-        region = self.row(html, '/recording/brain_region')
-        self.assertEqual(region.count('data-status-word="verified"'), 1)
-        self.assertIn('data-row-status', region)
-        # Its only detail was a curation note: no fold-out, the word is on the row, once.
-        modality = self.row(html, '/recording/modality')
-        self.assertEqual(modality.count('data-status-word="probable"'), 1)
-        self.assertIn('data-row-status', modality)
-        self.assertNotIn('class="bmc-detail"', modality)
-        # Public data has a fold-out (description): its status and access words are there, once.
-        public = self.row(html, '/common/data_public')
-        self.assertEqual(public.count('data-status-word='), 1)
-        self.assertEqual(public.count('data-access-status-word='), 1)
-        self.assertNotIn('data-row-status', public)
-        # No status (not stated): no word.
-        absent = self.row(html, '/subjects/sex')
-        self.assertNotIn('data-status-word', absent)
-        self.assertNotIn('data-row-status', absent)
-        # Every row with a status shows its word exactly once.
-        for path in website_paths.KEY_FACTS['neural'] + website_paths.DETAILS['neural']:
-            if f'data-path="{path}"' not in html:
-                continue
-            row = self.row(html, path)
-            with self.subTest(path=path):
-                self.assertEqual(row.count('data-status-word='), 1 if 'data-status="' in row[:200] else 0)
+        card = html[html.index('data-benchmark-card'):]
+        card = card[:card.index('</dialog>')]
+        self.assertIn('data-card-sources', card)  # the dialog is in the checked part
+        for marker in ('data-status-word', 'data-row-status', 'data-access-status-word',
+                       'bmc-detail-status', 'bmc-row-status', 'mc-tag is-'):
+            self.assertNotIn(marker, card)
+        rows = [self.row(html, path) for path in
+                website_paths.KEY_FACTS['neural'] + website_paths.DETAILS['neural']
+                if f'data-path="{path}"' in html]
+        self.assertTrue(any('data-status="verified"' in row for row in rows))  # the attribute stays
+        for row in rows:
+            for word in ('Verified', 'Probable', 'Uncertain', 'Undocumented'):
+                self.assertNotIn(f'>{word}<', row)
+        # A dot only for an uncertain value; a probable one has none.
+        self.assertIn('class="mc-field-dot is-uncertain"', self.row(html, '/recording/brain_region'))
+        for path in ('/recording/modality', '/common/dataset'):  # probable
+            self.assertIn('data-status="probable"', self.row(html, path))
+            self.assertNotIn('mc-field-dot', self.row(html, path))
+        self.assertEqual(card.count('class="mc-field-dot'), card.count('class="mc-field-dot is-uncertain"'))
 
     def test_curation_notes_are_not_on_the_card_or_in_the_dialog(self):
         note = ('Capped at Medium: no dataset paper exists; value comes from Brain-Score '
@@ -627,13 +628,10 @@ class BenchmarkCardPageTests(TestCase):
         for part in (card, html[start:html.index('</div>\n</div>', start)]):
             self.assertNotIn('Capped at Medium', part)
             self.assertNotIn('uration note', part)
-        # The dot and the status word stay on each such row.
+        # The rows keep their status attribute; the card shows confidence by dots only.
         for path, status in (('/recording/modality', 'probable'), ('/recording/brain_region', 'verified')):
             with self.subTest(path=path):
-                row = self.row(html, path)
-                self.assertEqual(row.count(f'data-status-word="{status}"'), 1)
-                self.assertEqual('class="mc-field-dot"' in row, status == 'probable')
-        self.assertIn('class="mc-field-dot"', self.row(html, '/common/dataset'))
+                self.assertIn(f'data-status="{status}"', self.row(html, path))
 
     def test_missing_value_description_has_no_fold_out(self):
         # The owner's example: a runtime-only ceiling whose description only says it is missing.
@@ -649,7 +647,11 @@ class BenchmarkCardPageTests(TestCase):
         self.assertNotIn('class="bmc-detail"', row)
         self.assertNotIn('computed at runtime', row)
         self.assertIn('class="mc-field-dot is-uncertain"', row)
-        self.assertIn('data-row-status><span class="mc-tag is-uncertain" data-status-word="uncertain">Uncertain', row)
+        # Label, dot and value only.
+        dd = row[row.index('<dd>'):row.index('</dd>')]
+        self.assertEqual(re.sub(r'<[^>]+>|\s+', ' ', dd).split(), ['Runtime', 'only'])
+        self.assertIn('<dt>Ceiling', row)
+        self.assertNotIn('Uncertain<', row)
         # An informative description stays in its fold-out.
         field_strength = self.row(html, '/recording/field_strength')
         self.assertIn('<summary>Description</summary>', field_strength)
@@ -790,7 +792,8 @@ class DescriptionRuleTests(SimpleTestCase):
         self.assertEqual(row['value'], 'Utah array')
         self.assertIsNone(row['description'])
         self.assertFalse(row['has_detail'])
-        self.assertEqual(row['status_label'], 'Verified')
+        self.assertEqual(row['status'], 'verified')
+        self.assertIsNone(row['dot'])  # a dot only for an uncertain value
 
     def test_informative_description_stays(self):
         # Real descriptions of vision master.

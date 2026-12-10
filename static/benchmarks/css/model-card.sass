@@ -1128,12 +1128,6 @@ body:has(.mc-metadata-editor-dialog[open])
       dd
         font-size: inherit
 
-  // The status word of a row with no fold-out (its fold-out has it otherwise).
-  .bmc-row-status
-    margin: 0.25rem 0 0
-    font-size: 0.8rem
-    line-height: 1
-
   .bmc-detail
     margin-top: 0.25rem
     font-size: 0.8rem
@@ -1157,23 +1151,9 @@ body:has(.mc-metadata-editor-dialog[open])
     &[open] > summary::before
       content: "\229F"
 
-    .bmc-detail-status
-      margin: 0.35rem 0 0
-
     .bmc-description
       margin: 0.35rem 0
       color: darken($mc-label, 12%)
-
-  .mc-tag
-    &.is-verified
-      color: darken($mc-verified, 18%)
-      border-color: rgba($mc-verified, 0.45)
-    &.is-probable
-      color: darken($mc-probable, 22%)
-      border-color: rgba($mc-probable, 0.55)
-    &.is-uncertain
-      color: darken($mc-uncertain, 18%)
-      border-color: rgba($mc-uncertain, 0.55)
 
 .benchmark-card
   .bmc-section

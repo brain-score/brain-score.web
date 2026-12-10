@@ -18,12 +18,6 @@ from .labels import ACCESS_LABELS, access_label, display_label, path_label, sect
 from .labels import key_fact_label
 from .paths import DETAILS, HEADER_PATHS, KEY_FACTS, PATH_SETS as DISPLAY_ORDER, TOKEN_PATHS
 
-STATUS_LABELS = {
-    'verified': 'Verified',
-    'probable': 'Probable',
-    'uncertain': 'Uncertain',
-    'undocumented': 'Undocumented',
-}
 MISSING_TEXT = {
     'not_stated': 'Not stated',
     'not_applicable': 'Not applicable',
@@ -127,8 +121,12 @@ def _source_names(sources):
 
 
 def _dot(status, sources):
-    """The model card confidence dot: only probable and uncertain values have one."""
-    if status not in ('probable', 'uncertain'):
+    """The confidence dot of the benchmark card: only an uncertain value has one.
+
+    The dot is the only confidence sign on a card row (no status word). The model card
+    has its own dots and keeps its probable dot.
+    """
+    if status != 'uncertain':
         return None
     return {'status': status, 'source': _source_names(sources or [])}
 
@@ -154,7 +152,7 @@ def count_status(field):
 def _row(path, field, label=None):
     row = {'path': path, 'label': label or path_label(path), 'description': None, 'brainscore': None,
            'tags': [], 'access': None, 'status': None,
-           'status_label': None, 'dot': None, 'link': None, 'na_text': None}
+           'dot': None, 'link': None, 'na_text': None}
     if field is None:
         # An absent key is not stated; no assertion of its own, so no status.
         row.update(missing='not_stated', value=MISSING_TEXT['not_stated'], has_detail=False)
@@ -174,7 +172,6 @@ def _row(path, field, label=None):
     status = field.get('status')
     if status:
         row['status'] = status
-        row['status_label'] = STATUS_LABELS.get(status, display_label(status))
     row['dot'] = _dot(status, field.get('sources'))
     row['brainscore'] = field.get('brainscore')
     row['tags'] = list(field.get('tags') or [])
@@ -183,7 +180,6 @@ def _row(path, field, label=None):
         access_status = field.get('access_status')
         row['access'] = {
             'status': access_status,
-            'status_label': STATUS_LABELS.get(access_status, display_label(access_status)),
             'dot': _dot(access_status, field.get('sources')),
             'parts': [{'label': label, 'value': access_label(access.get(key))}
                       for key, label in ACCESS_LABELS],
