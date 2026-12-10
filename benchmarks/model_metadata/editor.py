@@ -328,6 +328,17 @@ def make_editor(entry, data=None):
 
 def add_evidence(updated, changed, cleaned_data):
     """Cite the proposal source as ``probable`` evidence for each changed path."""
+    source_id = cite_source(updated, cleaned_data)
+    assertions = updated.setdefault("assertions", [])
+    for path in changed:
+        assertions[:] = [a for a in assertions if a["path"] != path]
+        assertions.append(
+            {"path": path, "status": "probable", "sources": [source_id]}
+        )
+
+
+def cite_source(updated, cleaned_data):
+    """Add the proposal source to the entry's sources; return its ID."""
     source = {
         "kind": cleaned_data["source_kind"],
         "url": cleaned_data["source_url"],
@@ -343,9 +354,4 @@ def add_evidence(updated, changed, cleaned_data):
     ):
         source_id += "_new"
     updated.setdefault("sources", {})[source_id] = source
-    assertions = updated.setdefault("assertions", [])
-    for path in changed:
-        assertions[:] = [a for a in assertions if a["path"] != path]
-        assertions.append(
-            {"path": path, "status": "probable", "sources": [source_id]}
-        )
+    return source_id

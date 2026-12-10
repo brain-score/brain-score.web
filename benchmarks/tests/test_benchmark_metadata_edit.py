@@ -228,8 +228,10 @@ class BenchmarkEditorFlowTests(TestCase):
         draft = cache.get("metadata-draft:" + key)
         self.assertEqual((draft["kind"], draft["benchmark_id"], draft["path"], draft["identifier"]),
                          ("benchmark", self.instance.id, PATH, EDITED))
+        evidence = draft["changes"][0].pop("evidence")
         self.assertEqual(draft["changes"], [{"label": "Age", "section": "Subjects",
                                              "before": "Not stated (adult)", "after": "Adult (4-8 years)"}])
+        self.assertEqual((evidence["status_before"], evidence["status_after"]), ("undocumented", "probable"))
         before, after = content(), draft["after"]
         # Only lines of the edited entry change; the other three entries keep their bytes.
         self.assertTrue(changed_lines(before, after) <= set(entry_lines(before, EDITED)))
@@ -633,3 +635,137 @@ class BenchmarkEntryWithoutCoreTests(TestCase):
         self.assertNotIn("data-metadata-edit-open", html)
         self.assertNotIn("brainscore_core", sys.modules.get("benchmarks.views.benchmark").__dict__)
         self.assertEqual(editor.status_code, 404)
+
+
+RAJALINGHAM = Path(__file__).parent / "fixtures" / "benchmark_metadata" / "rajalingham2018.yaml"
+RAJALINGHAM_PATH = "brainscore_vision/benchmarks/rajalingham2018/metadata.yaml"
+I2N = "Rajalingham2018-i2n"
+NORMALIZED = "/common/data_normalized"
+
+
+@skipUnless(metadata_available(), "Install core with metadata support")
+@override_settings(**ENABLED)
+class BenchmarkEvidenceTests(TestCase):
+    """An edit keeps the curated assertion of the changed path (real file, one entry)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from brainscore_core.metadata import load
+        from benchmarks.model_metadata.kinds import BENCHMARK
+        from benchmarks.model_metadata.writer import write_tables
+
+        cls.text = RAJALINGHAM.read_text(encoding="utf-8")
+        cls.document = load(cls.text, "vision")
+        write_tables(BENCHMARK.to_tables(cls.document), kind=BENCHMARK)
+        owner = User.objects.create(email="bench-evidence-test@example.invalid")
+        cls.instance = BenchmarkInstance.objects.create(
+            benchmark_type=BenchmarkType.objects.create(identifier=I2N, domain="vision", owner=owner,
+                                                        visible=True),
+            version=1, ceiling=0.5)
+        BenchmarkMetadataPublication.objects.create(
+            domain="vision", identifier=I2N, repository="brain-score/vision", path=RAJALINGHAM_PATH,
+            commit_sha="c" * 40, blob_sha="blob", pull_request=1, document=cls.document["benchmarks"][I2N])
+
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        user = User.objects._create_user("bench-evidence@example.org", "test-password", is_active=True)
+        self.client.force_login(user)
+        repository = FakeRepository({RAJALINGHAM_PATH: (self.text, "blob")})
+        reader = patch("benchmarks.views.benchmark_metadata_edit.GitHub.reader",
+                       side_effect=lambda config: repository)
+        reader.start()
+        self.addCleanup(reader.stop)
+        self.edit_url = f"/benchmark/vision/{self.instance.id}/metadata/edit/"
+        self.before = next(a for a in self.document["benchmarks"][I2N]["assertions"]
+                           if a["path"] == NORMALIZED)
+
+    def propose(self, part, value):
+        from brainscore_core.metadata import load
+
+        form = self.client.get(self.edit_url, HTTP_X_METADATA_MODAL="1").content.decode()
+        values = form_values(form)
+        name = f"bm_{field_index(NORMALIZED, 'behavioral')}_{part}"
+        values.update({name: value, "reason": "The code normalizes the data.",
+                       "source_url": "https://example.org/normalized", "source_kind": "other"})
+        response = self.client.post(self.edit_url, values, HTTP_X_METADATA_MODAL="1")
+        self.assertEqual(response.status_code, 302, response.content.decode())
+        draft = cache.get("metadata-draft:" + response.url.rstrip("/").rsplit("/", 1)[-1])
+        entry = load(draft["after"], "vision")["benchmarks"][I2N]
+        after = [a for a in entry["assertions"] if a["path"] == NORMALIZED]
+        self.assertEqual(len(after), 1)
+        findings = pr_check(self.text, draft["after"], path=RAJALINGHAM_PATH)
+        self.assertEqual(findings[-1]["status"], "valid")
+        self.assertFalse([finding for finding in findings if "protected_fields" in finding])
+        return response, draft, entry, after[0]
+
+    def assert_curated_evidence_kept(self, entry, after):
+        self.assertEqual(after["note"], self.before["note"])
+        self.assertGreaterEqual(len(self.before["note"].splitlines()), 3)
+        self.assertEqual(after["sources"][:-1], self.before["sources"])
+        self.assertEqual(entry["sources"][after["sources"][-1]],
+                         {"kind": "other", "url": "https://example.org/normalized"})
+        others = [a for a in entry["assertions"] if a["path"] != NORMALIZED]
+        self.assertEqual(others, [a for a in self.document["benchmarks"][I2N]["assertions"]
+                                  if a["path"] != NORMALIZED])
+
+    def test_value_change_keeps_note_and_sources_and_becomes_probable(self):
+        response, draft, entry, after = self.propose("value", "yes")
+        self.assertEqual(self.before["status"], "undocumented")
+        self.assertEqual(after["status"], "probable")
+        self.assert_curated_evidence_kept(entry, after)
+        # The kept note stays in the file text, with its original lines.
+        lines = self.text.splitlines()
+        start = lines.index("    - path: /common/data_normalized")
+        note = next(i for i in range(start, len(lines)) if lines[i].startswith("      note:"))
+        end = next(i for i in range(note, len(lines)) if lines[i].startswith("    - path:"))
+        self.assertEqual(end - note, 19)  # the curator note of the file, 19 lines of YAML
+        self.assertIn("\n".join(lines[note:end]), draft["after"])
+        review = self.client.get(response.url, HTTP_X_METADATA_MODAL="1").content.decode()
+        self.assertIn("undocumented &rarr; probable", review)
+        self.assertIn("dataset_paper, metric_code", review)
+        self.assertIn("(other): https://example.org/normalized", review)
+        self.assertIn("data-evidence-note", review)
+        self.assertIn("<summary>Show the full note</summary>", review)
+
+    def test_description_change_keeps_the_curated_status(self):
+        response, draft, entry, after = self.propose(
+            "description", entry_description(self.document) + " Checked in the code.")
+        self.assertEqual(after["status"], "undocumented")
+        self.assert_curated_evidence_kept(entry, after)
+        review = self.client.get(response.url, HTTP_X_METADATA_MODAL="1").content.decode()
+        self.assertIn("undocumented (kept)", review)
+
+    def test_card_shows_the_status_of_the_single_assertion(self):
+        from brainscore_core.metadata import load
+        from brainscore_core.metadata.benchmarks import to_tables
+
+        draft, entry, after = self.propose("value", "yes")[1:]
+        row = next(row for row in to_tables(load(draft["after"], "vision"))["benchmarks"]
+                   if row["identifier"] == I2N)
+        field = row["fields"][NORMALIZED]
+        self.assertEqual(field["status"], "probable")
+        self.assertEqual(field["note"], self.before["note"])
+
+    def test_path_without_an_assertion_gets_a_new_probable_one(self):
+        from copy import deepcopy
+        from benchmarks.benchmark_metadata.editor import add_benchmark_evidence, describe_benchmark_changes
+
+        entry = deepcopy(self.document["benchmarks"][I2N])
+        entry["assertions"] = [a for a in entry["assertions"] if a["path"] != NORMALIZED]
+        updated = deepcopy(entry)
+        updated["common"]["data_normalized"] = "Yes"
+        add_benchmark_evidence(updated, [NORMALIZED], {NORMALIZED},
+                               {"source_kind": "other", "source_url": "https://example.org/n"})
+        new = [a for a in updated["assertions"] if a["path"] == NORMALIZED]
+        self.assertEqual(len(new), 1)
+        self.assertEqual(new[0]["status"], "probable")
+        self.assertEqual(len(new[0]["sources"]), 1)
+        self.assertNotIn("note", new[0])
+        evidence = describe_benchmark_changes(entry, updated, [NORMALIZED])[0]["evidence"]
+        self.assertEqual((evidence["kept_sources"], evidence["note"], evidence["status_after"]),
+                         ([], "", "probable"))
+
+
+def entry_description(document):
+    return document["benchmarks"][I2N]["common"]["data_normalized_description"]

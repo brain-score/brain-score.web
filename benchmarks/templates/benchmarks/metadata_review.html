@@ -14,6 +14,19 @@
                     <div><span class="metadata-value-label">Current</span><pre>{{ change.before }}</pre></div>
                     <div class="metadata-proposed-value"><span class="metadata-value-label">Proposed</span><pre>{{ change.after }}</pre></div>
                 </div>
+                {% if change.evidence %}{% with evidence=change.evidence %}
+                <div class="metadata-change-evidence" data-change-evidence>
+                    <p><span class="metadata-value-label">Status</span>
+                        {% if evidence.status_before != evidence.status_after %}<span data-evidence-status>{{ evidence.status_before }} &rarr; {{ evidence.status_after }}</span>{% else %}<span data-evidence-status>{{ evidence.status_after }} (kept)</span>{% endif %}</p>
+                    {% if evidence.kept_sources %}<p><span class="metadata-value-label">Kept sources</span> <span data-evidence-kept>{{ evidence.kept_sources|join:", " }}</span></p>{% endif %}
+                    {% for source in evidence.added_sources %}<p><span class="metadata-value-label">Added source</span> <span data-evidence-added>{{ source.name }} ({{ source.kind }}): {{ source.url }}</span></p>{% endfor %}
+                    {% if evidence.note %}
+                    <div data-evidence-note><span class="metadata-value-label">Kept note</span>
+                        {% if evidence.note_short != evidence.note %}<p class="metadata-evidence-short">{{ evidence.note_short }}</p><details><summary>Show the full note</summary><pre>{{ evidence.note }}</pre></details>{% else %}<pre>{{ evidence.note }}</pre>{% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+                {% endwith %}{% endif %}
             </article>
             {% endfor %}
         </div>

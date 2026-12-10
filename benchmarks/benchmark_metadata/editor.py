@@ -15,7 +15,7 @@ from django import forms
 from benchmarks.model_metadata.editor import (
     MetadataText,
     ProposalForm,
-    add_evidence,
+    cite_source,
     describe_changes,
     editor_sections,
     normalized,
@@ -121,10 +121,54 @@ def read_field(entry, path):
     return {"value": value, **extra}
 
 
+def status_of(entry, path):
+    """The status the card shows: the assertion with the longest path that covers ``path``."""
+    covering = [a for a in entry.get("assertions", [])
+                if path == a["path"] or path.startswith(a["path"] + "/")]
+    return max(covering, key=lambda a: len(a["path"]))["status"] if covering else None
+
+
+def add_benchmark_evidence(updated, changed, value_changed, cleaned_data):
+    """Cite the proposal source for each changed path; nothing curated is removed.
+
+    Core allows one assertion for each path. An existing assertion of the path keeps
+    its note and its sources and gets the new source; its status becomes ``probable``
+    only when the value changed (the curated status described the old value). A path
+    with no assertion of its own gets a new ``probable`` assertion.
+    """
+    source_id = cite_source(updated, cleaned_data)
+    assertions = updated.setdefault("assertions", [])
+    for path in changed:
+        existing = next((a for a in assertions if a["path"] == path), None)
+        if existing is None:
+            assertions.append({"path": path, "status": "probable", "sources": [source_id]})
+            continue
+        sources = existing.setdefault("sources", [])
+        if source_id not in sources:
+            sources.append(source_id)
+        if path in value_changed:
+            existing["status"] = "probable"
+
+
 def describe_benchmark_changes(entry, updated, paths):
+    """The change list of the review page, with the evidence of each changed path."""
     template = entry["common"]["benchmark_type"]
-    return describe_changes(entry, updated, paths, labels=section_labels(template),
-                            label=path_label, read=read_field)
+    changes = describe_changes(entry, updated, paths, labels=section_labels(template),
+                               label=path_label, read=read_field)
+    for change, path in zip(changes, paths):
+        before = next((a for a in entry.get("assertions", []) if a["path"] == path), {})
+        after = next((a for a in updated.get("assertions", []) if a["path"] == path), {})
+        added = [ref for ref in after.get("sources", []) if ref not in before.get("sources", [])]
+        note = before.get("note") or ""
+        change["evidence"] = {
+            "status_before": status_of(entry, path) or "none",
+            "status_after": status_of(updated, path) or "none",
+            "kept_sources": list(before.get("sources", [])),
+            "added_sources": [dict(updated["sources"][ref], name=ref) for ref in added],
+            "note": note,
+            "note_short": note if len(note) <= 160 else note[:160].rstrip() + "...",
+        }
+    return changes
 
 
 def benchmark_sections(form, template):
@@ -217,6 +261,7 @@ def make_benchmark_editor(entry, data=None):
             return None
         updated = deepcopy(entry)
         changed = []
+        value_changed = set()
         for path, parts in fields.items():
             if form.fields[parts["value"]].disabled or FIELD_SPECS[path][1] is dict:
                 continue
@@ -238,10 +283,12 @@ def make_benchmark_editor(entry, data=None):
                 else:
                     _insert(node, node_path, f"{name}_{part}", new[part], order)
             changed.append(path)
+            if "value" in differs:
+                value_changed.add(path)
         if not changed:
             form.add_error(None, "No metadata values have changed.")
             return None
-        add_evidence(updated, changed, form.cleaned_data)
+        add_benchmark_evidence(updated, changed, value_changed, form.cleaned_data)
         return updated, changed
 
     return form, [], document_changes
