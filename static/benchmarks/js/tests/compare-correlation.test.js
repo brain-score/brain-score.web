@@ -487,3 +487,207 @@ test('deselecting behavior retains neural and its four selected regions', () => 
     assert.equal(matrix.cells.length, 5);
     assert.ok(matrix.cells.every(matrixRow => matrixRow.length === 5));
 });
+
+test('architecture coloring preserves all points, ranges and the global regression', () => {
+    const points = [
+        {model_id: 1, model: 'same-name', x: 0.1, y: 0.2, architecture_family: 'vision_transformer', architecture_source: 'metadata_record'},
+        {model_id: 2, model: 'same-name', x: 0.1, y: 0.2, architecture_family: 'convolutional_neural_network', architecture_source: 'metadata_record'},
+        {model_id: 3, model: 'missing', x: 0.3, y: 0.4},
+    ];
+    const options = {xLabel: 'X', yLabel: 'Y', regression: {slope: 2, intercept: 0.1}, statsText: 'n=3'};
+    const plain = correlation.buildPlotlyBenchmarkScatter(points, options);
+    const colored = correlation.buildPlotlyBenchmarkScatter(points, {...options, colorByArchitecture: true});
+    assert.deepEqual(colored.data[0], plain.data[0]);
+    assert.deepEqual(colored.layout.xaxis, plain.layout.xaxis);
+    assert.deepEqual(colored.layout.yaxis, plain.layout.yaxis);
+    assert.deepEqual(colored.layout.title, plain.layout.title);
+    assert.deepEqual(colored.data.slice(1).flatMap(trace => trace.ids).sort(), ['1', '2', '3']);
+    assert.equal(colored.data.at(-1).name, 'Unknown (1)');
+    assert.equal(colored.layout.legend.itemclick, 'toggle');
+    assert.equal(colored.layout.legend.itemdoubleclick, 'toggleothers');
+    // The legend band is a fixed addition to the margin, so the plot area does not depend on the legend size.
+    assert.equal(colored.layout.margin.b - plain.layout.margin.b, correlation.scatterLegendBand);
+    assert.equal(colored.layout.legend.yref, 'container');
+    assert.ok(colored.layout.legend.maxheight < correlation.scatterLegendBand);
+    const subset = correlation.buildPlotlyBenchmarkScatter(points.slice(0, 1), {...options, colorByArchitecture: true});
+    assert.equal(subset.data[1].marker.color, colored.data[2].marker.color);
+    assert.equal(subset.data[1].customdata[0][2], 'Metadata record');
+});
+
+test('metadata coloring groups models without changing regression or dropping unknowns', () => {
+    const plot = correlation.buildPlotlyBenchmarkScatter([
+        {model: 'one', model_id: 1, x: 0.2, y: 0.3, metadata_category: 'supervised'},
+        {model: 'two', model_id: 2, x: 0.4, y: 0.5, metadata_category: 'Unknown'}
+    ], {colorByMetadata: true, metadataLabel: 'Supervision', xLabel: 'X', yLabel: 'Y', regression: {slope: 1, intercept: 0.1}});
+    assert.equal(plot.data.length, 3);
+    assert.equal(plot.data[1].marker.color, '#9CA3AF');
+    assert.deepEqual(plot.data.slice(1).flatMap(trace => trace.ids).sort(), ['1', '2']);
+});
+
+test('training dataset aliases share families while real extensions darken the shade', () => {
+    const signature = correlation.trainingDataSignature;
+    for (const label of ['ImageNet (ILSVRC2012)', 'ImageNet ILSVRC-2012', 'ImageNet-1k (ILSVRC2012), full training set']) {
+        assert.deepEqual(signature(label), {family: 'ImageNet', extensions: 0});
+    }
+    assert.deepEqual(signature('ImageNet-1k + THINGS EEG2 human EEG data'), {family: 'ImageNet', extensions: 2});
+    assert.deepEqual(signature('ImageNet-1k (base Noisy Student pretrained on JFT-300M) + CutMix/AugMix'), {family: 'ImageNet', extensions: 4});
+    assert.deepEqual(signature('ImageNet-21k'), {family: 'ImageNet-21K', extensions: 0});
+    assert.deepEqual(signature('Unknown'), {family: 'Unknown', extensions: 0});
+    const lightness = n => Number(correlation.trainingDataColor('ImageNet', n).match(/, ([\d.]+)%\)$/)[1]);
+    assert.ok(lightness(0) > lightness(1));
+    assert.ok(lightness(1) > lightness(2));
+});
+
+test('training coloring collapses legend families and retains raw hover descriptions', () => {
+    const labels = ['ImageNet ILSVRC-2012', 'ImageNet-1k + THINGS EEG2 human EEG data', 'Unknown'];
+    const points = labels.map((label, i) => ({model_id: i, model: 'model ' + i, x: i, y: i, metadata_category: label}));
+    const plot = correlation.buildPlotlyBenchmarkScatter(points, {colorByMetadata: true, metadataField: 'training_data', metadataLabel: 'Training data', xLabel: 'X', yLabel: 'Y', regression: {slope: 1, intercept: 0}});
+    assert.equal(plot.data.length, 4);
+    assert.equal(plot.data[1].name, 'ImageNet (1)');
+    assert.equal(plot.data[2].name, 'ImageNet + THINGS (1)');
+    assert.deepEqual(plot.data.slice(1, 3).flatMap(trace => trace.customdata.map(row => row[1])), labels.slice(0, 2));
+    assert.notEqual(plot.data[1].marker.color[0], plot.data[2].marker.color[0]);
+    assert.deepEqual(plot.data[3].marker.color, ['#9CA3AF']);
+    assert.equal(plot.data.slice(1).flatMap(trace => trace.ids).length, points.length);
+});
+
+
+test('model search highlights matching names and IDs without changing base traces', () => {
+    const points = [{model: 'ResNet-50', model_id: 10, x: 0.2, y: 0.4},
+        {model: 'AlexNet', model_id: 20, x: 0.3, y: 0.5}];
+    const options = {xLabel: 'X', yLabel: 'Y', regression: {slope: 1, intercept: 0}};
+    const plain = correlation.buildPlotlyBenchmarkScatter(points, options);
+    for (const query of ['resNET', '10']) {
+        const result = correlation.buildPlotlyBenchmarkScatter(points, {...options, modelSearch: query});
+        assert.deepEqual(result.data.slice(0, -1), plain.data);
+        assert.equal(result.searchMatchCount, 1);
+        assert.deepEqual(result.data.at(-1).ids, ['10']);
+        assert.equal(result.data.at(-1).marker.symbol, 'square-open');
+        assert.deepEqual(result.layout.xaxis, plain.layout.xaxis);
+        assert.deepEqual(result.layout.yaxis, plain.layout.yaxis);
+        assert.equal(result.layout.annotations[0].text, 'Search results for: ' + query);
+    }
+    const missing = correlation.buildPlotlyBenchmarkScatter(points, {...options, modelSearch: 'missing'});
+    assert.equal(missing.searchMatchCount, 0);
+    assert.deepEqual(missing.data, plain.data);
+    assert.deepEqual(correlation.buildPlotlyBenchmarkScatter(points, {...options, modelSearch: ' '}).data, plain.data);
+});
+
+
+test('category legend groups own search overlays so isolated categories hide other boxes', () => {
+    const points = [
+        {model: 'test CNN', model_id: 1, x: 1, y: 2, architecture_family: 'convolutional_neural_network', metadata_category: 'A'},
+        {model: 'test ViT', model_id: 2, x: 2, y: 3, architecture_family: 'vision_transformer', metadata_category: 'B'}
+    ];
+    for (const coloring of [{colorByArchitecture: true}, {colorByMetadata: true}]) {
+        const plot = correlation.buildPlotlyBenchmarkScatter(points, {...coloring, modelSearch: 'test'});
+        const categories = plot.data.filter(trace => trace.showlegend);
+        const boxes = plot.data.filter(trace => trace.name === 'Search matches');
+        assert.equal(boxes.length, 2);
+        assert.equal(plot.layout.legend.groupclick, 'togglegroup');
+        for (const category of categories) {
+            const grouped = boxes.filter(box => box.legendgroup === category.legendgroup);
+            assert.equal(grouped.length, 1);
+            assert.deepEqual(grouped[0].ids, category.ids);
+        }
+    }
+});
+
+test('search export annotations escape user text', () => {
+    const plot = correlation.buildPlotlyBenchmarkScatter([{model: 'x', model_id: 1, x: 1, y: 1}], {modelSearch: '<b>&hello'});
+    assert.equal(plot.layout.annotations[0].text, 'Search results for: &lt;b&gt;&amp;hello');
+    assert.equal(plot.config.toImageButtonOptions.format, 'png');
+});
+
+test('editing a search preserves legend isolation and hides new boxes in hidden categories', () => {
+    const points = [
+        {model: 'example A', model_id: 1, x: 1, y: 2, metadata_category: 'A'},
+        {model: 'example B', model_id: 2, x: 2, y: 3, metadata_category: 'B'}
+    ];
+    const initial = correlation.buildPlotlyBenchmarkScatter(points, {colorByMetadata: true});
+    const hiddenGroup = initial.data.find(trace => trace.name === 'B (1)').legendgroup;
+    const result = correlation.buildPlotlyBenchmarkScatter(points, {
+        colorByMetadata: true, modelSearch: 'example', legendVisibility: {[hiddenGroup]: 'legendonly'}
+    });
+    assert.equal(result.data.find(trace => trace.name === 'B (1)').visible, 'legendonly');
+    assert.equal(result.data.find(trace => trace.name === 'Search matches' && trace.legendgroup === hiddenGroup).visible, 'legendonly');
+});
+
+test('scatter renderer serializes rebuilds and skips obsolete pending searches', async () => {
+    const calls = [];
+    const releases = [];
+    const plotly = {
+        react: (_element, data) => { calls.push(data); return new Promise(resolve => releases.push(resolve)); },
+        purge: () => calls.push('purge')
+    };
+    const renderer = correlation.createScatterRenderer(plotly, {});
+    const plot = data => ({data, layout: {}, config: {}});
+    const first = renderer.render(plot('first'));
+    await new Promise(resolve => setImmediate(resolve));
+    const obsolete = renderer.render(plot('obsolete'));
+    const latest = renderer.render(plot('alexnet'));
+    assert.deepEqual(calls, ['first']);
+    releases.shift()();
+    await first;
+    await obsolete;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, ['first', 'alexnet']);
+    let idle = false;
+    const waiting = renderer.whenIdle().then(() => { idle = true; });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(idle, false);
+    releases.shift()();
+    await latest;
+    await waiting;
+    assert.equal(idle, true);
+    await renderer.render(null);
+    assert.equal(calls.at(-1), 'purge');
+});
+
+test('scatter renderer exposes failures to export and recovers on the next render', async () => {
+    let fail = true;
+    const renderer = correlation.createScatterRenderer({
+        react: () => fail ? Promise.reject(new Error('render failed')) : Promise.resolve(), purge: () => {}
+    }, {});
+    const plot = {data: [], layout: {}, config: {}};
+    await assert.rejects(renderer.render(plot), /render failed/);
+    await assert.rejects(renderer.whenIdle(), /render failed/);
+    fail = false;
+    await renderer.render(plot);
+    await renderer.whenIdle();
+});
+
+test('image conversion holds the render queue until the snapshot is complete', async () => {
+    const calls = [];
+    let release;
+    const renderer = correlation.createScatterRenderer({
+        react: async () => { calls.push('render'); }, purge: () => {}
+    }, {});
+    const exporting = renderer.withPlot(() => {
+        calls.push('export');
+        return new Promise(resolve => { release = resolve; });
+    });
+    await new Promise(resolve => setImmediate(resolve));
+    const typing = renderer.render({data: [], layout: {}, config: {}});
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, ['export']);
+    release();
+    await exporting;
+    await typing;
+    assert.deepEqual(calls, ['export', 'render']);
+});
+
+test('trace IDs are CSS-safe for category counts, punctuation, and Unicode labels', () => {
+    const points = ['CNN (49)', 'ImageNet + THINGS', 'a.b#c: [x]', 'CNN–Transformer hybrid', 'a b', 'a-b']
+        .map((label, i) => ({model: 'model ' + i, model_id: i, x: i, y: i, metadata_category: label}));
+    const plot = correlation.buildPlotlyBenchmarkScatter(points, {colorByMetadata: true, modelSearch: 'model'});
+    const markers = plot.data.filter(trace => trace.mode === 'markers');
+    for (const trace of markers) {
+        assert.match(trace.uid, /^[A-Za-z][A-Za-z0-9_-]*$/);
+        assert.match(trace.legendgroup, /^[A-Za-z][A-Za-z0-9_-]*$/);
+    }
+    assert.equal(new Set(markers.map(trace => trace.uid)).size, markers.length);
+    assert.ok(plot.data.some(trace => trace.name === 'CNN (49) (1)'));
+    const rebuilt = correlation.buildPlotlyBenchmarkScatter(points, {colorByMetadata: true, modelSearch: 'MODEL'});
+    assert.deepEqual(rebuilt.data.map(trace => trace.uid), plot.data.map(trace => trace.uid));
+});

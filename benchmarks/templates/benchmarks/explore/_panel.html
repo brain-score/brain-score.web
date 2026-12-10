@@ -1,0 +1,41 @@
+{# The benchmarks of one dataset: a full-width panel below the row of its tile. Without the script it opens as the fragment target. #}
+<section class="explore-panel kind-{{ family.kind }}" id="{{ family.slug }}" data-explore-panel tabindex="-1" aria-labelledby="{{ family.slug }}-title">
+    <div class="explore-panel-head">
+        <h4 id="{{ family.slug }}-title">{{ family.title }}{% if family.aka %} <span class="aka">{{ family.aka }}</span>{% endif %} · {{ family.label }}</h4>
+        <a class="explore-close" href="#tile-{{ family.slug }}" data-explore-close>Close <span aria-hidden="true">&#10005;</span></a>
+    </div>
+    {% if family.summary %}<p class="explore-lead">{{ family.summary }}</p>{% endif %}
+    {% comment %}Two parts: the benchmarks at their natural width, then the dataset column (facts and
+       sample stimuli). The column moves below when the matrix does not fit beside it (CSS).{% endcomment %}
+    <div class="explore-panel-body">
+    <div class="explore-panel-main">
+    {% if family.note %}<p class="explore-note">{{ family.note }}</p>{% endif %}
+    {% for group in family.groups %}
+        {% if group.heading %}<h5 class="explore-group">{{ group.heading }}</h5>{% endif %}
+        {% if group.rows %}
+        <div class="explore-scroll">
+            <table class="explore-matrix">
+                <thead><tr><td></td>{% for col in group.cols %}<th scope="col">{{ col }}</th>{% endfor %}</tr></thead>
+                <tbody>
+                {% for row in group.rows %}
+                    <tr><th scope="row">{{ row.name }}</th>{% for cell in row.cells %}<td>{% if cell %}{% include "benchmarks/explore/_cell.html" with show_name=False %}{% endif %}</td>{% endfor %}</tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="explore-list">
+            {% for cell in group.cells %}{% include "benchmarks/explore/_cell.html" with show_name=True %}{% endfor %}
+        </div>
+        {% endif %}
+    {% endfor %}
+    </div>
+    {# The sample stimuli of the dataset: hidden until the script finds samples, so no empty box. #}
+    <aside class="explore-panel-side" aria-label="{{ family.title }} dataset" hidden>
+        <div class="explore-samples" data-explore-samples="{% url domain|add:'-explore-samples' family.slug %}" hidden>
+            <h5 class="explore-group">Sample stimuli</h5>
+            <div class="explore-sample-grid"></div>
+        </div>
+    </aside>
+    </div>
+</section>

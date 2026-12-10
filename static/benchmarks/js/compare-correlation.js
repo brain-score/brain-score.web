@@ -1,7 +1,8 @@
 (function (root, factory) {
     'use strict';
 
-    var core = factory();
+    var core = factory(typeof module === 'object' && module.exports
+        ? require('./compare-dashboard.js') : root.CompareDashboardCore);
     if (typeof module === 'object' && module.exports) {
         module.exports = core;
     }
@@ -27,7 +28,7 @@
             initialize();
         }
     }
-}(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+}(typeof globalThis !== 'undefined' ? globalThis : this, function (dashboard) {
     'use strict';
 
     var SELECT = 'select';
@@ -541,6 +542,68 @@
         return Math.max(480, Math.min(760, Math.round((Number(width) || 0) * 2 / 3)));
     }
 
+    // The legend gets a band of fixed height below the x axis and scrolls
+    // inside it, so the number of categories never changes the plot area.
+    var SCATTER_LEGEND_BAND = 110;
+
+    function reserveScatterLegendBand(layout) {
+        layout.showlegend = true;
+        layout.legend = {orientation: 'h', x: 0, xanchor: 'left', yref: 'container', y: 0, yanchor: 'bottom',
+            maxheight: SCATTER_LEGEND_BAND - 10,
+            itemclick: 'toggle', itemdoubleclick: 'toggleothers', groupclick: 'togglegroup'};
+        layout.margin.b += SCATTER_LEGEND_BAND;
+    }
+
+    // Plotly.react mutates shared layers asynchronously. Serialize it and skip
+    // obsolete queued searches so mouseout/export never sees overlapping rebuilds.
+    function createScatterRenderer(plotly, element) {
+        var revision = 0;
+        var tail = Promise.resolve();
+        return {
+            render: function (plot) {
+                var requested = ++revision;
+                tail = tail.catch(function () {}).then(function () {
+                    if (requested !== revision) return false;
+                    if (!plot) { plotly.purge(element); return false; }
+                    if (plotly.Fx && element._fullLayout && element._fullLayout._hoverlayer) plotly.Fx.unhover(element);
+                    return Promise.resolve(plotly.react(element, plot.data, plot.layout, plot.config))
+                        .then(function () { return requested === revision; });
+                });
+                return tail;
+            },
+            withPlot: function (operation) {
+                // Hold the same queue during image conversion: later input must not
+                // rebuild the plot while Plotly is cloning/rasterizing its SVG.
+                tail = tail.then(operation);
+                return tail;
+            },
+            whenIdle: async function () {
+                var pending;
+                do { pending = tail; await pending; } while (pending !== tail);
+            }
+        };
+    }
+
+    // The Brain-Score logo of the benchmark scatter, bottom right of the plot area; the PCA plots
+    // use the same one. Paper-referenced, so it also works on a 3D scene. ``layer`` 'below' puts
+    // the data over the logo, for a plot whose points can fill that corner.
+    function scatterLogoImages(logoSource, layer) {
+        return logoSource ? [{
+            source: logoSource,
+            xref: 'paper',
+            yref: 'paper',
+            x: 0.985,
+            y: 0.025,
+            sizex: 0.16,
+            sizey: 0.055,
+            xanchor: 'right',
+            yanchor: 'bottom',
+            sizing: 'contain',
+            opacity: 0.82,
+            layer: layer || 'above'
+        }] : [];
+    }
+
     function buildPlotlyBenchmarkScatter(points, options) {
         options = options || {};
         var xValues = points.map(function (point) { return point.x; });
@@ -552,22 +615,9 @@
         var regressionY = regressionX.map(function (value) {
             return regression.slope * value + regression.intercept;
         });
-        var images = options.logoSource ? [{
-            source: options.logoSource,
-            xref: 'paper',
-            yref: 'paper',
-            x: 0.985,
-            y: 0.025,
-            sizex: 0.16,
-            sizey: 0.055,
-            xanchor: 'right',
-            yanchor: 'bottom',
-            sizing: 'contain',
-            opacity: 0.82,
-            layer: 'above'
-        }] : [];
+        var images = scatterLogoImages(options.logoSource, options.logoLayer);
 
-        return {
+        var plot = {
             data: [
                 {
                     x: regressionX,
@@ -581,6 +631,7 @@
                 {
                     x: xValues,
                     y: yValues,
+                    ids: points.map(function (point) { return String(point.model_id); }),
                     customdata: points.map(function (point) { return point.model; }),
                     type: 'scatter',
                     mode: 'markers',
@@ -641,6 +692,133 @@
                 }
             }
         };
+        if (options.colorByArchitecture) {
+            // Fixed ordering and colors keep categories stable across cohort changes.
+            var families = [
+                ['convolutional_neural_network', 'CNN', '#0072B2'],
+                ['vision_transformer', 'Vision Transformer', '#E69F00'],
+                ['recurrent_convolutional_neural_network', 'Recurrent CNN', '#009E73'],
+                ['hybrid_convolutional_transformer', 'CNN–Transformer hybrid', '#CC79A7'],
+                ['hybrid_biological_convolutional', 'Biological–CNN hybrid', '#D55E00'],
+                ['raw_pixels', 'Raw pixels', '#56B4E9'],
+                ['other', 'Other', '#6A51A3'],
+                ['unknown', 'Unknown', '#9CA3AF']
+            ];
+            var knownFamilies = families.map(function (family) { return family[0]; });
+            var traces = families.map(function (family) {
+                var members = points.filter(function (point) {
+                    var key = point.architecture_family || 'unknown';
+                    if (knownFamilies.indexOf(key) === -1) key = 'other';
+                    return key === family[0];
+                });
+                if (!members.length) return null;
+                return {
+                    name: family[1] + ' (' + members.length + ')',
+                    x: members.map(function (point) { return point.x; }),
+                    y: members.map(function (point) { return point.y; }),
+                    ids: members.map(function (point) { return String(point.model_id); }),
+                    customdata: members.map(function (point) {
+                        return [point.model, family[1], point.architecture_source === 'metadata_record'
+                            ? 'Metadata record' : 'Not documented'];
+                    }),
+                    type: 'scatter', mode: 'markers', showlegend: true,
+                    marker: {color: family[2], opacity: 0.65, size: 11},
+                    hovertemplate: '<b>%{customdata[0]}</b><br>Architecture: %{customdata[1]}' +
+                        '<br>Source: %{customdata[2]}<br>' + options.xLabel + ': %{x:.4f}' +
+                        '<br>' + options.yLabel + ': %{y:.4f}<extra></extra>'
+                };
+            }).filter(Boolean);
+            plot.data = [plot.data[0]].concat(traces);
+            reserveScatterLegendBand(plot.layout);
+        }
+        if (options.colorByMetadata) {
+            var palette = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#D55E00', '#56B4E9', '#6A51A3'];
+            var training = options.metadataField === 'training_data';
+            function categoryOf(point) {
+                return training ? dashboard.trainingDataCategories(point.metadata_category).join(' + ') : (point.metadata_category || 'Unknown');
+            }
+            var categories = Array.from(new Set(points.map(categoryOf))).sort();
+            var traces = categories.map(function (category) {
+                var members = points.filter(function (point) { return categoryOf(point) === category; });
+                var hash = 0;
+                for (var i = 0; i < category.length; i++) hash = ((hash * 31) + category.charCodeAt(i)) >>> 0;
+                return {
+                    name: category + ' (' + members.length + ')', type: 'scatter', mode: 'markers', showlegend: true,
+                    x: members.map(function (point) { return point.x; }),
+                    y: members.map(function (point) { return point.y; }),
+                    ids: members.map(function (point) { return String(point.model_id); }),
+                    customdata: members.map(function (point) { return [point.model, point.metadata_category || 'Unknown']; }),
+                    marker: {color: training ? members.map(function (point) {
+                        return trainingDataColor(trainingDataSignature(point.metadata_category).family, trainingDataSignature(point.metadata_category).extensions);
+                    }) : (category === 'Unknown' ? '#9CA3AF' : palette[hash % palette.length]), opacity: 0.65, size: 11},
+                    hovertemplate: '<b>%{customdata[0]}</b><br>' + options.metadataLabel + ': %{customdata[1]}<br>' +
+                        options.xLabel + ': %{x:.4f}<br>' + options.yLabel + ': %{y:.4f}<extra></extra>'
+                };
+            });
+            plot.data = [plot.data[0]].concat(traces);
+            reserveScatterLegendBand(plot.layout);
+        }
+        // Search overlays share the category's legendgroup so Plotly hides both together.
+        var queryText = String(options.modelSearch || '').trim();
+        var query = queryText.toLowerCase();
+        var matchingIds = new Set(points.filter(function (point) {
+            return query && (String(point.model).toLowerCase().indexOf(query) >= 0 || String(point.model_id) === query);
+        }).map(function (point) { return String(point.model_id); }));
+        plot.searchMatchCount = matchingIds.size;
+        var highlights = [];
+        plot.data.forEach(function (trace, index) {
+            if (trace.mode !== 'markers') return;
+            // Plotly interpolates uid into selectors such as '.cb' + uid.
+            // Encode labels instead of exposing punctuation/whitespace to CSS.
+            var categoryKey = String(trace.name || index).split('').map(function (character) {
+                return character.charCodeAt(0).toString(16);
+            }).join('-');
+            trace.legendgroup = 'category-' + categoryKey;
+            trace.uid = trace.legendgroup;
+            if (options.legendVisibility && Object.prototype.hasOwnProperty.call(options.legendVisibility, trace.legendgroup)) {
+                trace.visible = options.legendVisibility[trace.legendgroup];
+            }
+            var indexes = (trace.ids || []).map(function (id, i) { return matchingIds.has(id) ? i : -1; })
+                .filter(function (i) { return i >= 0; });
+            if (!indexes.length) return;
+            highlights.push({
+                type: 'scatter', mode: 'markers', name: 'Search matches', showlegend: false,
+                legendgroup: trace.legendgroup, uid: trace.legendgroup + '-search',
+                visible: trace.visible,
+                x: indexes.map(function (i) { return trace.x[i]; }),
+                y: indexes.map(function (i) { return trace.y[i]; }),
+                ids: indexes.map(function (i) { return trace.ids[i]; }),
+                marker: {symbol: 'square-open', size: 20, color: '#111827', line: {width: 3}},
+                hoverinfo: 'skip'
+            });
+        });
+        plot.data = plot.data.concat(highlights);
+        if (queryText) {
+            var safeQuery = queryText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            // Plotly annotations, unlike HTML controls, survive PNG and SVG exports.
+            plot.layout.margin.t = 92;
+            plot.layout.annotations = [{
+                text: 'Search results for: ' + safeQuery,
+                xref: 'paper', yref: 'paper', x: 0, y: 1, yshift: 22,
+                xanchor: 'left', yanchor: 'bottom', showarrow: false,
+                font: {size: 12, color: '#111827'}
+            }];
+        }
+        return plot;
+    }
+
+    var trainingDataSignature = dashboard.trainingDataSignature;
+
+    function trainingDataColor(family, extensions) {
+        if (family === 'Unknown') return '#9CA3AF';
+        var fixedHues = {'ImageNet': 210, 'ImageNet-21K': 245, 'Instagram': 30,
+            'JFT': 145, 'LAION': 285, 'WebImageText': 185, 'THINGS': 335,
+            'COCO': 65, 'CIFAR': 15, 'Places': 165, 'OpenImages': 310};
+        var hash = 0;
+        for (var i = 0; i < family.length; i++) hash = ((hash * 31) + family.charCodeAt(i)) >>> 0;
+        var hue = Object.prototype.hasOwnProperty.call(fixedHues, family) ? fixedHues[family] : hash % 360;
+        // Absolute scale keeps shades stable when filters change; every addition darkens.
+        return 'hsl(' + hue + ', 65%, ' + (28 + 46 * Math.pow(0.72, extensions)) + '%)';
     }
 
     function buildPlotlyMatrix(matrix, logoSource, maximumTicks, expanded) {
@@ -1108,11 +1286,16 @@
     }
 
     return {
+        trainingDataSignature: trainingDataSignature,
+        trainingDataColor: trainingDataColor,
         SELECT: SELECT,
         HIDE: HIDE,
         DESELECT: DESELECT,
         aggregateRows: aggregateRows,
         buildPlotlyBenchmarkScatter: buildPlotlyBenchmarkScatter,
+        scatterLogoImages: scatterLogoImages,
+        scatterLegendBand: SCATTER_LEGEND_BAND,
+        createScatterRenderer: createScatterRenderer,
         buildCorrelationMatrix: buildCorrelationMatrix,
         buildHierarchy: buildHierarchy,
         buildPlotlyMatrix: buildPlotlyMatrix,

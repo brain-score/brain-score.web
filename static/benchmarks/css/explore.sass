@@ -1,11 +1,507 @@
-.benchmark-box
-  background: $brainscore_green
+// Explore page. Imported after the frame and model-card: the dataset tiles use the mc- look
+// and variables, the layout and spacing use the frame tokens (_frame.sass).
+
+// ---------- spacing: the one place ----------
+// The tile type and spaces grow with the room through these variables, with fluid() of the
+// frame. ``cqi`` is 1 % of the nearest container: the benchmarks part (.explore-benchmarks)
+// for the tiles, the models part (.explore-models) for the model list.
+// The minimum values are the compact values of the narrow page.
+$ex-content-max: $frame-wide  // the cap of the content (--frame-max): four tiles of about 380 px
+
+.explore-page
+  container-type: inline-size
+  // tiles, against the benchmarks part. The grid adds a column when a tile of at least
+  // --ex-tile-min fits: three tiles at 1,002 px as before, four of about 380 px at the cap.
+  --ex-tile-min: #{fluid(320px, 360px, $frame-narrow, $ex-content-max)}
+  --ex-tile-gap: #{fluid(14px, 28px, $frame-narrow, $ex-content-max)}
+  --ex-tile-pad: #{fluid(15px, 24px, $frame-narrow, $ex-content-max)}
+  --ex-stack: #{fluid(8px, 14px, $frame-narrow, $ex-content-max)}
+  --ex-chip-gap: #{fluid(5px, 8px, $frame-narrow, $ex-content-max)}
+  --ex-title: #{fluid(17.3px, 19.5px, $frame-narrow, $ex-content-max)}
+  --ex-text: #{fluid(12.8px, 14px, $frame-narrow, $ex-content-max)}
+  --ex-small: #{fluid(11.5px, 12.8px, $frame-narrow, $ex-content-max)}
+  // model list, against the models part
+  --ex-model-gap: #{fluid(32px, 64px, $frame-narrow, $ex-content-max)}
+
+// ---------- type colours: the one place ----------
+// The three types are steps on the site gradient from $brainscore_green to $brainscore_blue
+// (the banner): neural the green, behavioral the middle, engineering 82 % toward the blue
+// (#47bacb; not the pure blue of the models). Each type has:
+//   --ex-type       tile top line, panel top line, hover borders (decorative)
+//   --ex-type-text  text in the type colour and the open-tile outline: darken(22%), so that
+//                   it reaches 4.5:1: on its tint 5.1 / 5.5 / 5.1 : 1, on white 5.6 / 6.1 / 5.6 : 1
+//   --ex-type-tint  badge and pressed-pill background (12 % of the colour on white)
+//   --ex-type-edge  badge and pill border (35 % on white)
+// The hues are close: the type word is on every tile, so the colour is never the only sign.
+// One line: the indented syntax of Sass 1.69.5 (package.json, Jenkins) has no multi-line map.
+$ex-behavioral: mix($brainscore_blue, $brainscore_green, 50%)
+$ex-engineering: mix($brainscore_blue, $brainscore_green, 82%)
+$ex-types: (neural: $brainscore_green, behavioral: $ex-behavioral, engineering: $ex-engineering, other: $ex-engineering)
+@each $kind, $colour in $ex-types
+  .explore-benchmarks .kind-#{$kind}, .explore-pill[data-explore-kind="#{$kind}"]
+    --ex-type: #{$colour}
+    --ex-type-text: #{darken($colour, 22%)}
+    --ex-type-tint: #{mix($colour, white, 12%)}
+    --ex-type-edge: #{mix($colour, white, 35%)}
+
 .model-box
   background: $brainscore_blue
-.model-box>h2, .benchmark-box>h2
+.model-box>h2
   color: white
 
-.benchmark-tag
-  background-color: rgba($brainscore_green, .25) !important
-.model-tag
-  background-color: rgba($brainscore_blue, .25) !important
+// ---------- dataset tiles ----------
+$ex-ink: $brainscore_gray4
+$ex-text: #55627a
+$ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace
+
+.explore-benchmarks
+  container-type: inline-size
+  margin-bottom: var(--frame-section)
+  .aka
+    font-weight: 500
+    color: $mc-label
+    font-size: .85em
+
+// The two parts have a pair of coloured header bars of equal height, as the old page had:
+// green for the benchmarks, blue for the models.
+// Equal height: both use the frame padding and box title (registered lengths, equal pixels).
+.explore-head, .explore-models .model-box
+  display: flex
+  align-items: center
+  flex-wrap: wrap
+  gap: 6px 16px
+  min-height: calc(var(--title-box) * 1.3 + 2 * var(--frame-pad))
+  padding: var(--frame-pad) calc(var(--frame-pad) * 1.25)
+  border-radius: 8px
+  margin: 0 0 var(--frame-gap) !important
+  .title
+    margin: 0 !important
+    color: white
+    font-size: var(--title-box) !important
+    line-height: 1.3
+    font-weight: 600
+.explore-head
+  background: $brainscore_green
+// white pill: dark text keeps its contrast on the green bar
+.explore-counts
+  font-size: .9rem
+  font-weight: 600
+  color: $ex-ink
+  background: white
+  border-radius: 12px
+  padding: .15rem .75rem
+.explore-sub
+  color: $mc-label
+  font-size: .9rem
+  margin: 0 0 calc(var(--ex-stack) * 1.5)
+
+.explore-toolbar
+  display: flex
+  flex-wrap: wrap
+  gap: 10px 12px
+  align-items: center
+  margin-bottom: calc(var(--ex-stack) * 2)
+  &[hidden]
+    display: none
+.explore-pills
+  display: flex
+  flex-wrap: wrap
+  gap: 6px
+.explore-pill
+  font: inherit
+  font-size: .82rem
+  font-weight: 600
+  cursor: pointer
+  white-space: nowrap
+  padding: .32rem .8rem
+  border-radius: 999px
+  border: 1px solid $mc-border
+  background: white
+  color: $ex-ink
+  .n
+    color: $mc-label
+    font-weight: 500
+    margin-left: .3rem
+  &[aria-pressed="true"]
+    background: $ex-ink
+    border-color: $ex-ink
+    color: white
+    .n
+      color: #cfd8e6
+// a type pill in its type colour (the "All" pill stays ink)
+.explore-pill:not([data-explore-kind="all"])
+  border-color: var(--ex-type-edge)
+  .n
+    color: var(--ex-type-text)
+  &[aria-pressed="true"]
+    background: var(--ex-type-tint)
+    border-color: var(--ex-type-text)
+    color: var(--ex-type-text)
+    .n
+      color: var(--ex-type-text)
+.explore-search, .explore-select
+  font: inherit
+  font-size: .85rem
+  color: $ex-ink
+  background: white
+  border: 1px solid $mc-border
+  border-radius: 8px
+  padding: .36rem .65rem
+.explore-search
+  flex: 1 1 200px
+  min-width: 150px
+.explore-pill, .explore-open, .explore-close, .explore-cell, .explore-search, .explore-select, .explore-panel
+  &:focus-visible
+    outline: 2px solid $brainscore_sky
+    outline-offset: 2px
+// the ring of a tile button is drawn around the whole tile (where :has works)
+@supports selector(:has(*))
+  .is-enhanced .explore-tile .explore-open:focus-visible
+    outline: none
+
+// A panel follows its tile in the markup; dense packing lets the next tiles fill the row.
+.explore-grid
+  display: grid
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--ex-tile-min)), 1fr))
+  gap: var(--ex-tile-gap)
+  grid-auto-flow: row dense
+
+.explore-tile
+  display: flex
+  flex-direction: column
+  min-width: 0
+  background: white
+  border: 1px solid $mc-border
+  border-top: 3px solid var(--ex-type)
+  border-radius: 10px
+  box-shadow: 0 1px 3px rgba(0, 27, 54, .06)
+  padding: calc(var(--ex-tile-pad) * .9) var(--ex-tile-pad) calc(var(--ex-tile-pad) * .75)
+  &[hidden]
+    display: none
+  &.is-open
+    box-shadow: 0 0 0 2px var(--ex-type-text)
+  // With the script the whole tile opens its panel (explore.js); its button keeps the focus,
+  // and the ring goes around the whole tile.
+  .is-enhanced &
+    cursor: pointer
+    transition: box-shadow .15s
+    &:hover
+      box-shadow: 0 2px 10px rgba(0, 27, 54, .1), 0 0 0 1px var(--ex-type-edge)
+    &.is-open, &.is-open:hover
+      box-shadow: 0 0 0 2px var(--ex-type-text)
+    &:has(.explore-open:focus-visible)
+      outline: 2px solid $brainscore_sky
+      outline-offset: 3px
+  h3
+    margin: var(--ex-stack) 0 0
+    font-size: var(--ex-title)
+    font-weight: 700
+    line-height: 1.25
+    color: $ex-ink
+    overflow-wrap: anywhere
+.explore-tile-top
+  display: flex
+  justify-content: space-between
+  align-items: center
+  gap: 8px
+.explore-type
+  font-size: .64rem
+  font-weight: 700
+  letter-spacing: .08em
+  text-transform: uppercase
+  padding: .12rem .5rem
+  border-radius: 999px
+  color: var(--ex-type-text)
+  background: var(--ex-type-tint)
+  border: 1px solid var(--ex-type-edge)
+.explore-open
+  font: inherit
+  font-size: .76rem
+  font-weight: 700
+  cursor: pointer
+  white-space: nowrap
+  flex-shrink: 0
+  color: $ex-ink
+  background: white
+  border: 1px solid $mc-border
+  border-radius: 999px
+  padding: .2rem .65rem
+  &:hover
+    border-color: var(--ex-type)
+    color: $ex-ink
+  .caret
+    display: inline-block
+    transition: transform .15s
+  .is-open &
+    .caret
+      transform: rotate(180deg)
+.explore-cite
+  display: flex
+  gap: .25em
+  margin-top: calc(var(--ex-stack) * .25)
+  font-size: calc(var(--ex-small) * 1.08)
+  color: $mc-label
+  white-space: nowrap
+  > span:first-child
+    min-width: 0
+    overflow: hidden
+    text-overflow: ellipsis
+  .explore-cite-note
+    flex-shrink: 0
+.explore-ident
+  font-family: $ex-mono
+  font-size: var(--ex-small)
+  color: $mc-label
+  overflow-wrap: anywhere
+  margin-top: calc(var(--ex-stack) * .25)
+.explore-summary
+  font-size: var(--ex-text)
+  color: $ex-text
+  margin: calc(var(--ex-stack) * .9) 0 0
+  display: -webkit-box
+  -webkit-line-clamp: 2
+  -webkit-box-orient: vertical
+  overflow: hidden
+.explore-chips
+  display: flex
+  flex-wrap: wrap
+  gap: var(--ex-chip-gap)
+  margin: calc(var(--ex-stack) * 1.1) 0 .15rem
+.explore-chip
+  font-size: var(--ex-small)
+  font-weight: 600
+  color: $ex-ink
+  background: $brainscore_gray1
+  border-radius: 6px
+  padding: .15em .55em
+  max-width: 100%
+  overflow: hidden
+  text-overflow: ellipsis
+  white-space: nowrap
+.explore-chip.is-private, .explore-tag.is-private
+  background: #fdeeee
+  color: #a23b3b
+.explore-chip.is-partial
+  background: #fff4e3
+  color: #8a5a12
+.explore-empty
+  font-size: .78rem
+  font-style: italic
+  color: $brainscore_gray3
+  border: 1px dashed $mc-border
+  border-radius: 4px
+  padding: 0 .45rem
+  align-self: flex-start
+  margin: .55rem 0 .15rem
+
+// ---------- opened dataset ----------
+.explore-panel
+  display: none
+  grid-column: 1 / -1
+  min-width: 0
+  background: $mc-panel-bg
+  // one border with the accent of the tiles: a top bar in the type colour
+  border: 1px solid $mc-border
+  border-top: 3px solid var(--ex-type)
+  border-radius: 10px
+  padding: 1rem 1.1rem
+  &:focus
+    outline: none
+  // the script focuses the panel; the ring shows only when it was opened by keyboard
+  &[data-opened-by-pointer]:focus-visible
+    outline: none
+  &:target
+    display: block
+  .is-enhanced &:target
+    display: none
+  .is-enhanced &.is-open
+    display: block
+  h4
+    margin: 0
+    font-size: 1.05rem
+    font-weight: 700
+    color: $ex-ink
+    overflow-wrap: anywhere
+.explore-panel-head
+  display: flex
+  justify-content: space-between
+  gap: 12px
+  align-items: flex-start
+.explore-close
+  white-space: nowrap
+  font: inherit
+  font-size: .8rem
+  border: 0
+  background: none
+  color: $mc-label
+  cursor: pointer
+.explore-lead
+  margin: .3rem 0 .7rem
+  font-size: .86rem
+  color: $ex-text
+  max-width: 75ch
+// Two parts in the panel, one rule for all panels: the benchmarks block at its natural
+// width (a matrix, or list cells in one row), then the dataset column of one width after
+// one gap, top-aligned. flex-wrap moves the column below, left-aligned, when the block is
+// too wide (then the list cells wrap in the full width); under the laptop width both stack.
+$ex-cell-width: 10.5rem
+$ex-side-width: 20rem
+.explore-panel-body
+  display: flex
+  flex-wrap: wrap
+  align-items: flex-start
+  gap: var(--space-4) var(--space-6)
+  margin-top: var(--space-3)
+.explore-panel-main
+  flex: 0 1 auto
+  min-width: 0
+  max-width: 100%
+.explore-panel-side
+  flex: 0 0 $ex-side-width
+  max-width: 100%
+  min-width: 0
+  &[hidden]
+    display: none
+@container (max-width: 1199.98px)
+  .explore-panel-main
+    flex-basis: 100%
+.explore-samples h5
+  margin-top: 0  // top-aligned with the benchmarks block
+.explore-sample-grid
+  display: grid
+  grid-template-columns: repeat(4, minmax(0, 1fr))  // 4 x 2 for the 8 samples
+  gap: var(--space-2)
+  img
+    display: block
+    width: 100%
+    height: auto
+    border-radius: 4px
+    background: white
+.explore-note
+  font-size: .76rem
+  color: $mc-label
+  margin-bottom: .8rem
+.explore-group
+  font-size: .7rem
+  font-weight: 700
+  letter-spacing: .08em
+  text-transform: uppercase
+  color: $mc-label
+  margin: .9rem 0 .35rem
+.explore-scroll
+  overflow-x: auto
+  -webkit-overflow-scrolling: touch
+table.explore-matrix
+  border-collapse: separate
+  border-spacing: 5px
+  margin: -5px
+  background: none
+  th
+    font-size: .72rem
+    font-weight: 700
+    color: $ex-ink
+    text-align: left
+    white-space: nowrap
+    padding: 0 .2rem
+    vertical-align: middle
+    border: 0
+  thead th
+    font-family: $ex-mono
+    font-weight: 500
+    color: $mc-label
+    vertical-align: bottom
+  td
+    padding: 0
+    border: 0
+.explore-list
+  display: flex
+  flex-wrap: wrap
+  gap: 5px  // the border-spacing of the matrix
+// one cell, in a list and in a matrix: one width, one padding, one type scale
+.explore-cell
+  display: block
+  width: $ex-cell-width
+  background: white
+  border: 1px solid $mc-border
+  border-radius: 7px
+  padding: .28rem .5rem .3rem
+  color: $ex-ink
+  line-height: 1.25
+  &:hover
+    border-color: var(--ex-type)
+    box-shadow: 0 1px 4px rgba(0, 27, 54, .1)
+    color: $ex-ink
+  .name
+    display: block
+    font-family: $ex-mono
+    font-size: .72rem
+    // one line; the full identifier is in the title of the cell
+    white-space: nowrap
+    overflow: hidden
+    text-overflow: ellipsis
+  .ceil
+    font-size: .8rem
+    font-weight: 700
+    small
+      font-weight: 500
+      color: $mc-label
+      font-size: .68rem
+  .meta
+    display: block
+    font-size: .68rem
+    color: $mc-label
+    white-space: nowrap
+    overflow: hidden
+    text-overflow: ellipsis
+.explore-tag
+  font-size: .62rem
+  font-weight: 700
+  border-radius: 4px
+  padding: 0 .3rem
+  margin-left: .25rem
+  white-space: nowrap
+
+.explore-models
+  container-type: inline-size
+// Model names: plain links in aligned columns, in reading order down each column (CSS
+// columns follow the markup order, so the keyboard order is the reading order too). At most
+// four columns (the owner's choice), each at least 13rem (about 210 px, a name of about 32
+// characters; the median real name has 21), so a tablet gets fewer and a phone one. A longer
+// name wraps inside its column with a hanging indent, so it never runs into the next column
+// and stays whole: names that differ only at the end stay apart.
+$ex-model-column: 13rem
+$ex-model-columns: 4
+$ex-model-link: #17739a  // the site blue, deep enough for text: 5.3:1 on white
+.explore-model-columns
+  columns: $ex-model-column $ex-model-columns
+  column-gap: var(--ex-model-gap)
+  margin: 0
+  padding: 0
+  list-style: none
+  ul
+    margin: 0 0 .9rem
+    padding: 0
+    list-style: none
+  li
+    break-inside: avoid
+.explore-model
+  display: block
+  padding: .05rem 0 .05rem 1em
+  text-indent: -1em
+  font-size: .82rem
+  line-height: 1.3
+  color: $ex-model-link
+  overflow-wrap: anywhere
+  &:hover
+    color: $ex-model-link
+    text-decoration: underline
+.explore-model-letter
+  break-after: avoid
+  break-inside: avoid
+  margin: 0 0 .2rem !important
+  padding-bottom: .1rem
+  border-bottom: 1px solid $mc-border
+  font-size: .8rem
+  font-weight: 700
+  letter-spacing: .06em
+  color: $mc-label

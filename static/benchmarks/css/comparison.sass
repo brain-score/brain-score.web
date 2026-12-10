@@ -58,8 +58,9 @@
   background: #f7faf8
   border: 1px solid #dfe8e2
   border-radius: 7px
+  margin-bottom: var(--frame-gap)
   min-width: 0
-  padding: .85rem
+  padding: var(--frame-pad)
 
 .benchmark-scatter-examples-heading
   border-bottom: 1px solid #dfe8e2
@@ -85,7 +86,7 @@
   cursor: pointer
   display: grid
   font: inherit
-  font-size: .78rem
+  font-size: var(--text-s)
   gap: .4rem
   grid-template-columns: 1rem minmax(0, 1fr)
   line-height: 1.35
@@ -118,7 +119,7 @@
 .benchmark-scatter-example-detail
   border-left: 2px solid #dfe8e2
   color: #3f5147
-  font-size: .78rem
+  font-size: var(--text-s)
   line-height: 1.5
   margin: .55rem .35rem .35rem .5rem
   padding: .05rem .55rem .1rem .75rem
@@ -153,14 +154,8 @@
   top: 100%
   left: 0
 
-// Cap compare-page content so charts do not stretch edge-to-edge on wide screens.
-.compare-layout
-  max-width: 1500px
-  margin: 0
-
 .compare-dashboard
   border-top: 4px solid #45c676
-  margin-bottom: 1.5rem
 
   .compare-dashboard-heading,
   .compare-wayback-heading,
@@ -224,7 +219,7 @@
   span
     color: #617069
     display: block
-    font-size: .75rem
+    font-size: var(--text-xs)
     letter-spacing: .02em
     margin-bottom: .2rem
     text-transform: uppercase
@@ -317,7 +312,7 @@
   border: 1px solid #dfe8e2
   border-radius: 7px
   margin-bottom: 1rem
-  padding: .85rem
+  padding: var(--space-4)
 
 .compare-analysis-plot
   background: #fff
@@ -338,18 +333,12 @@
   .button
     font-size: .7rem
 
-.benchmark-correlation-explorer
-  margin-top: 1.5rem
-
 .benchmark-scatter-side-column
   display: flex
   flex-direction: column
   min-width: 0
 
 .benchmark-stability-panel
-  margin-top: .75rem
-  padding: .8rem
-
   .compare-analysis-heading
     align-items: center
     margin-bottom: .35rem
@@ -420,7 +409,8 @@ body.compare-analysis-plot-expanded
   .compare-analysis-heading
     margin-bottom: 1rem
 
-  .subtitle
+  // the weight of the frame heading rule (0,4,0) plus a later import: the open panel title
+  .compare-analysis-heading .subtitle
     font-size: 1.5rem
 
   .benchmark-stability-intro,
@@ -439,9 +429,6 @@ body.compare-analysis-plot-expanded
     min-height: 500px
 
 .compare-model-secondary-analyses
-  > .column
-    display: flex
-
   .compare-analysis-panel
     margin-bottom: 0
     width: 100%
@@ -480,7 +467,7 @@ body.compare-analysis-plot-expanded
   border: 1px solid #dfe8e2
   border-radius: 7px
   height: 100%
-  padding: .85rem
+  padding: var(--space-4)
 
   .has-text-weight-bold
     overflow-wrap: anywhere
@@ -507,7 +494,7 @@ body.compare-analysis-plot-expanded
   border: 1px solid #dfe8e2
   border-radius: 7px
   min-width: 0
-  padding: .85rem
+  padding: var(--space-4)
 
 .benchmark-correlation-quick-selection
   align-items: center
@@ -664,7 +651,7 @@ body.compare-analysis-plot-expanded
   border-radius: 7px
   max-height: 680px
   overflow: auto
-  padding: .85rem
+  padding: var(--space-4)
 
 .model-difference-tree-list
   list-style: none
@@ -823,32 +810,19 @@ body.benchmark-correlation-expanded
     #scatter-legend
       padding: .5rem 1rem 1rem
 
-  .benchmark-scatter-layout
-    flex-wrap: wrap
-
-    > .comparison
-      flex: none
-      order: 1
-      width: 100%
-
-    > .benchmark-scatter-side-column
-      display: contents
-
-    .benchmark-stability-panel:not(.is-expanded)
-      flex: none
-      margin: .75rem
-      order: 3
-      width: calc(100% - 1.5rem)
-
-    .benchmark-scatter-examples-panel
-      flex: none
-      margin: .75rem
-      order: 2
-      width: calc(100% - 1.5rem)
-
 @media screen and (max-width: 800px)
   .model-difference-node-row
     grid-template-columns: 1.1rem minmax(8rem, 1fr) minmax(100px, 160px) 4rem
 
   .model-difference-leaf-count
     display: none
+
+// Keep styling beside plot controls. The metadata filter styles are in compare-filters.css.
+.compare-styling-controls
+  text-align: center
+
+  .field
+    margin-bottom: 0
+
+  select
+    text-align: center

@@ -1,0 +1,51 @@
+{% comment %}
+All benchmark details (Layout round 3). The content is rendered here, inside a
+<details> element, so that a reader without JavaScript opens it in place.
+benchmark-details.js moves the body into the dialog below (the schema dialog
+pattern: native <dialog>, Escape, focus trap and focus return) and opens it
+from the summary and from the fragments #details and #details-<section>.
+{% endcomment %}
+<details class="bmc-all-details" id="details" data-benchmark-details>
+    <summary class="mc-edit-button bmc-all-details-control" data-benchmark-details-open aria-haspopup="dialog" aria-controls="bmc-details-dialog">
+        <i class="fa-solid fa-list" aria-hidden="true"></i>
+        All benchmark details
+        <span class="bmc-all-details-count" data-details-count>{{ card.details_documented }} of {{ card.details_total }} documented</span>
+    </summary>
+    <div class="bmc-details-body" data-benchmark-details-body>
+        {% for section in card.sections %}
+            <details class="mc-panel bmc-section" id="details-{{ section.slug }}" data-section="{{ section.slug }}" open>
+                <summary class="bmc-section-title">
+                    <span class="title is-5 mc-panel-title">{{ section.label }}</span>
+                    <span class="mc-empty-summary">{{ section.documented }} of {{ section.total }} documented</span>
+                </summary>
+                {% if section.rows %}
+                    <dl class="mc-specs">
+                        {% for row in section.rows %}{% include "benchmarks/_benchmark_metadata_row.html" %}{% endfor %}
+                    </dl>
+                {% endif %}
+                {% for subsection in section.subsections %}
+                    <h4 class="mc-kicker bmc-subsection-title">{{ subsection.label }}</h4>
+                    <dl class="mc-specs">
+                        {% for row in subsection.rows %}{% include "benchmarks/_benchmark_metadata_row.html" %}{% endfor %}
+                    </dl>
+                {% endfor %}
+            </details>
+        {% endfor %}
+    </div>
+</details>
+
+<dialog id="bmc-details-dialog" class="mc-schema-dialog bmc-details-dialog" aria-labelledby="bmc-details-title" data-benchmark-details-dialog>
+    <div class="mc-schema-heading">
+        <div>
+            <p class="mc-kicker">{{ card.dataset }} &middot; {{ card.template }} benchmark</p>
+            <h2 id="bmc-details-title">All benchmark details</h2>
+            <p class="mc-empty-summary">{{ card.details_documented }} of {{ card.details_total }} documented</p>
+        </div>
+        <div class="bmc-details-actions">
+            <button type="button" class="mc-edit-button" data-details-toggle-all aria-pressed="false">Collapse all</button>
+            {% include "benchmarks/_metadata_actions.html" with model_metadata=benchmark_card.schema schema_only=True %}
+            <form method="dialog"><button type="submit" class="mc-schema-close" autofocus>Close</button></form>
+        </div>
+    </div>
+    <div class="bmc-details-dialog-body" data-benchmark-details-target></div>
+</dialog>

@@ -1,0 +1,53 @@
+#compare-embedding-panel .select,
+#compare-embedding-panel select {
+    display: block;
+    max-width: 100%;
+    width: 100%;
+}
+.compare-embedding-details {
+    margin-top: var(--space-3);
+}
+.compare-embedding-loadings {
+    margin-top: var(--space-2);
+    overflow-x: auto;
+}
+.compare-embedding-loadings table {
+    font-size: var(--text-xs);
+    table-layout: fixed;
+}
+.compare-embedding-loadings th:first-child,
+.compare-embedding-loadings td:first-child {
+    width: 6rem;
+}
+.compare-embedding-loadings th:last-child,
+.compare-embedding-loadings td:last-child {
+    width: 5rem;
+    text-align: right;
+}
+.compare-embedding-loadings meter {
+    display: block;
+    width: 100%;
+}
+.compare-embedding-loadings td {
+    overflow-wrap: anywhere;
+}
+
+.compare-pca-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(54rem, calc(100% - 2rem));
+    max-height: calc(100% - 2rem);
+    margin: auto;
+    padding: var(--frame-pad);
+    overflow: auto;
+    border: 1px solid #ced9d2;
+    border-radius: 6px;
+}
+.compare-pca-dialog::backdrop {
+    background: rgb(0 0 0 / 45%);
+}
+/* The expanded panel is a flex column that scrolls: with the details below it
+   open, the plot keeps at least 60 % of the window height. */
+#compare-embedding-panel.is-expanded-plot .compare-analysis-plot {
+    min-height: 60vh;
+}

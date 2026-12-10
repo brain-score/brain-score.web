@@ -1,0 +1,25 @@
+{% comment %}
+Score distribution of the public models on this benchmark instance (Layout rounds 2 and 5).
+A side box under "Ceiling", with a vertical violin. The values are the scores of the score
+table. The data reaches the script only through json_script; the caption is the text
+alternative of the plot. With fewer than 2 scores there is no distribution, so no box.
+{% endcomment %}
+{% with d=score_distribution %}
+{% if d.n >= 2 %}
+<div class="box model-sidebar-card benchmark-score-violin" data-score-violin>
+    <div class="card-content">
+        <p class="subtitle is-5 model-sidebar-title">Score distribution</p>
+        <figure class="bmc-violin-figure">
+            <div id="benchmark-score-violin" class="bmc-violin" role="img" aria-describedby="benchmark-score-violin-caption"></div>
+            <figcaption id="benchmark-score-violin-caption" class="mc-note" data-violin-caption>
+                <span class="bmc-violin-line">{% if d.is_engineering %}Scores{% else %}Ceiled scores{% endif %} of {{ d.n }} public model score{{ d.n|pluralize }}{% if d.models != d.n %} ({{ d.models }} models){% endif %}.</span>
+                <span class="bmc-violin-line">Median {{ d.median|floatformat:2 }}, min {{ d.min|floatformat:2 }}, max {{ d.max|floatformat:2 }}.</span>
+                {% if d.above_one %}<span class="bmc-violin-line">{{ d.above_one }} score{{ d.above_one|pluralize:" is,s are" }} above 1, drawn at 1.</span>{% endif %}
+                {% if d.below_zero %}<span class="bmc-violin-line">{{ d.below_zero }} score{{ d.below_zero|pluralize:" is,s are" }} below 0, drawn at 0.</span>{% endif %}
+            </figcaption>
+        </figure>
+        {{ d|json_script:"benchmark-score-distribution" }}
+    </div>
+</div>
+{% endif %}
+{% endwith %}

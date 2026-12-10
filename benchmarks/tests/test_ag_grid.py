@@ -696,7 +696,7 @@ class TestFilter:
         "selected_regions, absent_regions, expected_ranks, expected_models, expected_scores",
         [
             (
-                ["V1"], ["V2", "V4", "IT"],
+                ["v1"], ["v2", "v4", "it"],
                 [144, 150, 150, 162, 162],
                 [
                     "alexnet_training_seed_01",
@@ -708,7 +708,7 @@ class TestFilter:
                 ["0.08", "0.07", "0.07", "0.07", "0.07"]
             ),
             (
-                ["IT"], ["V1", "V2", "V4"],
+                ["it"], ["v1", "v2", "v4"],
                 [13, 1, 5, 8, 58],
                 [
                     "convnext_tiny_imagenet_full_seed-0",
@@ -843,7 +843,9 @@ class TestFilter:
         "selected_tasks, absent_tasks, expected_ranks, expected_models, expected_scores",
         [
             (
-                    ["2_way_afc"], [],
+                    # v2 task token (vocabulary BENCHMARK_TOKENS); v1 used "2_way_afc".
+                    # 2afc selects the 14 Ferguson2024 benchmarks and Rajalingham2018-i2n.
+                    ["2afc"], [],
                     [8, 25, 2, 2, 5],
                     [
                         "cvt_cvt-w24-384-in22k_finetuned-in1k_4",

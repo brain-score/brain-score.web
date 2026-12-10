@@ -5,8 +5,7 @@
       "ceiling": 0.576,
       "ceiling_error": 0.00212,
       "version": 1,
-      "benchmark_type": "Federenko.Pereira2018-linear",
-      "meta": 15
+      "benchmark_type": "Federenko.Pereira2018-linear"
     }
   },
   {
@@ -15,8 +14,7 @@
       "ceiling": 0.79,
       "ceiling_error": NaN,
       "version": 1,
-      "benchmark_type": "Kanwisher.Federenko2016-linear",
-      "meta": 16
+      "benchmark_type": "Kanwisher.Federenko2016-linear"
     }
   },
   {
@@ -25,8 +23,7 @@
       "ceiling": 0.88123,
       "ceiling_error": 0.0111,
       "version": 1,
-      "benchmark_type": "Federenko.Blank2014-linear",
-      "meta": 17
+      "benchmark_type": "Federenko.Blank2014-linear"
     }
   },
   {
@@ -35,8 +32,7 @@
       "ceiling": 0.8631810774,
       "ceiling_error": 0.00384253,
       "version": 1,
-      "benchmark_type": "Futrell2018-pearsonr",
-      "meta": 18
+      "benchmark_type": "Futrell2018-pearsonr"
     }
   },
   {
@@ -45,8 +41,7 @@
       "ceiling": 0.66,
       "ceiling_error": NaN,
       "version": 1,
-      "benchmark_type": "HuGathier2018",
-      "meta": 19
+      "benchmark_type": "HuGathier2018"
     }
   },
   {
@@ -55,8 +50,7 @@
       "ceiling": 0.89,
       "ceiling_error": NaN,
       "version": 1,
-      "benchmark_type": "Socher.Merity2016-accuracy",
-      "meta": 20
+      "benchmark_type": "Socher.Merity2016-accuracy"
     }
   }
 ]

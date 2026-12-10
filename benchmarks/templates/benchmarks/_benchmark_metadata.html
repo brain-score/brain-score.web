@@ -1,0 +1,56 @@
+{% comment %}
+Benchmark card (design 7.1, 7.4; Layout rounds 1 to 3). It has the structure of the
+model card (_model_metadata.html): a section with the summary and the key facts
+as an at-a-glance grid; the detailed sections open in a dialog from the end of the
+grid (_benchmark_details.html); the provenance box is in the sidebar
+(_model_metadata_provenance.html). All values come from pull
+requests and are auto-escaped; never mark one safe.
+{% endcomment %}
+{% if benchmark_card.state == 'card' %}
+{% with card=benchmark_card.card %}
+<section class="box model-card-section model-metadata benchmark-card" data-benchmark-card>
+    <div class="mc-heading">
+        {# The short summary is in the banner (Layout round 4); the eyebrow is the h2 of the card. #}
+        <h2 class="mc-kicker bmc-card-heading">Curated metadata &middot; {{ card.template }} benchmark</h2>
+        {% include "benchmarks/_metadata_actions.html" with model_metadata=benchmark_card.schema schema_only=True %}
+    </div>
+
+    {# The status dot of /common/summary stays in the card, after its description. #}
+    {% if card.summary.paragraph %}
+        <div class="mc-panel-lede bmc-summary" data-summary-paragraph>{{ card.summary.paragraph|linebreaksbr }}{% include "benchmarks/_mc_field_dot.html" with source=card.summary.dot %}</div>
+    {% elif card.summary.dot.status == 'probable' or card.summary.dot.status == 'uncertain' %}
+        <div class="mc-note bmc-summary" data-summary-paragraph>Summary in the banner{% include "benchmarks/_mc_field_dot.html" with source=card.summary.dot %}</div>
+    {% endif %}
+    {% if card.version_notice %}
+        <p class="mc-note bmc-version-notice" data-version-notice>{{ card.version_notice }}</p>
+    {% endif %}
+
+    <h3 class="title is-5 mc-panel-title bmc-glance-title">At-a-glance</h3>
+    <dl class="mc-specs bmc-key-facts" data-key-facts>
+        {% for row in card.key_facts %}{% include "benchmarks/_benchmark_metadata_row.html" %}{% endfor %}
+    </dl>
+    {% if card.sections %}{% include "benchmarks/_benchmark_details.html" %}{% endif %}
+    {% if card.verification.undocumented %}
+        <p class="mc-note mc-doc-hint">Dashed <span class="mc-empty">Not stated</span> fields are awaiting curation. A dot marks a probable or uncertain value; open it for its sources.</p>
+    {% endif %}
+</section>
+
+{# On touch screens the sidebar comes after the scores, so the provenance box is shown here. #}
+{% include "benchmarks/_model_metadata_provenance.html" with model_metadata=card provenance_class="is-hidden-desktop" %}
+
+
+{% endwith %}
+{% else %}
+<section class="box model-card-section benchmark-card" data-benchmark-card-empty>
+    <div class="mc-heading">
+        <div>
+            <p class="mc-kicker">Curated metadata</p>
+            <p class="mc-empty-summary bmc-empty-text">No curated metadata for this benchmark.</p>
+        </div>
+        {% if benchmark_card.state == 'minimum' %}{% include "benchmarks/_metadata_actions.html" with model_metadata=benchmark_card.schema schema_only=True %}{% endif %}
+    </div>
+</section>
+{% endif %}
+{% if benchmark_card.schema %}
+    {% include "benchmarks/_model_metadata_schema.html" with model_metadata=benchmark_card.schema schema_kind="benchmark" %}
+{% endif %}

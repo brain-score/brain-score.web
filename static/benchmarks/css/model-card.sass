@@ -12,11 +12,27 @@ $mc-probable: #f0a24b
 $mc-uncertain: #e06666
 $mc-undocumented: #c3cbd9
 
+// ---------- container accent ----------
+// One accent for the card chrome, set for each page by a scope class: models are blue,
+// data (benchmarks) is green. Without a scope the fallback is the green of before.
+// Status colours (verified, probable, uncertain, confidence) never use the accent.
+=mc-accent($color, $text-darken)
+  --mc-accent: #{$color}
+  --mc-accent-soft: #{rgba($color, 0.12)}
+  --mc-accent-line: #{rgba($color, 0.35)}
+  --mc-accent-text: #{darken($color, $text-darken)}
+
+.model-page
+  +mc-accent($brainscore_blue, 25%)  // text 5.2:1 on the soft background
+
+.benchmark-page
+  +mc-accent($brainscore_green, 18%)  // unchanged from before
+
 // ---------- shared card chrome ----------
 
 .model-card-section
   border: 1px solid $mc-border
-  border-top: 3px solid $brainscore_green
+  border-top: 3px solid var(--mc-accent, #{$brainscore_green})
   border-radius: 10px
   box-shadow: 0 1px 3px rgba(0, 27, 54, 0.06)
   padding: 1.5rem
@@ -386,7 +402,7 @@ $mc-undocumented: #c3cbd9
 
 .model-sidebar-card
   border: 1px solid $mc-border
-  border-top: 3px solid $brainscore_green
+  border-top: 3px solid var(--mc-accent, #{$brainscore_green})
   border-radius: 10px
   box-shadow: 0 1px 3px rgba(0, 27, 54, 0.06)
 
@@ -488,7 +504,7 @@ $mc-undocumented: #c3cbd9
 
   .mc-lineage-current
     &::before
-      background: $brainscore_green
+      background: var(--mc-accent, #{$brainscore_green})  // marks this model
 
     strong
       color: $brainscore_gray4
@@ -576,6 +592,8 @@ $mc-undocumented: #c3cbd9
     outline: 2px solid $brainscore_sky
     outline-offset: 3px
 
+  // The old layout of a model-page page outside the frame (the metadata preview); the
+  // model and benchmark pages use the frame (_frame.sass).
   @media screen and (max-width: 1024px)
     .content-container, .content-container.sidebar-collapsed
       width: calc(100% - 104px)
@@ -594,14 +612,14 @@ $mc-undocumented: #c3cbd9
       width: 100%
       max-width: none
       padding: 0
-    .banner.box.gradient
+    .content-container .banner.box.gradient
       width: 100%
       margin-left: 0
     .mc-hero-stat
       max-width: 100%
     .mc-heading, .mc-facts > div, .mc-lineage-related li
       flex-wrap: wrap
-    .model-card-section
+    .content-container .model-card-section
       padding: 1rem
     .mc-lineage-related-name
       flex-basis: 100%
@@ -670,6 +688,10 @@ $mc-undocumented: #c3cbd9
 .mc-schema-trigger
   font-family: inherit
   cursor: pointer
+  // The Schema v2.0 badge names the card's own schema, so it takes the page accent.
+  background: var(--mc-accent-soft, #{rgba($brainscore_green, 0.12)})
+  color: var(--mc-accent-text, #{darken($brainscore_green, 18%)})
+  border-color: var(--mc-accent-line, #{rgba($brainscore_green, 0.35)})
   &:hover
     text-decoration: underline
   &:focus-visible
@@ -989,3 +1011,297 @@ body:has(.mc-metadata-editor-dialog[open])
       float: none
       display: block
       margin: 4px 0 0 16px
+
+// ---------- benchmark card (benchmark.html + _benchmark_metadata*.html) ----------
+// The benchmark card uses the model card classes (.model-card-section, .mc-specs,
+// .mc-panel, .mc-field-dot, .mc-empty, .mc-verification-*); only the parts that
+// the model card has no class for are here.
+
+.mc-overall-confidence
+  display: flex
+  align-items: center
+  gap: 0.5rem
+  font-size: 0.85rem
+  font-weight: 600
+  color: $brainscore_gray4
+  margin-bottom: 0.75rem
+
+.mc-badge
+  &.is-confidence-medium
+    background: rgba($mc-probable, 0.12)
+    color: darken($mc-probable, 22%)
+    border-color: rgba($mc-probable, 0.45)
+  &.is-confidence-low
+    background: rgba($mc-uncertain, 0.1)
+    color: darken($mc-uncertain, 18%)
+    border-color: rgba($mc-uncertain, 0.4)
+
+.benchmark-card
+  .bmc-headline
+    font-size: 1.05rem
+    font-weight: 600
+    color: $brainscore_gray4
+    margin-bottom: 0.5rem
+
+  .bmc-summary
+    margin-bottom: 1rem
+
+  .bmc-version-notice
+    margin: 0 0 1rem
+
+  .bmc-glance-title
+    margin: 0.5rem 0 0.25rem
+
+.benchmark-card
+  .mc-specs dd
+    overflow-wrap: anywhere
+
+  .bmc-na-text
+    color: $mc-label
+    font-size: 0.85em
+
+  .bmc-link
+    display: inline-block
+    margin-left: 0.35rem
+    font-size: 0.8rem
+
+  .bmc-tags
+    display: inline-flex
+    flex-wrap: wrap
+    gap: 0.25rem
+    margin-left: 0.35rem
+
+  .bmc-brainscore
+    margin-top: 0.25rem
+
+  .bmc-brainscore-mark
+    font-weight: 600
+    color: darken($mc-probable, 22%)
+
+  .bmc-access
+    margin-top: 0.35rem
+
+    .bmc-access-title
+      margin-bottom: 0.1rem
+
+    .mc-facts > div
+      padding: 0.05rem 0
+      font-size: 0.8rem
+
+      dt
+        text-transform: none
+        letter-spacing: normal
+        font-size: inherit
+        font-weight: 600
+        color: $brainscore_gray4
+        margin-bottom: 0
+
+      dd
+        font-size: inherit
+
+  .bmc-detail
+    margin-top: 0.25rem
+    font-size: 0.8rem
+
+    > summary
+      cursor: pointer
+      color: $mc-label
+      font-size: 0.75rem
+      list-style: none
+
+      &::-webkit-details-marker
+        display: none
+
+      &::before
+        content: "\229E"
+        margin-right: 0.3rem
+
+      &:hover
+        color: $brainscore_sky
+
+    &[open] > summary::before
+      content: "\229F"
+
+    .bmc-detail-status
+      margin: 0.35rem 0 0
+
+    .bmc-description, .bmc-note
+      margin: 0.35rem 0
+      color: darken($mc-label, 12%)
+
+    .bmc-sources
+      margin: 0.25rem 0 0 1rem
+      list-style: disc
+      color: darken($mc-label, 12%)
+
+  .mc-tag
+    &.is-verified
+      color: darken($mc-verified, 18%)
+      border-color: rgba($mc-verified, 0.45)
+    &.is-probable
+      color: darken($mc-probable, 22%)
+      border-color: rgba($mc-probable, 0.55)
+    &.is-uncertain
+      color: darken($mc-uncertain, 18%)
+      border-color: rgba($mc-uncertain, 0.55)
+
+.benchmark-card
+  .bmc-section
+    margin-bottom: 0.75rem
+
+    > summary
+      display: flex
+      flex-wrap: wrap
+      align-items: baseline
+      justify-content: space-between
+      gap: 0.25rem 0.75rem
+      cursor: pointer
+      list-style: none
+
+      &::-webkit-details-marker
+        display: none
+
+      .mc-panel-title
+        margin-bottom: 0
+
+      .mc-panel-title::before
+        content: "\229E"
+        margin-right: 0.4rem
+        color: $mc-label
+
+      .mc-empty-summary
+        margin-bottom: 0
+
+    &[open] > summary
+      margin-bottom: 0.5rem
+
+      .mc-panel-title::before
+        content: "\229F"
+
+    > summary:focus-visible
+      outline: 2px solid $brainscore_sky
+      outline-offset: 3px
+
+  .bmc-subsection-title
+    margin: 0.85rem 0 0
+
+// Score distribution of the benchmark page: the plot height is reserved, so the page does not jump.
+.benchmark-score-violin
+  .bmc-violin-figure
+    margin: 0
+
+  // The same heights as the Plotly layout, so the box does not move when the plot loads.
+  .bmc-violin
+    height: 380px
+    width: 100%
+
+    // Below 769 px the side column drops under the main column and the box is full width:
+    // cap the plot width so that the vertical violin does not become wide and flat.
+    @media screen and (max-width: 768px)
+      height: 340px
+      max-width: 22rem
+      margin: 0 auto
+
+  .mc-note
+    margin-top: 0.5rem
+    font-size: 0.8rem
+    line-height: 1.45
+
+  .bmc-violin-line
+    display: block
+
+
+// "All benchmark details" (Layout round 3): a control at the end of the at-a-glance
+// grid; without JavaScript it opens in place, with it the body moves into the dialog.
+.benchmark-card
+  .bmc-all-details
+    margin-top: 1rem
+
+    > summary
+      list-style: none
+      cursor: pointer
+      max-width: 100%
+      white-space: normal
+      height: auto
+      text-align: left
+      font-size: 0.8rem
+      padding: 0.35rem 0.85rem
+
+      &::-webkit-details-marker
+        display: none
+
+      &:focus-visible
+        outline: 2px solid $brainscore_sky
+        outline-offset: 3px
+
+    .bmc-all-details-count
+      font-weight: 400
+      color: $mc-label
+      margin-left: 0.25rem
+
+    &[open] > .bmc-details-body
+      margin-top: 1rem
+
+body.benchmark-page:has(dialog.mc-schema-dialog[open])
+  overflow: hidden
+
+.bmc-details-dialog
+  width: min(1040px, calc(100vw - 2rem))
+  padding-top: 0
+
+  .mc-schema-heading
+    position: sticky
+    top: 0
+    z-index: 2
+    background: white
+    padding: 1.25rem 0 0.75rem
+    border-bottom: 1px solid $mc-border
+    margin-bottom: 1rem
+
+    h2
+      margin: 0
+    .mc-kicker, .mc-empty-summary
+      margin: 0
+
+  // A fragment such as #details-recording scrolls its section below the sticky header.
+  .bmc-section
+    scroll-margin-top: 9rem
+
+  .bmc-details-actions
+    display: flex
+    flex-wrap: wrap
+    align-items: center
+    justify-content: flex-end
+    gap: 0.5rem
+
+  @media screen and (max-width: 768px)
+    width: 100vw
+    max-width: 100vw
+    height: 100dvh
+    max-height: 100dvh
+    margin: 0
+    border-radius: 0
+    border: 0
+    padding: 0 1rem 1rem
+
+    .mc-schema-heading
+      flex-direction: column
+      gap: 0.5rem
+
+    .bmc-details-actions
+      justify-content: flex-start
+
+// Layout round 4: the short summary under the banner title; the eyebrow is the card h2.
+.benchmark-banner-summary
+  margin: -0.5rem 0 1rem
+  max-width: 60rem
+  color: white
+  font-size: 1.1rem
+  font-weight: 600
+  line-height: 1.4
+  text-shadow: 0 1px 2px rgba(0, 27, 54, 0.45)
+  overflow-wrap: anywhere
+
+.benchmark-card
+  .bmc-card-heading
+    margin: 0

@@ -174,7 +174,8 @@ SELECT
   -- For leaves, take the ceiling from the instance; if missing, default to 'X'
   COALESCE(bi.ceiling::text, 'X') AS ceiling,
   bi.ceiling_error,
-  bi.meta_id,
+  -- Placeholder for code deployed before 0036; removed by 0037.
+  NULL::integer AS meta_id,
   -- Aggregate the immediate children from our benchmark children view.
   bc.children,
   -- Build the parent JSON object using the parent identifier from BenchmarkType.
@@ -236,37 +237,31 @@ SELECT
           t.identifier
   END AS short_name,
   bi.id AS benchmark_id,
--- JSONB columns for data_meta, metric_meta, stimuli_meta
-jsonb_build_object(
-    'benchmark_type', bdm.benchmark_type,
-    'task', bdm.task,
-    'region', bdm.region,
-    'hemisphere', bdm.hemisphere,
-    'num_recording_sites', bdm.num_recording_sites,
-    'duration_ms', bdm.duration_ms,
-    'species', bdm.species,
-    'datatype', bdm.datatype,
-    'num_subjects', bdm.num_subjects,
-    'pre_processing', bdm.pre_processing,
-    'brainscore_link', bdm.brainscore_link,
-    'data_publicly_available', bdm.data_publicly_available,
-    'extra_notes', bdm.extra_notes
-  ) AS benchmark_data_meta,
-  jsonb_build_object(
-    'type', bmm.type,
-    'reference', bmm.reference,
-    'public', bmm.public,
-    'brainscore_link', bmm.brainscore_link,
-    'extra_notes', bmm.extra_notes
-  ) AS benchmark_metric_meta,
-  jsonb_build_object(
-    'num_stimuli', bsm.num_stimuli,
-    'datatype', bsm.datatype,
-    'stimuli_subtype', bsm.stimuli_subtype,
-    'total_size_mb', bsm.total_size_mb,
-    'brainscore_link', bsm.brainscore_link,
-    'extra_notes', bsm.extra_notes
-  ) AS benchmark_stimuli_meta
+  -- Placeholders for code deployed before 0036; removed by 0037.
+  NULL::jsonb AS benchmark_data_meta,
+  NULL::jsonb AS benchmark_metric_meta,
+  NULL::jsonb AS benchmark_stimuli_meta,
+  -- v2 benchmark metadata record: typed columns only, never `fields`.
+  -- NULL when no record joins, so no record differs from a minimum record.
+  CASE WHEN bmd.id IS NOT NULL THEN jsonb_build_object(
+    'identifier', bmd.identifier,
+    'score_identifier', bmd.score_identifier,
+    'template', bmd.template,
+    'dataset', bmd.dataset,
+    'card_version', bmd.card_version,
+    'summary', bmd.summary,
+    'overall_confidence', bmd.overall_confidence,
+    'has_card', bmd.has_card,
+    'data_public', bmd.data_public,
+    'recorded_data_access', bmd.recorded_data_access,
+    'stimulus_access', bmd.stimulus_access,
+    'brainscore_access', bmd.brainscore_access,
+    'species', bmd.species,
+    'brain_region', bmd.brain_region,
+    'tasks', bmd.tasks,
+    'stimulus_count', bmd.stimulus_count,
+    'recording_sites', bmd.recording_sites
+  ) END AS benchmark_metadata
 FROM mv_benchmark_tree t
 JOIN mv_leaf_status ls ON t.identifier = ls.benchmark_identifier
 LEFT JOIN mv_latest_benchmark_instance li
@@ -281,12 +276,9 @@ LEFT JOIN mv_benchmark_children bc
   ON t.identifier = bc.parent_id
 LEFT JOIN brainscore_reference br
   ON t.reference_id = br.id
-LEFT JOIN brainscore_benchmark_data_meta bdm
-  ON bdm.id = bi.data_meta_id
-LEFT JOIN brainscore_benchmark_metric_meta bmm
-  ON bmm.id = bi.metric_meta_id
-LEFT JOIN brainscore_benchmark_stimuli_meta bsm
-  ON bsm.id = bi.stimuli_meta_id;
+LEFT JOIN brainscore_benchmark_metadata bmd
+  ON lower(bmd.domain) = lower(t.domain)
+ AND lower(coalesce(bmd.score_identifier, bmd.identifier)) = lower(t.identifier);
 
 
 
@@ -648,7 +640,6 @@ SELECT
   fbc.overall_order,
   fbc.root_parent,
   fbc.parent,
-  fbc.meta_id,
   fbc.ceiling,
   fbc.ceiling_error,
   fbc.children,
@@ -950,7 +941,6 @@ SELECT
   b.overall_order,
   b.root_parent,
   b.parent,
-  b.meta_id,
   b.ceiling,
   b.ceiling_error,
   b.children,
@@ -1032,7 +1022,6 @@ WITH score_with_value AS (
             WHEN ms.is_leaf THEN b.score_raw
             ELSE ms.score_raw
         END AS score_raw_value,
-        to_jsonb(bm) AS meta,
         -- Version timeline data for wayback machine
         vt.valid_from AS version_valid_from,
         vt.valid_to AS version_valid_to,
@@ -1041,8 +1030,6 @@ WITH score_with_value AS (
     LEFT JOIN mv_base_scores_fixed_engineering b
            ON b.benchmark_id = ms.benchmark_id
           AND b.model_id     = ms.model_id
-    LEFT JOIN brainscore_benchmarkmeta bm
-           ON bm.id = ms.meta_id
     -- Join version timeline for leaf benchmarks (parents don't have versions)
     LEFT JOIN mv_version_timeline vt
            ON vt.benchmark_type_id = ms.benchmark_identifier

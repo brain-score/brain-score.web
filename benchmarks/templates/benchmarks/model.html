@@ -1,4 +1,4 @@
-{% extends "benchmarks/components/app-view.html" %}
+{% extends "benchmarks/components/frame-view.html" %}
 {% load static %}
 {% block third_party_viz_libs %}
     <script defer src="https://cdn.plot.ly/plotly-3.3.0.min.js" integrity="sha256-bO3dS6yCpk9aK4gUpNELtCiDeSYvGYnK7jFI58NQnHI=" crossorigin="anonymous"></script>
@@ -183,7 +183,7 @@
 
 {# Center content #}
 {% block content %}
-    <section class="individual_model container center">
+    <section class="individual_model">
         <div class="content box model-card-section model-card-scores">
             {# Scores #}
             <div class="mc-heading">
@@ -277,12 +277,7 @@
                                                 {% if meta %}
                                                     <div>
                                                             <span>
-                                                                {% if meta.number_of_recording_sites %}
-                                                                    recordings from
-                                                                    {{ meta.number_of_recording_sites }}
-                                                                    sites in
-                                                                    {{ meta.recording_sites }}
-                                                                {% endif %}
+                                                                {% include "benchmarks/_benchmark_recording_sentence.html" %}
                                                                 {% if meta.behavioral_task %}
                                                                     {{ meta.behavioral_task }} task
                                                                 {% endif %}
@@ -384,7 +379,7 @@ model.look_at(...)</pre>
         {% include "benchmarks/_model_metadata_intended_use.html" %}
 
         {# BERG info box #}
-        <div class="box" id="berg-box">
+        <div class="box model-card-section" id="berg-box">
             <h2 class="title is-3 mc-title">
                 Brain Encoding Response Generator (BERG)
             </h2>
@@ -408,7 +403,7 @@ model.look_at(...)</pre>
         {% if model.domain == 'vision' %}{% include "benchmarks/_model_trend_panel.html" %}{% endif %}
 
         {# Benchmarks bibtex #}
-        <div class="box">
+        <div class="box model-card-section model-bibtex">
             <h2 class="title is-3 mc-title">
             <span class="want_to_click collapsible_control is_collapsible"
                   data-initial="hidden" data-target="bibtex_collapsible"></span>

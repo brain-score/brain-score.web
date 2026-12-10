@@ -1,0 +1,20 @@
+{# One dataset tile. All record text is autoescaped; the filter script reads only the data attributes. #}
+<article class="explore-tile kind-{{ family.kind }}" id="tile-{{ family.slug }}" data-explore-tile
+         data-panel="{{ family.slug }}" data-kind="{{ family.kind }}" data-species="{{ family.species }}"
+         data-n="{{ family.n }}" data-search="{{ family.search }}">
+    <div class="explore-tile-top">
+        <span class="explore-type">{{ family.kind_label }}</span>
+        <a class="explore-open" href="#{{ family.slug }}" data-explore-open aria-controls="{{ family.slug }}">{{ family.button }} <span class="caret" aria-hidden="true">&#9662;</span></a>
+    </div>
+    <h3>{{ family.title }}{% if family.aka %} <span class="aka">{{ family.aka }}</span>{% endif %}</h3>
+    {% if family.citation %}<div class="explore-cite"><span>{{ family.citation }}</span>{% if family.citation_note %} <span class="explore-cite-note">{{ family.citation_note }}</span>{% endif %}</div>{% endif %}
+    <div class="explore-ident">{{ family.ident }}</div>
+    {% if family.summary %}<p class="explore-summary">{{ family.summary }}</p>{% endif %}
+    {% if family.chips %}
+    <div class="explore-chips">
+        {% for chip in family.chips %}<span class="explore-chip {{ chip.css }}" title="{{ chip.title }}">{{ chip.text }}</span>{% endfor %}
+    </div>
+    {% elif not family.curated %}
+    <span class="explore-empty">No curated metadata</span>
+    {% endif %}
+</article>

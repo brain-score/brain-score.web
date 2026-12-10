@@ -90,6 +90,7 @@
     function stabilityPoint(payload, options, date) {
         var resolved = dashboardCore.resolveCohort(payload, {
             asOfDate: date,
+            metadataFilters: options.metadataFilters || {},
             minimumCompleteness: options.minimumCompleteness || 0,
             comparisonBenchmarkIds: [options.firstBenchmarkId, options.secondBenchmarkId]
         });
@@ -371,7 +372,8 @@
             var nextKey = [
                 selected.firstBenchmarkId,
                 selected.secondBenchmarkId,
-                state.minimumCompleteness
+                state.minimumCompleteness,
+                JSON.stringify(state.metadataFilters || {})
             ].join('|');
             if (nextKey === seriesKey) {
                 draw();
@@ -386,7 +388,8 @@
             buildStabilitySeriesIncrementally(payload, {
                 firstBenchmarkId: selected.firstBenchmarkId,
                 secondBenchmarkId: selected.secondBenchmarkId,
-                minimumCompleteness: state.minimumCompleteness
+                minimumCompleteness: state.minimumCompleteness,
+                metadataFilters: state.metadataFilters
             }, schedule, function () {
                 return generation !== buildGeneration;
             }).then(function (series) {

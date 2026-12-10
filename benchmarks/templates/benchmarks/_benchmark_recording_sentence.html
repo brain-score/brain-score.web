@@ -1,0 +1,2 @@
+{% comment %}Recording sentence of a benchmark row on the model page (design 7.3).
+meta.number_of_recording_sites has its unit; meta.recording_sites is the region label.{% endcomment %}{% if meta.number_of_recording_sites and meta.recording_sites %}recordings from {{ meta.number_of_recording_sites }} in {{ meta.recording_sites }}{% elif meta.recording_sites %}recordings in {{ meta.recording_sites }}{% elif meta.number_of_recording_sites %}recordings from {{ meta.number_of_recording_sites }}{% endif %}

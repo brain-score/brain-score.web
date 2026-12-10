@@ -4,6 +4,7 @@ from decimal import Decimal
 from typing import Any, Dict, List
 
 from benchmarks.models import FinalBenchmarkContext, FinalModelContext
+from benchmarks.model_metadata.architecture import get_compare_metadata
 
 _logger = logging.getLogger(__name__)
 
@@ -197,6 +198,7 @@ def _build_compare_dashboard_payload(
             "display_domain": domain_map.get(benchmark.identifier, "Unknown"),
         })
 
+    compare_metadata = get_compare_metadata(domain) if models else {}
     model_payload = []
     for model in models:
         serialized_scores: Dict[str, List[Dict[str, Any]]] = {}
@@ -247,8 +249,12 @@ def _build_compare_dashboard_payload(
 
             serialized_scores[type_id] = sorted(versions, key=lambda item: item["version"])
 
+        metadata = compare_metadata.get((model.name or "").strip().casefold(), {})
         model_payload.append({
             "id": model.model_id,
+            "architecture_family": None,
+            **metadata,
+            "architecture_source": "metadata_record" if metadata.get("architecture_family") else None,
             "name": model.name,
             "rank": getattr(model, "rank", None),
             "submission_timestamp": _isoformat(getattr(model, "timestamp", None)),

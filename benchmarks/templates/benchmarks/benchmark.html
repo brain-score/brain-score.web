@@ -1,12 +1,16 @@
-{% extends "benchmarks/components/app-view.html" %}
+{% extends "benchmarks/components/frame-view.html" %}
 {% load static %}
+{% block body_class %}model-page benchmark-page{% endblock %}
+{% block third_party_viz_libs %}
+    <script defer src="https://cdn.plot.ly/plotly-3.3.0.min.js" integrity="sha256-bO3dS6yCpk9aK4gUpNELtCiDeSYvGYnK7jFI58NQnHI=" crossorigin="anonymous"></script>
+{% endblock %}
 
 {% block page_title %}Brain-Score - {{ benchmark.benchmark_type.identifier }}{% endblock %}
 
 {% block og_title %}{{ benchmark.benchmark_type.identifier }} -  Benchmark{% endblock %}
 {% block twitter_title %}{{ benchmark.benchmark_type.identifier }} - Benchmark{% endblock %}
 
-{% block meta_description %}Brain-Score {{ benchmark.benchmark_type.domain }} benchmark {{ benchmark.benchmark_type.identifier }}.{% if benchmark.meta and benchmark.meta.number_of_stimuli %} {{ benchmark.meta.number_of_stimuli }} stimuli.{% endif %}{% endblock %}
+{% block meta_description %}Brain-Score {{ benchmark.benchmark_type.domain }} benchmark {{ benchmark.benchmark_type.identifier }}.{% if benchmark_card.record.stimulus_count %} {{ benchmark_card.record.stimulus_count }} stimuli.{% endif %}{% endblock %}
 {% block og_description %}Brain-Score {{ benchmark.benchmark_type.domain }} benchmark {{ benchmark.benchmark_type.identifier }}. Compare model scores and view stimulus samples.{% endblock %}
 {% block twitter_description %}Brain-Score {{ benchmark.benchmark_type.domain }} benchmark {{ benchmark.benchmark_type.identifier }}.{% endblock %}
 
@@ -14,6 +18,10 @@
 
 {% block banner %}
     <h1 class="title">{{ benchmark.benchmark_type.identifier }}</h1>
+    {# Short summary of the curated card (/common/summary), as text; none without a card. #}
+    {% if benchmark_card.state == 'card' and benchmark_card.card.summary.headline %}
+        <p class="benchmark-banner-summary" data-banner-summary>{{ benchmark_card.card.summary.headline }}</p>
+    {% endif %}
     <p>
         {# Paper #}
         {% if reference_identifier %}
@@ -40,9 +48,12 @@
 
 {# Right-hand info #}
 {% block info_section %}
-    <div class="box">
+    {% if benchmark_card.state == 'card' %}
+        {% include "benchmarks/_model_metadata_provenance.html" with model_metadata=benchmark_card.card provenance_class="is-hidden-touch" %}
+    {% endif %}
+    <div class="box model-sidebar-card">
         <div class="card-content">
-            <p class="subtitle is-5">
+            <p class="subtitle is-5 model-sidebar-title">
                 Ceiling
             </p>
             {% if benchmark.ceiling %}
@@ -54,28 +65,14 @@
         </div>
     </div>
 
-    <div class="box">
+    {# score distribution: a side box under the ceiling (Layout round 5) #}
+    {% include "benchmarks/_benchmark_score_violin.html" %}
+
+    <div class="box model-sidebar-card">
         <div class="card-content">
-            <p class="subtitle is-5">
+            <p class="subtitle is-5 model-sidebar-title">
                 Data: {{ data_identifier }}
             </p>
-            <span>
-                {# Stimuli #}
-                {% if benchmark.meta and benchmark.meta.number_of_stimuli %}
-                    {{ benchmark.meta.number_of_stimuli }} stimuli
-                {% endif %}
-
-                {# Brain/behavior data #}
-                {% if benchmark.meta and benchmark.meta.number_of_recording_sites %}
-                    recordings from
-                    {{ benchmark.meta.number_of_recording_sites }}
-                    sites in
-                    {{ benchmark.meta.recording_sites }}
-                {% endif %}
-                {% if benchmark.meta and benchmark.meta.behavioral_task %}
-                    {{ benchmark.meta.behavioral_task }} task
-                {% endif %}
-            </span>
             <button class="button">
                 <a href="https://github.com/search?q=repo%3Abrain-score%2F{{ benchmark.benchmark_type.domain }}%20{{ data_identifier }}&type=code"
                    target="_blank">
@@ -85,9 +82,9 @@
         </div>
     </div>
 
-    <div class="box">
+    <div class="box model-sidebar-card">
         <div class="card-content">
-            <p class="subtitle is-5">
+            <p class="subtitle is-5 model-sidebar-title">
                 Metric: {{ metric_identifier }}
             </p>
             <button class="button">
@@ -103,28 +100,14 @@
 
 {# Center content #}
 {% block content %}
-    {# image samples #}
-    <div class="box">
-        <h3 id="scores" class="title is-3">Sample stimuli</h3>
-        <div class="content samples_container is-overflow-wrap" id="samples-container">
-            {% for sample in '0123456789'|make_list %}
-                <img class="stimulus_sample"
-                     src="/static/benchmarks/img/benchmark_samples/{{ versioned_benchmark_identifier }}/{{ sample }}.png"
-                     alt="sample {{ sample }}"
-                     onerror="this.style.display='none'; this.dataset.failed='true';
-                              if(document.querySelectorAll('.stimulus_sample[data-failed=true]').length
-                                 === document.querySelectorAll('.stimulus_sample').length) {
-                                  document.getElementById('samples-unavailable').style.display='block';
-                              }"/>
-            {% endfor %}
-            <p id="samples-unavailable" style="display:none; color:#888;">
-                Sample stimuli cannot be displayed publicly for this benchmark.
-            </p>
-        </div>
-    </div>
+    {# sample stimuli first, only when files exist (checked in the view) #}
+    {% include "benchmarks/_benchmark_samples.html" %}
+
+    {# curated benchmark metadata #}
+    {% include "benchmarks/_benchmark_metadata.html" %}
 
     {# Usage #}
-    <div class="box">
+    <div class="box model-card-section benchmark-usage">
         <h4 class="subtitle is-4">
             How to use
         </h4>
@@ -153,7 +136,7 @@ score = benchmark(my_model)</pre>
     </div>
 
     {# Scores #}
-    <div class="">
+    <div class="box model-card-section benchmark-scores-section">
         <div class="columns mb-0">
             <div class="column">
                 <h3 id="scores" class="title is-3">Model scores</h3>
@@ -189,7 +172,7 @@ score = benchmark(my_model)</pre>
     </div>
 
     {# bibtex #}
-    <div class="box">
+    <div class="box model-card-section benchmark-bibtex">
         <h2 class="subtitle is-4">
             Benchmark bibtex
         </h2>
@@ -197,4 +180,8 @@ score = benchmark(my_model)</pre>
             <pre class="mt-0">{{ reference_bibtex }}</pre>
         </div>
     </div>
+    {# opens the schema dialog of the card headers #}
+    <script src="{% static 'benchmarks/js/model-card.js' %}"></script>
+    <script defer src="{% static 'benchmarks/js/benchmark-violin.js' %}"></script>
+    <script defer src="{% static 'benchmarks/js/benchmark-details.js' %}"></script>
 {% endblock %}
