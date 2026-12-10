@@ -8,6 +8,8 @@ The card reads the record table directly, not the view: the benchmark page has
 no page cache, so a published change shows at once.
 """
 
+import re
+
 from django.db.models.functions import Coalesce, Lower
 
 from benchmarks.model_metadata.repository import SCHEMA_VERSION
@@ -36,6 +38,11 @@ UNITS = {
     '/stimulus_presentation/visual_degrees': 'degrees',
     '/stimulus_presentation/presentation_duration': 'ms',
 }
+# A description that starts with one of these phrases says only that the value is missing,
+# unless it is long (``INFORMATIVE_LENGTH``) or has a second sentence.
+MISSING_PHRASES = tuple(text.lower() for text in MISSING_TEXT.values()) + (
+    'n/a', 'not available', 'unknown', 'none')
+INFORMATIVE_LENGTH = 80
 # The model card counts these statuses; anything else counts as undocumented.
 COUNTED_STATUSES = ('verified', 'probable', 'uncertain')
 
@@ -77,6 +84,40 @@ def _display(path, field):
         unit = field.get('unit') if path == '/recording/number_of_neurons_or_sites' else UNITS.get(path)
         return _number(value) + (f' {unit}' if unit else '')
     return str(value)
+
+
+def _fold(text):
+    return ' '.join(str(text).split()).casefold() if text is not None else ''
+
+
+def _bare(text):
+    """``text`` without punctuation and spaces: what is left when a repeat is taken out."""
+    return re.sub(r'[\W_]+', '', text)
+
+
+def description_adds_nothing(description, value, na_text=None):
+    """True when a row description gives no information beyond the row itself.
+
+    After trim and case-fold, a description adds nothing when
+    (a) it is a missing-value text: it starts with a phrase of ``MISSING_PHRASES``
+        (``Not stated (computed at runtime)``, ``N/A (electrophysiology, not MRI)``),
+        is at most ``INFORMATIVE_LENGTH`` characters long and has no second sentence; or
+    (b) it repeats the shown value or the not-applicable text: it equals it, is contained
+        in it, or is nothing but it plus punctuation.
+    The card then shows no fold-out for it; the published entry keeps the description.
+    """
+    text = _fold(description)
+    if not _bare(text):
+        return True
+    for shown in (_fold(value), _fold(na_text)):
+        if shown and (text in shown or not _bare(text.replace(shown, ''))):
+            return True
+    for phrase in MISSING_PHRASES:
+        if text.startswith(phrase) and not _bare(text[len(phrase):len(phrase) + 1]):
+            short = len(text) <= INFORMATIVE_LENGTH
+            one_sentence = not re.search(r'[.;!?]\s+\S', text)
+            return short and one_sentence
+    return False
 
 
 def _source_names(sources):
@@ -147,6 +188,8 @@ def _row(path, field, label=None):
             'parts': [{'label': label, 'value': access_label(access.get(key))}
                       for key, label in ACCESS_LABELS],
         }
+    if row['description'] and description_adds_nothing(row['description'], row['value'], row['na_text']):
+        row['description'] = None
     # The sources are in the Sources section of the details dialog, and the curation note
     # stays in the published entry: the card shows the confidence dots, not the notes.
     row['has_detail'] = bool(row['description'])

@@ -635,6 +635,26 @@ class BenchmarkCardPageTests(TestCase):
                 self.assertEqual('class="mc-field-dot"' in row, status == 'probable')
         self.assertIn('class="mc-field-dot"', self.row(html, '/common/dataset'))
 
+    def test_missing_value_description_has_no_fold_out(self):
+        # The owner's example: a runtime-only ceiling whose description only says it is missing.
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardSources2026.V1-pls')
+        record.fields['/reliability/ceiling/ceiling_value'] = {
+            'value': None, 'missing': 'runtime_only', 'status': 'uncertain',
+            'description': 'Not stated (computed at runtime)', 'brainscore': None, 'unit': None,
+            'tags': [], 'note': None, 'sources': [{'name': 'dataset_paper', **PAPER}]}
+        record.save()
+        html = self.page('W2CardSources2026.V1-pls')
+        row = self.row(html, '/reliability/ceiling/ceiling_value')
+        self.assertIn('Runtime only', row)
+        self.assertNotIn('class="bmc-detail"', row)
+        self.assertNotIn('computed at runtime', row)
+        self.assertIn('class="mc-field-dot is-uncertain"', row)
+        self.assertIn('data-row-status><span class="mc-tag is-uncertain" data-status-word="uncertain">Uncertain', row)
+        # An informative description stays in its fold-out.
+        field_strength = self.row(html, '/recording/field_strength')
+        self.assertIn('<summary>Description</summary>', field_strength)
+        self.assertIn('No magnet is used in electrophysiology.', field_strength)
+
     def test_sources_section_lists_each_source_once_after_the_fields(self):
         html = self.page('W2CardSources2026.V1-pls')
         section = self.sources_section(html)
@@ -760,6 +780,45 @@ class BenchmarkContextViewTests(TestCase):
         regions = json.loads(context['filter_options'])['benchmark_regions']
         self.assertIn({'value': 'v1', 'label': 'V1'}, regions)
         cache.clear()
+
+
+class DescriptionRuleTests(SimpleTestCase):
+    """``description_adds_nothing`` and the row fold-out, without a database or core."""
+
+    def test_description_equal_to_the_value_has_no_fold_out(self):
+        row = card_module._row('/recording/modality', stored_field('Utah array', description='Utah array.'))
+        self.assertEqual(row['value'], 'Utah array')
+        self.assertIsNone(row['description'])
+        self.assertFalse(row['has_detail'])
+        self.assertEqual(row['status_label'], 'Verified')
+
+    def test_informative_description_stays(self):
+        # Real descriptions of vision master.
+        row = card_module._row('/recording/brain_region',
+                               stored_field('v1', description='V1 (retinotopy V1v + V1d), bilateral'))
+        self.assertTrue(row['has_detail'])
+        self.assertEqual(row['detail_label'], 'Description')
+        long_none = ('None: train and test images are disjoint within each split (same sites in both; '
+                     'stratified so all objects appear in train and test)')
+        self.assertFalse(card_module.description_adds_nothing(long_none, 'None'))
+        self.assertFalse(card_module.description_adds_nothing(
+            'Not stated (computed at runtime). Smoke-test notebook output shows 0.5586.', 'Runtime only'))
+        self.assertFalse(card_module.description_adds_nothing(
+            'No magnet is used in electrophysiology.', 'N/A (electrophysiology)', 'N/A (electrophysiology)'))
+
+    def test_rule_cases(self):
+        hides = card_module.description_adds_nothing
+        self.assertTrue(hides('Not stated (computed at runtime)', 'Runtime only'))
+        self.assertTrue(hides('N/A (electrophysiology, not MRI)', 'N/A (electrophysiology)'))
+        self.assertTrue(hides('  none (no Spearman-Brown)  ', 'None'))
+        self.assertTrue(hides('Unknown', 'Not stated'))
+        self.assertTrue(hides('V1', 'V1 (retinotopy)'))  # contained in the value
+        self.assertTrue(hides('(N/A (electrophysiology))', 'Not applicable', 'N/A (electrophysiology)'))
+        self.assertFalse(hides('Nonetheless the paper reports 4 subjects', 'Not stated'))  # whole words only
+        self.assertTrue(hides('', 'V1'))
+        limit = card_module.INFORMATIVE_LENGTH
+        self.assertTrue(hides('Not stated (' + 'a' * (limit - 13) + ')', 'Not stated'))  # 80 characters
+        self.assertFalse(hides('Not stated (' + 'a' * (limit - 12) + ')', 'Not stated'))  # 81 characters
 
 
 @skipUnless(metadata_available(), 'Install core with metadata support')
