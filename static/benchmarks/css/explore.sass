@@ -24,17 +24,22 @@ $ex-content-max: $frame-wide  // the cap of the content (--frame-max): four tile
   --ex-model-gap: #{fluid(32px, 64px, $frame-narrow, $ex-content-max)}
 
 // ---------- type colours: the one place ----------
-// On this site models are blue and data is green: no benchmark type uses either colour.
-// Each type has one colour for its text and lines and two tints of it:
-//   --ex-type       pill text, tile top line, open-tile outline, panel left border, hover borders
-//   --ex-type-tint  pill background (12 % of the colour on white)
-//   --ex-type-edge  pill border (35 % on white)
-// Contrast: pill text on its tint 5.5 / 5.9 / 4.8 : 1; the line on white 6.6 / 7.0 / 5.7 : 1.
-// The type label text is on every tile, so the colour is never the only sign of the type.
-$ex-types: (neural: #6741c8, behavioral: #4f5a6b, engineering: #8c5d2a, other: #8c5d2a)
+// The three types are steps on the site gradient from $brainscore_green to $brainscore_blue
+// (the banner): neural the green, behavioral the middle, engineering 82 % toward the blue
+// (#47bacb; not the pure blue of the models). Each type has:
+//   --ex-type       tile top line, panel top line, hover borders (decorative)
+//   --ex-type-text  text in the type colour and the open-tile outline: darken(22%), so that
+//                   it reaches 4.5:1: on its tint 5.1 / 5.5 / 5.1 : 1, on white 5.6 / 6.1 / 5.6 : 1
+//   --ex-type-tint  badge and pressed-pill background (12 % of the colour on white)
+//   --ex-type-edge  badge and pill border (35 % on white)
+// The hues are close: the type word is on every tile, so the colour is never the only sign.
+$ex-types: (neural: $brainscore_green, behavioral: mix($brainscore_blue, $brainscore_green, 50%),
+            engineering: mix($brainscore_blue, $brainscore_green, 82%),
+            other: mix($brainscore_blue, $brainscore_green, 82%))
 @each $kind, $colour in $ex-types
-  .explore-benchmarks .kind-#{$kind}
+  .explore-benchmarks .kind-#{$kind}, .explore-pill[data-explore-kind="#{$kind}"]
     --ex-type: #{$colour}
+    --ex-type-text: #{darken($colour, 22%)}
     --ex-type-tint: #{mix($colour, white, 12%)}
     --ex-type-edge: #{mix($colour, white, 35%)}
 
@@ -122,6 +127,17 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
     color: white
     .n
       color: #cfd8e6
+// a type pill in its type colour (the "All" pill stays ink)
+.explore-pill:not([data-explore-kind="all"])
+  border-color: var(--ex-type-edge)
+  .n
+    color: var(--ex-type-text)
+  &[aria-pressed="true"]
+    background: var(--ex-type-tint)
+    border-color: var(--ex-type-text)
+    color: var(--ex-type-text)
+    .n
+      color: var(--ex-type-text)
 .explore-search, .explore-select
   font: inherit
   font-size: .85rem
@@ -162,7 +178,7 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
   &[hidden]
     display: none
   &.is-open
-    box-shadow: 0 0 0 2px var(--ex-type)
+    box-shadow: 0 0 0 2px var(--ex-type-text)
   // With the script the whole tile opens its panel (explore.js); its button keeps the focus,
   // and the ring goes around the whole tile.
   .is-enhanced &
@@ -171,7 +187,7 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
     &:hover
       box-shadow: 0 2px 10px rgba(0, 27, 54, .1), 0 0 0 1px var(--ex-type-edge)
     &.is-open, &.is-open:hover
-      box-shadow: 0 0 0 2px var(--ex-type)
+      box-shadow: 0 0 0 2px var(--ex-type-text)
     &:has(.explore-open:focus-visible)
       outline: 2px solid $brainscore_sky
       outline-offset: 3px
@@ -194,7 +210,7 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
   text-transform: uppercase
   padding: .12rem .5rem
   border-radius: 999px
-  color: var(--ex-type)
+  color: var(--ex-type-text)
   background: var(--ex-type-tint)
   border: 1px solid var(--ex-type-edge)
 .explore-open
