@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
-from unittest import skipIf
+from unittest import skipIf, skipUnless
 from django.conf import settings
 
 from bs4 import BeautifulSoup
@@ -17,6 +17,7 @@ from django.db import IntegrityError, transaction
 from django.test import RequestFactory, SimpleTestCase, TestCase
 
 from benchmarks.model_metadata import repository
+from benchmarks.model_metadata.github import metadata_available
 from benchmarks.model_metadata.catalog import TABLES, read_catalog, scalar_fields
 from benchmarks.models import ModelMetadataRecord, ModelMetadataRelationship
 from benchmarks.views.model import build_model_card_metadata, view
@@ -24,6 +25,7 @@ from benchmarks.views.model import build_model_card_metadata, view
 from benchmarks.tests.metadata_fixtures import write_catalog_fixture
 
 
+@skipUnless(metadata_available(), 'Install core with metadata support')
 @skipIf(settings.TEST_RUNNER.endswith('ExistingDatabaseTestRunner'),
         'Run metadata database tests with web.metadata_test_settings on disposable PostgreSQL')
 class MetadataTests(TestCase):
@@ -481,6 +483,7 @@ class PublicLineageTests(TestCase):
         self.assertNotContains(response, 'data-model-metadata')
         self.assertNotContains(response, 'data-model-lineage')
 
+    @skipUnless(metadata_available(), 'Install core with metadata support')
     def test_public_check_reports_unmatched_identifiers_without_writes(self):
         output = StringIO()
         with TemporaryDirectory() as directory:
@@ -552,6 +555,7 @@ class FinalModelContextV2MetadataTests(TestCase):
 
 
 class MetadataEvidenceDisplayTests(SimpleTestCase):
+    @skipUnless(metadata_available(), 'Install core with metadata support')
     def test_input_uncertainty_survives_interface_evidence_in_either_order(self):
         from brainscore_core.metadata.storage import to_tables
 
