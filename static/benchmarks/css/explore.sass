@@ -33,9 +33,10 @@ $ex-content-max: $frame-wide  // the cap of the content (--frame-max): four tile
 //   --ex-type-tint  badge and pressed-pill background (12 % of the colour on white)
 //   --ex-type-edge  badge and pill border (35 % on white)
 // The hues are close: the type word is on every tile, so the colour is never the only sign.
-$ex-types: (neural: $brainscore_green, behavioral: mix($brainscore_blue, $brainscore_green, 50%),
-            engineering: mix($brainscore_blue, $brainscore_green, 82%),
-            other: mix($brainscore_blue, $brainscore_green, 82%))
+// One line: the indented syntax of Sass 1.69.5 (package.json, Jenkins) has no multi-line map.
+$ex-behavioral: mix($brainscore_blue, $brainscore_green, 50%)
+$ex-engineering: mix($brainscore_blue, $brainscore_green, 82%)
+$ex-types: (neural: $brainscore_green, behavioral: $ex-behavioral, engineering: $ex-engineering, other: $ex-engineering)
 @each $kind, $colour in $ex-types
   .explore-benchmarks .kind-#{$kind}, .explore-pill[data-explore-kind="#{$kind}"]
     --ex-type: #{$colour}
