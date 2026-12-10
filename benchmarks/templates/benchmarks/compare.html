@@ -311,8 +311,9 @@
                 </div>
             </div>
         </section>
-        <div class="columns benchmark-scatter-layout">
-            <div class="comparison column is-two-thirds">
+        {# The width of the scatter plot above: the main column of the frame side layout. #}
+        <div class="frame-layout--side benchmark-scatter-layout">
+            <div class="comparison frame-main">
                 {% include "benchmarks/components/compare-embedding.html" %}
             </div>
         </div>

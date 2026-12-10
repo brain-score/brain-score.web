@@ -3,8 +3,8 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .35rem .75rem;
-    margin-bottom: .75rem;
+    gap: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-3);
 }
 .compare-cohort-filters > .label {
     margin: 0;
@@ -17,7 +17,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: .4rem;
+    gap: var(--space-2);
 }
 .compare-metadata-filter {
     position: relative;
@@ -30,7 +30,7 @@
     border: 1px solid #dbdbdb;
     border-radius: 6px;
     background: #fff;
-    font-size: .85rem;
+    font-size: var(--text-s);
     text-overflow: ellipsis;
     white-space: nowrap;
     cursor: pointer;
@@ -71,7 +71,7 @@
     border-radius: 6px;
     background: #fff;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
-    font-size: .85rem;
+    font-size: var(--text-s);
     white-space: nowrap;
 }
 .compare-metadata-filter-menu label {
@@ -85,7 +85,7 @@
 }
 .compare-scatter-search {
     position: relative;
-    padding: 10px 14px;
+    padding: var(--space-2) var(--space-3);
     border: 1px solid #edf1ee;
     border-bottom: 0;
     border-radius: 6px 6px 0 0;
