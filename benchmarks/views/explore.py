@@ -12,7 +12,7 @@ from benchmarks.models import BenchmarkInstance, BenchmarkMetadataRecord, Benchm
 from benchmarks.views.benchmark import sample_stimuli
 from ..utils import cache_page_for_anonymous
 
-# The eight values of ``fields`` that the tiles use; the rest of ``fields`` (sources,
+# The six values of ``fields`` that the tiles use; the rest of ``fields`` (sources,
 # notes, status) stays in the database. Each path is a path of ``paths.PATH_SETS``.
 FIELD_VALUES = {
     'metric': '/common/metric_type',
@@ -20,8 +20,6 @@ FIELD_VALUES = {
     'subjects': '/subjects/number_of_subjects',
     'paradigm': '/experimental_paradigm/paradigm',
     'citation': '/common/citation',
-    'doi': '/common/doi',
-    'degrees': '/stimulus_presentation/visual_degrees',
     'sites': '/recording/number_of_neurons_or_sites',
 }
 RECORD_COLUMNS = ('dataset', 'template', 'has_card', 'summary', 'data_public', 'species',

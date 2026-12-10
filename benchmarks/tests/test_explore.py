@@ -43,7 +43,7 @@ def rec(dataset, template='neural', **values):
     base = {'dataset': dataset, 'template': template, 'has_card': True, 'summary': 'Same summary',
             'data_public': 'yes', 'species': 'human', 'brain_region': None, 'stimulus_count': None,
             'metric': None, 'modality': None, 'subjects': None, 'paradigm': None, 'citation': None,
-            'degrees': None, 'sites': None, 'sites_unit': None}
+            'sites': None, 'sites_unit': None}
     base.update(values)
     return base
 
@@ -94,7 +94,7 @@ class DatasetRuleTests(SimpleTestCase):
         self.assertEqual(group['cols'], ['ridge', 'rdm'])
         self.assertEqual([row['name'] for row in group['rows']], ['V1', 'V2', 'V4', 'IT'])
         self.assertEqual(group['rows'][0]['cells'][0]['meta'], 'version 1 · 1,001 vertices')
-        self.assertIn(('Recording sites', '1,000–1,007'), family['facts'])
+        self.assertNotIn('facts', family)  # the panel has no facts list: the tile shows them
 
     def test_engineering_fallback_tiles_are_last_and_have_no_metadata(self):
         benchmarks = [bench('ExNet-C-blur-top1', 1), bench('ExNet-C-noise-top1', 2), bench('ExNet-top1', 3),
@@ -172,64 +172,47 @@ class DatasetFactRuleTests(SimpleTestCase):
         self.assertEqual(fact_text(dataset_fact([4, 4, 4], _range)), '4')
         self.assertEqual(fact_text(dataset_fact([4, 10, 6], _range)), '4–10')
         self.assertEqual(fact_text(dataset_fact(['a', 'b', 'a'], lambda s: sorted(set(s))), ', '), 'a, b')
-        self.assertEqual(fact_text(dataset_fact([4, None, ''], _range)), '4 (1 of 3 benchmarks)')
-        self.assertEqual(fact_text(dataset_fact([4, None, 4], _range), short=True), '4 (2 of 3)')
+        self.assertEqual(fact_text(dataset_fact([4, None, ''], _range)), '4 (1 of 3)')
+        self.assertEqual(fact_text(dataset_fact([4, None, 4], _range)), '4 (2 of 3)')
         self.assertIsNone(dataset_fact([None, '', None], _range))
         self.assertIsNone(fact_text(None))
 
     def test_all_state_and_agree_gives_the_single_value(self):
-        same = dict(subjects=4, stimulus_count=100, degrees=8, sites=50, metric='PLS', modality='Utah array',
+        same = dict(subjects=4, stimulus_count=100, metric='PLS', modality='Utah array',
                     brain_region='it', citation='A 2019', summary='One', data_public='yes', species='macaque')
         family = self.family(same, same, same)
         for chip in ('Macaque', 'IT', 'Utah array', 'PLS', '4 subjects', 'Public data'):
             self.assertIn(chip, self.chips(family))
-        self.assertEqual(dict(family['facts']), {
-            'Subjects': '4 subjects', 'Stimuli': '100 stimuli', 'Visual degrees': '8°', 'Recording sites': '50',
-            'Metrics': 'PLS', 'Citation': 'A 2019'})
         self.assertEqual((family['summary'], family['citation']), ('One', 'A 2019'))
-
-    def test_citation_link_only_for_one_citation_and_one_doi(self):
-        one = dict(citation='A 2019', doi='10.1000/x')
-        self.assertEqual(self.family(one, one)['citation_url'], 'https://doi.org/10.1000/x')
-        self.assertIsNone(self.family(one, dict(one, doi='10.1000/y'))['citation_url'])
-        self.assertIsNone(self.family(one, dict(one, citation='B 2020'))['citation_url'])
-        self.assertIsNone(self.family(dict(one, doi='javascript:alert(1)'))['citation_url'])
 
     def test_all_state_and_differ_gives_the_range_or_the_list(self):
         family = self.family(
-            dict(subjects=4, degrees=5, sites=10, metric='PLS', brain_region='it', data_public='no', species='human',
+            dict(subjects=4, metric='PLS', brain_region='it', data_public='no', species='human',
                  citation='A 2019', summary='One'),
-            dict(subjects=10, degrees=8, sites=30, metric='RSA', brain_region='v1', data_public='yes',
+            dict(subjects=10, metric='RSA', brain_region='v1', data_public='yes',
                  species='macaque', citation='B 2020', summary='Two'),
-            dict(subjects=6, degrees=8, sites=20, metric='PLS', brain_region='v4', data_public='yes',
+            dict(subjects=6, metric='PLS', brain_region='v4', data_public='yes',
                  species='human', citation='A 2019', summary='One'))
         for chip in ('Human · Macaque', 'V1 · V4 · IT', 'PLS · RSA', '4–10 subjects', '2 public · 1 private'):
             self.assertIn(chip, self.chips(family))
-        facts = dict(family['facts'])
-        self.assertEqual((facts['Visual degrees'], facts['Recording sites']), ('5–8°', '10–30'))
-        self.assertEqual((facts['Metrics'], facts['Citation']), ('PLS, RSA', 'A 2019; B 2020'))
         self.assertEqual(family['citation'], 'A 2019 +1')
         self.assertIsNone(family['summary'])  # prose has no list: it shows only when all agree
 
     def test_some_state_gives_the_qualifier(self):
         family = self.family(
-            dict(subjects=4, degrees=4, sites=10, metric='PLS', brain_region='v1', citation='A 2019', summary='One'),
+            dict(subjects=4, metric='PLS', brain_region='v1', citation='A 2019', summary='One'),
             dict(data_public=None, species=None), dict(data_public=None, species=None))
         for chip in ('Human (1 of 3)', 'V1 (1 of 3)', 'PLS (1 of 3)', '4 subjects (1 of 3)', 'Public data (1 of 3)'):
             self.assertIn(chip, self.chips(family))
         chip = next(c for c in family['chips'] if c['text'] == 'V1 (1 of 3)')
         self.assertEqual(chip['title'], 'Brain region (stated by 1 of 3 benchmarks)')
-        self.assertEqual(dict(family['facts']), {
-            'Subjects': '4 subjects (1 of 3 benchmarks)', 'Visual degrees': '4° (1 of 3 benchmarks)',
-            'Recording sites': '10 (1 of 3 benchmarks)', 'Metrics': 'PLS (1 of 3 benchmarks)',
-            'Citation': 'A 2019 (1 of 3 benchmarks)'})
         self.assertEqual((family['citation'], family['citation_note']), ('A 2019', '(1 of 3)'))
         self.assertIsNone(family['summary'])
 
     def test_none_state_leaves_the_fact_out(self):
         empty = dict(data_public=None, species=None, summary=None)
         family = self.family(empty, empty, empty)
-        self.assertEqual((family['chips'], family['facts']), ([], []))
+        self.assertEqual(family['chips'], [])
         self.assertEqual((family['summary'], family['citation']), (None, ''))
         self.assertTrue(family['curated'])
 
@@ -375,7 +358,8 @@ class ExplorePageTests(TestCase):
 
     def test_panel_has_the_dataset_column_and_asks_samples_lazily(self):
         html = self.get()
-        self.assertIn('<aside class="explore-panel-side" aria-label="ExShown2020 dataset">', html)
+        self.assertIn('<aside class="explore-panel-side" aria-label="ExShown2020 dataset" hidden>', html)
+        self.assertNotIn('explore-facts', html)
         self.assertIn('data-explore-samples="/vision/explore/samples/ds-exshown2020/" hidden', html)
         self.assertIn('<div class="explore-sample-grid"></div>', html)  # no sample lookup at page load
         self.assertNotIn('{#', html)

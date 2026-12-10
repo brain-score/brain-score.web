@@ -348,22 +348,8 @@ $ex-side-width: 20rem
 @container (max-width: 1199.98px)
   .explore-panel-main
     flex-basis: 100%
-// the facts as a list: label beside value, aligned
-.explore-facts
-  display: grid
-  grid-template-columns: 8rem minmax(0, 1fr)
-  gap: var(--space-1) var(--space-3)
-  margin: 0
-  font-size: .8rem
-  div
-    display: contents
-  dt
-    font-weight: 700
-    color: $ex-ink
-  dd
-    margin: 0
-    color: $ex-text
-    overflow-wrap: anywhere
+.explore-samples h5
+  margin-top: 0  // top-aligned with the benchmarks block
 .explore-sample-grid
   display: grid
   grid-template-columns: repeat(4, minmax(0, 1fr))  // 4 x 2 for the 8 samples

@@ -10,7 +10,6 @@ import re
 
 from django.utils.text import slugify
 
-from .card import doi_url
 from .filters import REGION_ORDER, SPECIES_ORDER
 from .labels import display_label
 
@@ -152,11 +151,8 @@ def variant(benchmark, record, group=None):
         'method': short_method(record.get('modality')),
         'paradigm': _stated(record.get('paradigm')) if isinstance(record.get('paradigm'), str) else None,
         'subjects': record.get('subjects') if isinstance(record.get('subjects'), (int, float)) else None,
-        'degrees': record.get('degrees') if isinstance(record.get('degrees'), (int, float)) else None,
         'citation': record.get('citation') if isinstance(record.get('citation'), str) else None,
-        'doi': doi_url(record.get('doi')),
         'sample_key': f"{benchmark['identifier']}_v{benchmark['version']}",
-        'sites': sites_number,
         'sites_text': f"{_number(sites_number)} {record.get('sites_unit') or ''}".strip()
         if sites_number is not None else None,
     }
@@ -271,8 +267,8 @@ def dataset_fact(values, show):
     - Every benchmark states it and they agree: the single value.
     - Every benchmark states it and they differ: the range or the list.
     - Only some benchmarks state it: the same text with the qualifier
-      "(<stated> of <total> benchmarks)", so the page does not show it as a fact of the
-      whole dataset (``fact_text`` adds it).
+      "(<stated> of <total>)", so the tile does not show it as a fact of the whole
+      dataset (``fact_text`` adds it).
     - No benchmark states it: None, and the fact is left out.
     """
     stated = [value for value in values if value not in (None, '')]
@@ -284,20 +280,20 @@ def dataset_fact(values, show):
     return {'value': value, 'stated': len(stated), 'total': len(values)}
 
 
-def fact_qualifier(fact, short=False):
-    """The qualifier of a fact that only some benchmarks state, else ``''``; ``short`` for a tile."""
+def fact_qualifier(fact):
+    """The qualifier of a fact that only some benchmarks state, else ``''``."""
     if not fact or fact['stated'] == fact['total']:
         return ''
-    return f"({fact['stated']} of {fact['total']}{'' if short else ' benchmarks'})"
+    return f"({fact['stated']} of {fact['total']})"
 
 
-def fact_text(fact, join=' · ', short=False):
+def fact_text(fact, join=' · '):
     """Text of a fact of ``dataset_fact`` with its qualifier."""
     if not fact:
         return None
     value = fact['value']
     text = join.join(value) if isinstance(value, list) else value
-    return f'{text} {fact_qualifier(fact, short)}'.strip()
+    return f'{text} {fact_qualifier(fact)}'.strip()
 
 
 def _words(fact):
@@ -329,8 +325,6 @@ def _facts(variants):
         'paradigm': fact('paradigm', _unique),
         'subjects': fact('subjects', lambda stated: _range(stated, 'subjects')),
         'stimuli': fact('stimuli', lambda stated: _range(stated, 'stimuli')),
-        'degrees': fact('degrees', lambda stated: _range(stated) and _range(stated) + '°'),
-        'sites': fact('sites', _range),
         'citations': fact('citation', lambda stated: _unique([re.sub(r' \(data\)$', '', c) for c in stated])),
         'summary': fact('summary', summary),
         'public': dataset_fact([v['public'] if v['public'] in tokens else None for v in variants], public_chip),
@@ -344,7 +338,7 @@ def _chips(kind, facts, plural):
     chips = []
 
     def add(fact, title, css='', text=None):
-        text = text or fact_text(fact, short=True)
+        text = text or fact_text(fact)
         if fact and fact['stated'] < fact['total']:
             title += f" (stated by {fact['stated']} of {fact['total']} benchmarks)"
         if text:
@@ -411,15 +405,9 @@ def _family(title, kind, variants, group_label, plural):
         members = [v for v in variants if (v['group'] or '') == name]
         heading = f'{group_label}: {name} · {len(members)}' if name and len(names) > 1 else None
         groups.append(dict(layout(members), heading=heading))
-    panel_facts = [(label, value) for label, value in (
-        ('Subjects', fact_text(facts['subjects'])), ('Stimuli', fact_text(facts['stimuli'])),
-        ('Visual degrees', fact_text(facts['degrees'])), ('Recording sites', fact_text(facts['sites'])),
-        ('Metrics', fact_text(facts['metrics'], ', ')), ('Citation', fact_text(facts['citations'], '; ')))
-        if value]
     note = 'No curated metadata.' if not curated else \
         f"{facts['no_card']} of {len(variants)} benchmarks have no card yet." if facts['no_card'] else None
     citations = _words(facts['citations'])
-    dois = _unique([v['doi'] for v in variants])
     search = [title, ' '.join(prefixes)] + [' '.join(_words(facts[key])) for key in (
         'citations', 'methods', 'metrics', 'paradigm', 'species', 'regions')] + [v['identifier'] for v in variants]
     n = len(variants)
@@ -430,13 +418,11 @@ def _family(title, kind, variants, group_label, plural):
         'curated': curated,
         # the qualifier is its own part of the line, so that the cut of a long citation keeps it
         'citation': citations[0] + (f' +{len(citations) - 1}' if len(citations) > 1 else '') if citations else '',
-        'citation_note': fact_qualifier(facts['citations'], short=True),
+        'citation_note': fact_qualifier(facts['citations']),
         'ident': _ident(variants, prefixes),
         'summary': facts['summary'] and facts['summary']['value'],
         'chips': _chips(kind, facts, plural) if curated else [],
-        'facts': panel_facts, 'note': note, 'groups': groups,
-        # the paper link of the citation: only when the dataset has one citation and one DOI
-        'citation_url': dois[0] if len(dois) == 1 and len(citations) == 1 else None,
+        'note': note, 'groups': groups,
         'sample_keys': [v['sample_key'] for v in variants],
         'species': ' '.join(facts['species_tokens']),
         'search': ' '.join(part for part in search if part).lower(),
