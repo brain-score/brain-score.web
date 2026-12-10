@@ -278,12 +278,18 @@ class GitHub:
         preview_url=None,
         initial=False,
         base_document_hash=None,
+        kind=None,
     ):
         from brainscore_core.metadata import load
         from .policy import protected_changes
+        from .kinds import MODEL
 
+        kind = kind or MODEL
+        key, noun = kind.document_key, kind.name
         repository = config["repository"]
-        if not allowed_path(config, path):
+        if initial and kind is not MODEL:
+            raise ProposalError("A first publication is not available for this metadata kind.")
+        if not allowed_path(config, path, kind.root_key):
             raise ProposalError("This file is not an allowed metadata file.")
         after = load(content)
         conversion_note = ""
@@ -313,14 +319,16 @@ class GitHub:
                 "The metadata changed while you were editing. Reload and review your changes against the new version."
             )
         if (
-            set(before["models"]) != set(after["models"])
+            key not in before
+            or key not in after
+            or set(before[key]) != set(after[key])
             or before["domain"] != after["domain"]
         ):
-            raise ProposalError("Model identities cannot be changed in this editor.")
-        for key in before["models"]:
-            if key != identifier and before["models"][key] != after["models"][key]:
-                raise ProposalError("A proposal may only change the selected model.")
-        if protected_changes(before["models"][identifier], after["models"][identifier]):
+            raise ProposalError(f"{noun.capitalize()} identities cannot be changed in this editor.")
+        for name in before[key]:
+            if name != identifier and before[key][name] != after[key][name]:
+                raise ProposalError(f"A proposal may only change the selected {noun}.")
+        if protected_changes(before[key][identifier], after[key][identifier], kind):
             raise ProposalError("The proposal changes a protected field.")
         branch = self.proposal_branch(nonce, user_id, github_login)
 
@@ -361,7 +369,7 @@ class GitHub:
                     "The proposal branch changed. Create a fresh proposal to avoid overwriting it."
                 )
             payload = {
-                "message": "docs(metadata): update model metadata",
+                "message": f"docs(metadata): update {noun} metadata",
                 "branch": branch,
                 "content": base64.b64encode(content.encode()).decode(),
             }
@@ -379,7 +387,7 @@ class GitHub:
                 "title": f"Update metadata for {identifier[:180]} (user:{user_id})",
                 "head": branch,
                 "base": config["branch"],
-                "body": f"Model: `{identifier}`\n\nBrain-Score user_id: {user_id}\nGitHub contributor: @{github_login}\n\n{reason}{conversion_note}\n\nPlease review the field changes and supporting sources. Live metadata updates only after merge.",
+                "body": f"{noun.capitalize()}: `{identifier}`\n\nBrain-Score user_id: {user_id}\nGitHub contributor: @{github_login}\n\n{reason}{conversion_note}\n\nPlease review the field changes and supporting sources. Live metadata updates only after merge.",
             },
         )
         return finish(pr)

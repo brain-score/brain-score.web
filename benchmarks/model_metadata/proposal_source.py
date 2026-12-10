@@ -8,6 +8,7 @@ import time
 from urllib.parse import quote, urlencode
 from django.core.cache import cache
 from .github import ProposalError, allowed_path
+from .kinds import MODEL
 
 
 def optional_file(github, repository, path, ref):
@@ -19,12 +20,13 @@ def optional_file(github, repository, path, ref):
         return "", None
 
 
-def registered_identifiers(code):
+def registered_identifiers(code, registry="model_registry"):
     """Read literal registrations without importing or executing a plugin."""
     try:
         tree = ast.parse(code)
     except (SyntaxError, RecursionError):
-        raise ProposalError("The model registration could not be read.") from None
+        noun = registry.split("_")[0]
+        raise ProposalError(f"The {noun} registration could not be read.") from None
     registrations = set()
     for node in ast.walk(tree):
         if not isinstance(node, ast.Assign):
@@ -32,7 +34,7 @@ def registered_identifiers(code):
         for assignment in node.targets:
             if not (isinstance(assignment, ast.Subscript)
                     and isinstance(assignment.value, ast.Name)
-                    and assignment.value.id == "model_registry"):
+                    and assignment.value.id == registry):
                 continue
             key = assignment.slice
             # Python 3.8 retains Index around subscript literals.
@@ -43,17 +45,18 @@ def registered_identifiers(code):
     return registrations
 
 
-def discover_model_folder(github, config, identifier):
+def discover_model_folder(github, config, identifier, kind=MODEL):
     """Use search as a hint, then verify every candidate at the target branch."""
     repository, branch = config["repository"], config["branch"]
-    root = config["model_root"].strip("/")
+    root = config[kind.root_key].strip("/")
+    noun = kind.name
     cache_key = "metadata-model-folder:" + hashlib.sha256(
         json.dumps([repository, branch, root, identifier]).encode()
     ).hexdigest()
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
-    fallback = (None, "The model folder could not be located automatically. Choose it below.")
+    fallback = (None, f"The {noun} folder could not be located automatically. Choose it below.")
     try:
         query = f"repo:{repository} path:{root} filename:__init__.py {json.dumps(identifier)}"
         result = github.cached_request("/search/code?" + urlencode({"q": query, "per_page": 100}))
@@ -61,7 +64,7 @@ def discover_model_folder(github, config, identifier):
         if (result.get("incomplete_results") is not False
                 or type(total) is not int or not isinstance(items, list)
                 or total != len(items) or total > 100):
-            fallback = (None, "The folder search was incomplete. Choose the model folder below.")
+            fallback = (None, f"The folder search was incomplete. Choose the {noun} folder below.")
         elif items:
             head = github.cached_request(
                 f"/repos/{repository}/git/ref/heads/{quote(branch, safe='')}"
@@ -86,16 +89,16 @@ def discover_model_folder(github, config, identifier):
                 if time.monotonic() >= deadline:
                     raise ProposalError("The folder search timed out.")
                 code, blob = optional_file(github, repository, path, head)
-                if blob is not None and identifier in registered_identifiers(code):
+                if blob is not None and identifier in registered_identifiers(code, kind.registry_name):
                     matches.add(folder)
                     if len(matches) > 1:
                         break
             if len(matches) == 1:
                 fallback = (matches.pop(), "")
             elif matches:
-                fallback = (None, "More than one folder registers this model. Choose the correct folder below.")
+                fallback = (None, f"More than one folder registers this {noun}. Choose the correct folder below.")
     except ProposalError:
-        fallback = (None, "Automatic folder lookup is temporarily unavailable. Choose the model folder below.")
+        fallback = (None, f"Automatic folder lookup is temporarily unavailable. Choose the {noun} folder below.")
     # Cache only repository data, never credentials. The editor rechecks the
     # registration and metadata at the current branch before accepting edits.
     cache.set(cache_key, fallback, 300 if fallback[0] else 30)
