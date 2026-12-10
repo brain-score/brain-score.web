@@ -34,7 +34,7 @@
     <aside class="explore-panel-side" aria-label="{{ family.title }} dataset"{% if not family.facts %} hidden{% endif %}>
         {% if family.facts %}
         <dl class="explore-facts">
-            {% for label, value in family.facts %}<div><dt>{{ label }}</dt><dd>{% if label == 'Citation' and family.citation_url %}<a href="{{ family.citation_url }}" target="_blank" rel="noopener">{{ value }}</a>{% else %}{{ value }}{% endif %}</dd></div>{% endfor %}
+            {% for label, value in family.facts %}<div><dt>{{ label }}</dt><dd>{% if label == 'Citation' and family.citation_url %}<a href="{{ family.citation_url }}" target="_blank" rel="noopener noreferrer">{{ value }}</a>{% else %}{{ value }}{% endif %}</dd></div>{% endfor %}
         </dl>
         {% endif %}
         <div class="explore-samples" data-explore-samples="{% url domain|add:'-explore-samples' family.slug %}" hidden>

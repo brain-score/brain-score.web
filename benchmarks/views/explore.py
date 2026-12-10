@@ -7,7 +7,7 @@ from django.core.cache import cache
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
 
-from benchmarks.benchmark_metadata.families import build_families, page_counts, species_options
+from benchmarks.benchmark_metadata.families import DATASET_KEY, build_families, page_counts, species_options
 from benchmarks.models import BenchmarkInstance, BenchmarkMetadataRecord, BenchmarkType, Model
 from benchmarks.views.benchmark import sample_stimuli
 from ..utils import cache_page_for_anonymous
@@ -120,7 +120,6 @@ def view(request, domain):
 
 SAMPLE_CANDIDATES = 40  # benchmarks of one dataset that the sample lookup tries
 SAMPLE_SHOWN = 8
-DATASET_KEY = re.compile(r'ds-[a-z0-9-]{1,80}')
 
 
 def _sample_keys(domain):

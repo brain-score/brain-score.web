@@ -443,6 +443,17 @@ def _family(title, kind, variants, group_label, plural):
     }
 
 
+# The tile slug is also the key of the samples view: one place for its form and its bound.
+SLUG_BASE_MAX = 64  # characters of the slugified title; with 'ds-' and a '-<index>' suffix under 80
+DATASET_KEY = re.compile(r'ds-[a-z0-9_-]{1,80}')  # the characters of slugify; a slug never passes 80
+
+
+def dataset_slug(title, index, used):
+    """The slug of a dataset tile: ``ds-`` and the slugified title (cut to 64), unique in ``used``."""
+    slug = 'ds-' + (slugify(title)[:SLUG_BASE_MAX].strip('-_') or str(index))
+    return slug if slug not in used else f'{slug}-{index}'
+
+
 def build_families(domain, benchmarks, records, parents):
     """The dataset tiles of the shown benchmarks, in the default order.
 
@@ -479,8 +490,7 @@ def build_families(domain, benchmarks, records, parents):
     out.sort(key=lambda f: (KIND_ORDER.index(f['kind']), f['title'].lower()))
     used = set()
     for index, family in enumerate(out):
-        slug = 'ds-' + (slugify(family['title']) or str(index))
-        family['slug'] = slug if slug not in used else f'{slug}-{index}'
+        family['slug'] = dataset_slug(family['title'], index, used)
         used.add(family['slug'])
     return out
 

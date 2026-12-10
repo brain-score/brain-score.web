@@ -17,7 +17,7 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 
 from benchmarks.benchmark_metadata import families as families_module
-from benchmarks.benchmark_metadata.families import _range
+from benchmarks.benchmark_metadata.families import DATASET_KEY, _range, dataset_slug
 from benchmarks.benchmark_metadata.families import (build_families, dataset_fact, fact_text, family_key, layout,
                                                     page_counts, public_chip, short_method, short_metric)
 from benchmarks.benchmark_metadata.paths import PATH_SETS
@@ -418,6 +418,19 @@ class ExplorePageTests(TestCase):
                     'ds-EXSHOWN2020', 'ds-ex_shown'):
             self.assertEqual(self.samples(key, fake).status_code, 404, key)
         self.assertEqual(calls, [])
+
+    def test_samples_view_takes_every_slug_the_page_makes(self):
+        long_title = 'Ex_Long ' + 'very long dataset name ' * 10
+        slugs = [dataset_slug(title, 3, set()) for title in ('Ex_Under2020', long_title)]
+        slugs.append(dataset_slug(long_title, 12345, {slugs[1]}))  # a second dataset with the same cut
+        self.assertEqual(slugs[0], 'ds-ex_under2020')
+        for slug in slugs:
+            self.assertTrue(DATASET_KEY.fullmatch(slug), slug)
+            calls = []
+            with patch.object(explore_view, '_sample_keys', lambda domain, slug=slug: {slug: ['ExU_v1']}):
+                response = self.samples(slug, self.fake_samples(calls, with_samples={'ExU_v1'}))
+            self.assertEqual(response.status_code, 200, slug)
+            self.assertEqual(len(response.json()['urls']), 8)
 
     def test_samples_view_caps_the_file_checks(self):
         calls = []
