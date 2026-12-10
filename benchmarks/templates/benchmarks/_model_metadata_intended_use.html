@@ -8,7 +8,7 @@
     </div>
     <div class="mc-use-grid" id="mc-intended-use-body">
         <div class="mc-use-cell is-recommended">
-            <h4>Recommended applications{% include "benchmarks/_mc_field_dot.html" with source=model_metadata.field_badges.intended_use_applications %}</h4>
+            <h4>Recommended applications{% include "benchmarks/_mc_field_dot.html" with source=model_metadata.field_dots.intended_use_applications %}</h4>
             {% if model_metadata.intended_use.applications %}
                 <ul>{% for item in model_metadata.intended_use.applications %}<li>{{ item }}</li>{% endfor %}</ul>
             {% else %}
@@ -16,7 +16,7 @@
             {% endif %}
         </div>
         <div class="mc-use-cell is-users">
-            <h4>Target users{% include "benchmarks/_mc_field_dot.html" with source=model_metadata.field_badges.intended_use_users %}</h4>
+            <h4>Target users{% include "benchmarks/_mc_field_dot.html" with source=model_metadata.field_dots.intended_use_users %}</h4>
             {% if model_metadata.intended_use.users %}
                 <ul>{% for item in model_metadata.intended_use.users %}<li>{{ item }}</li>{% endfor %}</ul>
             {% else %}
@@ -24,7 +24,7 @@
             {% endif %}
         </div>
         <div class="mc-use-cell is-limitation">
-            <h4>Known limitations{% include "benchmarks/_mc_field_dot.html" with source=model_metadata.field_badges.intended_use_limitations %}</h4>
+            <h4>Known limitations{% include "benchmarks/_mc_field_dot.html" with source=model_metadata.field_dots.intended_use_limitations %}</h4>
             {% if model_metadata.intended_use.limitations %}
                 <ul>{% for item in model_metadata.intended_use.limitations %}<li>{{ item }}</li>{% endfor %}</ul>
             {% else %}
@@ -32,7 +32,7 @@
             {% endif %}
         </div>
         <div class="mc-use-cell is-bias">
-            <h4>Biases{% include "benchmarks/_mc_field_dot.html" with source=model_metadata.field_badges.intended_use_biases %}</h4>
+            <h4>Biases{% include "benchmarks/_mc_field_dot.html" with source=model_metadata.field_dots.intended_use_biases %}</h4>
             {% if model_metadata.intended_use.biases %}
                 <ul>{% for item in model_metadata.intended_use.biases %}<li>{{ item }}</li>{% endfor %}</ul>
             {% else %}

@@ -12,6 +12,7 @@ import re
 
 from django.db.models.functions import Coalesce, Lower
 
+from benchmarks.metadata_display import confidence_dot
 from benchmarks.model_metadata.repository import SCHEMA_VERSION
 from benchmarks.models import BenchmarkMetadataPublication, BenchmarkMetadataRecord
 from .labels import ACCESS_LABELS, access_label, display_label, path_label, section_label
@@ -121,14 +122,8 @@ def _source_names(sources):
 
 
 def _dot(status, sources):
-    """The confidence dot of the benchmark card: only an uncertain value has one.
-
-    The dot is the only confidence sign on a card row (no status word). The model card
-    has its own dots and keeps its probable dot.
-    """
-    if status != 'uncertain':
-        return None
-    return {'status': status, 'source': _source_names(sources or [])}
+    """The confidence dot of a benchmark card field (``metadata_display.confidence_dot``)."""
+    return confidence_dot(status, _source_names(sources or []))
 
 
 def doi_url(value):

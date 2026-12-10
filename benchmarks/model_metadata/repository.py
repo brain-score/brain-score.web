@@ -18,6 +18,8 @@ Lineage rules (implemented in ``_attach_lineage``):
 from collections import Counter, defaultdict
 from copy import deepcopy
 
+from benchmarks.metadata_display import confidence_dot
+
 from .licenses import license_labels
 
 SCHEMA_VERSION = '2.0'
@@ -428,6 +430,9 @@ def finalize_card_context(metadata, source):
         if source == 'legacy' or slot not in badges:
             badges[slot] = {'status': 'probable', 'source': (
                 'submission record' if source == 'legacy' else 'Confidence not documented')}
+    # The dots beside the field titles: only an uncertain value has one (shared rule).
+    metadata['field_dots'] = {slot: dot for slot, badge in badges.items()
+                              if (dot := confidence_dot(badge['status'], badge['source']))}
     counts = Counter(badges[slot]['status'] for slot in documented)
     metadata['verification'] = dict(
         verified=counts['verified'], probable=counts['probable'], uncertain=counts['uncertain'],

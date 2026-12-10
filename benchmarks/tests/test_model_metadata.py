@@ -594,6 +594,50 @@ class MetadataEvidenceDisplayTests(SimpleTestCase):
                 self.assertNotIn('Processor config', badges['eval_output_format']['source'])
 
 
+class ModelCardDotTests(SimpleTestCase):
+    """The model card shows a dot beside a field title only for an uncertain value."""
+
+    def card(self):
+        tables = {name: [] for name in ('model_datasets', 'intended_use', 'contributors',
+                                        'model_relationships')}
+        row = {name.name: '' for name in scalar_fields(TABLES['models'][0])}
+        row.update(domain='vision', identifier='dots', display_name='Dots', architecture_description='CNN',
+                   parameter_count='1000', input_height='224', input_width='224', recurrent='false',
+                   input_format='Images', output_format='Logits', version='1')
+        tables['models'] = [row]
+        tables['assertions'] = [
+            dict(domain='vision', identifier='dots', path=path, status=status, source=source)
+            for path, status, source in (('/model/architecture', 'verified', 'Paper'),
+                                         ('/model/parameter_count', 'probable', 'Loader code'),
+                                         ('/model/input_resolution', 'uncertain', 'Processor config'),
+                                         ('/io/output_format', 'probable', 'Loader code'))]
+        card = repository._build_catalog(tables)[('vision', 'dots')]
+        card = repository.finalize_card_context(card, 'database')
+        card.setdefault('lineage', {'has_relationships': False})
+        return card
+
+    def test_dots_only_for_uncertain_values(self):
+        card = self.card()
+        self.assertEqual(set(card['field_dots']), {'input_resolution_display'})
+        self.assertEqual(card['field_dots']['input_resolution_display'],
+                         {'status': 'uncertain', 'source': 'Processor config'})
+        # The counts still see every status: 2 probable assertions and 3 documented fields with
+        # no assertion (probable, "Confidence not documented") have no dot.
+        self.assertEqual((card['verification']['verified'], card['verification']['probable'],
+                          card['verification']['uncertain']), (1, 5, 1))
+
+    def test_rendered_card_has_one_uncertain_dot_and_no_status_word(self):
+        from django.template.loader import render_to_string
+        card = self.card()
+        html = ''.join(render_to_string(name, {'model_metadata': card}) for name in (
+            'benchmarks/_model_metadata.html', 'benchmarks/_model_metadata_eval_io.html'))
+        self.assertEqual(html.count('class="mc-field-dot'), 1)
+        self.assertIn('class="mc-field-dot is-uncertain" title="Uncertain — Processor config"', html)
+        self.assertNotIn('Loader code', html)
+        for word in ('Verified', 'Probable', 'Undocumented'):
+            self.assertNotIn(f'>{word}<', html)
+
+
 class LicenseLabelTests(SimpleTestCase):
     def test_aliases_and_applicable_license_are_selected(self):
         from benchmarks.model_metadata.licenses import license_labels
