@@ -49,21 +49,10 @@
             showlegend: false,
         };
         var label = {size: 11, color: GRAY};
-        var shapes = [];
         var annotations = [{
             x: 0, xref: 'paper', y: clamp(data.median), xanchor: 'left', yanchor: 'bottom', showarrow: false,
             text: 'median ' + data.median.toFixed(2), font: label, bgcolor: 'rgba(255, 255, 255, 0.85)',
         }];
-        if (data.ceiling !== null && data.ceiling !== undefined) {
-            shapes.push({
-                type: 'line', y0: data.ceiling, y1: data.ceiling, x0: 0, x1: 1, xref: 'paper',
-                line: {color: GRAY, width: 2, dash: 'dot'},
-            });
-            annotations.push({
-                x: 1, xref: 'paper', y: data.ceiling, xanchor: 'right', yanchor: 'bottom', showarrow: false,
-                text: 'ceiling', font: label,
-            });
-        }
         var layout = {
             height: phone ? PHONE_HEIGHT : HEIGHT,
             margin: {l: 48, r: 8, t: 20, b: 16},
@@ -72,7 +61,6 @@
                 title: {text: data.is_engineering ? 'score' : 'ceiled score', font: {size: 12}},
             },
             xaxis: {visible: false, fixedrange: true},
-            shapes: shapes,
             annotations: annotations,
             hovermode: 'closest',
             paper_bgcolor: 'rgba(0,0,0,0)',

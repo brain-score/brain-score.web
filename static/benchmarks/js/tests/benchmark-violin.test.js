@@ -15,7 +15,7 @@ function load() {
 
 const data = {
   n: 4, values: [-0.2, 0.3, 0.6, 1.25], names: ['a', '<b>bold</b>', 'c', 'd'],
-  median: 0.45, min: -0.2, max: 1.25, ceiling: 1.0, ceiling_raw: 0.8, is_engineering: false,
+  median: 0.45, min: -0.2, max: 1.25, is_engineering: false,
 };
 
 test('vertical violin: values outside 0 to 1 are drawn at the edge; hover keeps the real value', () => {
@@ -31,28 +31,24 @@ test('vertical violin: values outside 0 to 1 are drawn at the edge; hover keeps 
   assert.equal(trace.box.visible, true);  // the box marks the median
 });
 
-test('the y axis is fixed from 0 to 1 and the ceiling is a dotted horizontal line at 1', () => {
+test('the y axis is fixed from 0 to 1, with no ceiling line (the scores are ceiled)', () => {
   const { buildFigure } = load();
   const { layout } = buildFigure(data);
   assert.deepEqual([...layout.yaxis.range], [0, 1]);
   assert.equal(layout.yaxis.title.text, 'ceiled score');
   assert.equal(layout.yaxis.fixedrange, true);
   assert.equal(layout.xaxis.visible, false);  // no x axis ticks
-  assert.equal(layout.shapes.length, 1);
-  const line = layout.shapes[0];
-  assert.deepEqual([line.y0, line.y1, line.x0, line.x1, line.xref], [1, 1, 0, 1, 'paper']);
-  assert.equal(line.line.dash, 'dot');
+  assert.equal(layout.shapes, undefined);
   assert.equal(layout.annotations[0].text, 'median 0.45');
   assert.equal(layout.annotations[0].y, 0.45);
-  assert.equal(layout.annotations[1].text, 'ceiling');
-  assert.equal(layout.annotations[1].y, 1);
+  assert.equal(layout.annotations.length, 1);  // only the median label
   assert.equal(layout.height, 380);
 });
 
-test('no ceiling line without a ceiling; phone height is smaller', () => {
+test('engineering benchmarks: raw score axis; phone height is smaller', () => {
   const { buildFigure } = load();
-  const figure = buildFigure({ ...data, ceiling: null, is_engineering: true }, { phone: true });
-  assert.equal(figure.layout.shapes.length, 0);
+  const figure = buildFigure({ ...data, is_engineering: true }, { phone: true });
+  assert.equal(figure.layout.annotations.length, 1);
   assert.equal(figure.layout.height, 340);
   assert.equal(figure.layout.yaxis.title.text, 'score');
 });

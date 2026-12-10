@@ -27,13 +27,11 @@ def _static_file_exists(path):
     return finders.find(path) is not None
 
 
-def score_distribution(score_rows, is_engineering, ceiling):
+def score_distribution(score_rows, is_engineering):
     """Data of the score violin plot, from the score rows that the page table shows.
 
     The values are those of the table: ``score_ceiled`` (``score_raw`` for engineering
-    benchmarks, as the table does), without null and NaN. In ceiled units the ceiling is
-    1.0, so the ceiling line sits at the right end of the 0 to 1 axis; the database
-    ceiling of the instance is given as its raw value. Values outside 0 to 1 are kept
+    benchmarks, as the table does), without null and NaN. Values outside 0 to 1 are kept
     as they are and counted; the script draws them at the edge.
     """
     import math
@@ -47,8 +45,6 @@ def score_distribution(score_rows, is_engineering, ceiling):
     if not points:
         return {'n': 0}
     values = [value for value, _ in points]
-    # The side box shows a ceiling only when it is set and not 0 (``{% if benchmark.ceiling %}``).
-    ceiling_raw = ceiling if ceiling and not math.isnan(ceiling) else None
     return {
         'n': len(values),
         'models': len({name for _, name in points}),
@@ -59,9 +55,6 @@ def score_distribution(score_rows, is_engineering, ceiling):
         'max': round(max(values), 4),
         'below_zero': sum(value < 0 for value in values),
         'above_one': sum(value > 1 for value in values),
-        # No ceiling line for engineering benchmarks: their scores are not ceiled.
-        'ceiling': None if is_engineering or ceiling_raw is None else 1.0,
-        'ceiling_raw': None if is_engineering else ceiling_raw,
         'is_engineering': is_engineering,
     }
 
@@ -170,7 +163,7 @@ def view(request, id: int, domain: str):
     context = {'benchmark': benchmark, 'domain': domain,
                'versioned_benchmark_identifier': versioned_benchmark_identifier,
                'sample_stimuli': sample_stimuli(versioned_benchmark_identifier),
-               'score_distribution': score_distribution(sorted_scores, is_engineering, benchmark.ceiling),
+               'score_distribution': score_distribution(sorted_scores, is_engineering),
                'data_identifier': data_identifier, 'metric_identifier': metric_identifier,
                'reference_identifier': reference_identifier(reference),
                'reference_url': reference.url if reference is not None else None,

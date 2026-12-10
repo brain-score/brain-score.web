@@ -864,12 +864,14 @@ class ScoreViolinTests(TestCase):
         self.assertEqual(sorted(data['values']), [0.2, 0.6, 1.1])
         self.assertEqual(sorted(data['names']), ['w2-violin-a', 'w2-violin-b', 'w2-violin-c'])
         self.assertEqual((data['n'], data['median'], data['min'], data['max']), (3, 0.6, 0.2, 1.1))
-        self.assertEqual((data['ceiling'], data['ceiling_raw'], data['above_one']), (1.0, 0.8, 1))
+        self.assertEqual(data['above_one'], 1)
+        self.assertNotIn('ceiling', data)
         self.assertNotIn('w2-violin-private', html[html.index('data-score-violin'):html.index('</figure>')])
         caption = html[html.index('data-violin-caption'):html.index('</figcaption>')]
         self.assertIn('Ceiled scores of 3 public model scores.', caption)
         self.assertIn('Median 0.60, min 0.20, max 1.10.', caption)
-        self.assertIn('Dotted line: the ceiling, 1.0 in ceiled scores (raw ceiling 0.80).', caption)
+        self.assertNotIn('Dotted line', caption)
+        self.assertNotIn('ceiling', caption)
         self.assertIn('1 score is above 1, drawn at 1.', caption)
         self.assertIn('benchmarks/js/benchmark-violin.js', html)
         self.assertIn('https://cdn.plot.ly/plotly-3.3.0.min.js', html)
@@ -898,14 +900,12 @@ class ScoreViolinTests(TestCase):
         from benchmarks.views.benchmark import score_distribution
         row = lambda ceiled, raw, name: SimpleNamespace(score_ceiled=ceiled, score_raw=raw,
                                                         model=SimpleNamespace(name=name))
-        self.assertEqual(score_distribution([], False, 0.8), {'n': 0})
-        data = score_distribution([row(0.5, 0.4, 'a'), row(-0.1, 0.0, 'a'), row(None, 0.3, 'b')], False, 0.8)
+        self.assertEqual(score_distribution([], False), {'n': 0})
+        data = score_distribution([row(0.5, 0.4, 'a'), row(-0.1, 0.0, 'a'), row(None, 0.3, 'b')], False)
         self.assertEqual((data['n'], data['models'], data['below_zero']), (2, 1, 1))
-        engineering = score_distribution([row(0.5, 0.4, 'a'), row(0.6, 0.7, 'b')], True, 0.8)
+        engineering = score_distribution([row(0.5, 0.4, 'a'), row(0.6, 0.7, 'b')], True)
         self.assertEqual(engineering['values'], [0.4, 0.7])
-        self.assertIsNone(engineering['ceiling'])
-        no_ceiling = score_distribution([row(0.5, 0.4, 'a'), row(0.6, 0.7, 'b')], False, 0)
-        self.assertIsNone(no_ceiling['ceiling'])
+        self.assertTrue(engineering['is_engineering'])
 
     def test_model_names_are_escaped_in_the_json(self):
         model = Model.objects.create(name='</script><b>x', owner=User.objects.get(email='w2-violin-test@example.invalid'),

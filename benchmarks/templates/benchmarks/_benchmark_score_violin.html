@@ -14,7 +14,6 @@ alternative of the plot. With fewer than 2 scores there is no distribution, so n
             <figcaption id="benchmark-score-violin-caption" class="mc-note" data-violin-caption>
                 <span class="bmc-violin-line">{% if d.is_engineering %}Scores{% else %}Ceiled scores{% endif %} of {{ d.n }} public model score{{ d.n|pluralize }}{% if d.models != d.n %} ({{ d.models }} models){% endif %}.</span>
                 <span class="bmc-violin-line">Median {{ d.median|floatformat:2 }}, min {{ d.min|floatformat:2 }}, max {{ d.max|floatformat:2 }}.</span>
-                {% if d.ceiling %}<span class="bmc-violin-line">Dotted line: the ceiling, 1.0 in ceiled scores (raw ceiling {{ d.ceiling_raw|floatformat:2 }}).</span>{% elif not d.is_engineering %}<span class="bmc-violin-line">This benchmark has no ceiling.</span>{% endif %}
                 {% if d.above_one %}<span class="bmc-violin-line">{{ d.above_one }} score{{ d.above_one|pluralize:" is,s are" }} above 1, drawn at 1.</span>{% endif %}
                 {% if d.below_zero %}<span class="bmc-violin-line">{{ d.below_zero }} score{{ d.below_zero|pluralize:" is,s are" }} below 0, drawn at 0.</span>{% endif %}
             </figcaption>
