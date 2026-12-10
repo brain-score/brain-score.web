@@ -317,22 +317,56 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
   font-size: .86rem
   color: $ex-text
   max-width: 75ch
+// Two parts in the panel: the benchmarks at their natural (max-content) width, then the
+// dataset column. flex-wrap moves the column below when the matrix does not fit beside
+// it (a wide matrix: Marques2020, Geirhos2021); below the laptop width both always stack.
+.explore-panel-body
+  display: flex
+  flex-wrap: wrap
+  align-items: flex-start
+  gap: var(--space-4) var(--space-6)
+  margin-top: var(--space-3)
+.explore-panel-main
+  flex: 0 1 auto
+  min-width: 0
+  max-width: 100%
+  &:has(.explore-list)
+    flex-grow: 1
+.explore-panel-side
+  flex: 1 1 18rem
+  max-width: 34rem
+  min-width: 0
+  &[hidden]
+    display: none
+@container (max-width: 1199.98px)
+  .explore-panel-main
+    flex-basis: 100%
+// the facts as a list: label beside value, aligned
 .explore-facts
   display: grid
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr))
-  gap: 4px 18px
-  margin: 0 0 .8rem
+  grid-template-columns: max-content minmax(0, 1fr)
+  gap: var(--space-1) var(--space-3)
+  margin: 0
+  font-size: .8rem
   div
-    font-size: .8rem
-    min-width: 0
+    display: contents
   dt
-    display: inline
     font-weight: 700
     color: $ex-ink
   dd
-    display: inline
-    margin: 0 0 0 .3rem
+    margin: 0
     color: $ex-text
+    overflow-wrap: anywhere
+.explore-sample-grid
+  display: grid
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr))
+  gap: var(--space-2)
+  img
+    display: block
+    width: 100%
+    height: auto
+    border-radius: 4px
+    background: white
 .explore-note
   font-size: .76rem
   color: $mc-label

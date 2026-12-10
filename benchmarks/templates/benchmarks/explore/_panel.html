@@ -5,11 +5,10 @@
         <a class="explore-close" href="#tile-{{ family.slug }}" data-explore-close>Close <span aria-hidden="true">&#10005;</span></a>
     </div>
     {% if family.summary %}<p class="explore-lead">{{ family.summary }}</p>{% endif %}
-    {% if family.facts %}
-    <dl class="explore-facts">
-        {% for label, value in family.facts %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}
-    </dl>
-    {% endif %}
+    {% comment %}Two parts: the benchmarks at their natural width, then the dataset column (facts and
+       sample stimuli). The column moves below when the matrix does not fit beside it (CSS).{% endcomment %}
+    <div class="explore-panel-body">
+    <div class="explore-panel-main">
     {% if family.note %}<p class="explore-note">{{ family.note }}</p>{% endif %}
     {% for group in family.groups %}
         {% if group.heading %}<h5 class="explore-group">{{ group.heading }}</h5>{% endif %}
@@ -30,4 +29,18 @@
         </div>
         {% endif %}
     {% endfor %}
+    </div>
+    {# Without facts the column stays hidden until the script finds samples: no empty box. #}
+    <aside class="explore-panel-side" aria-label="{{ family.title }} dataset"{% if not family.facts %} hidden{% endif %}>
+        {% if family.facts %}
+        <dl class="explore-facts">
+            {% for label, value in family.facts %}<div><dt>{{ label }}</dt><dd>{% if label == 'Citation' and family.citation_url %}<a href="{{ family.citation_url }}" target="_blank" rel="noopener">{{ value }}</a>{% else %}{{ value }}{% endif %}</dd></div>{% endfor %}
+        </dl>
+        {% endif %}
+        <div class="explore-samples" data-explore-samples="{% url domain|add:'-explore-samples' %}?{% for key in family.sample_keys %}b={{ key|urlencode:'' }}{% if not forloop.last %}&amp;{% endif %}{% endfor %}" hidden>
+            <h5 class="explore-group">Sample stimuli</h5>
+            <div class="explore-sample-grid"></div>
+        </div>
+    </aside>
+    </div>
 </section>

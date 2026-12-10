@@ -8,6 +8,7 @@ import ast
 import re
 import inspect
 from unittest import skipIf
+from unittest.mock import patch
 
 from django.conf import settings
 from django.core.cache import cache
@@ -187,6 +188,13 @@ class DatasetFactRuleTests(SimpleTestCase):
             'Metrics': 'PLS', 'Citation': 'A 2019'})
         self.assertEqual((family['summary'], family['citation']), ('One', 'A 2019'))
 
+    def test_citation_link_only_for_one_citation_and_one_doi(self):
+        one = dict(citation='A 2019', doi='10.1000/x')
+        self.assertEqual(self.family(one, one)['citation_url'], 'https://doi.org/10.1000/x')
+        self.assertIsNone(self.family(one, dict(one, doi='10.1000/y'))['citation_url'])
+        self.assertIsNone(self.family(one, dict(one, citation='B 2020'))['citation_url'])
+        self.assertIsNone(self.family(dict(one, doi='javascript:alert(1)'))['citation_url'])
+
     def test_all_state_and_differ_gives_the_range_or_the_list(self):
         family = self.family(
             dict(subjects=4, degrees=5, sites=10, metric='PLS', brain_region='it', data_public='no', species='human',
@@ -363,6 +371,28 @@ class ExplorePageTests(TestCase):
         self.assertNotIn('confidence', html.lower())
         self.assertNotIn('verified', html.lower())
         self.assertIn('data-kind="engineering"', html)
+
+    def test_panel_has_the_dataset_column_and_asks_samples_lazily(self):
+        html = self.get()
+        self.assertIn('<aside class="explore-panel-side" aria-label="ExShown2020 dataset">', html)
+        self.assertIn('data-explore-samples="/vision/explore/samples/?b=ExShown2020.IT-pls_v1&amp;'
+                      'b=ExShown2020.V1-pls_v3" hidden', html)
+        self.assertIn('<div class="explore-sample-grid"></div>', html)  # no sample lookup at page load
+        self.assertNotIn('{#', html)
+
+    def test_samples_view_returns_the_first_benchmark_with_samples(self):
+        calls = []
+
+        def fake(key, count=10):
+            calls.append((key, count))
+            return [f'/static/{key}/{n}.png' for n in range(count)] if key == 'B_v1' else []
+        with patch.object(explore_view, 'sample_stimuli', fake), CaptureQueriesContext(connection) as queries:
+            response = self.client.get('/vision/explore/samples/?b=A_v1&b=B_v1&b=C_v1')
+        self.assertEqual(response.json()['urls'], [f'/static/B_v1/{n}.png' for n in range(8)])
+        self.assertEqual(calls, [('A_v1', 1), ('B_v1', 1), ('B_v1', 8)])
+        self.assertEqual(len(queries), 0)
+        with patch.object(explore_view, 'sample_stimuli', fake):
+            self.assertEqual(self.client.get('/vision/explore/samples/?b=Z_v1').json(), {'urls': []})
 
     def test_record_text_is_escaped(self):
         html = self.get()

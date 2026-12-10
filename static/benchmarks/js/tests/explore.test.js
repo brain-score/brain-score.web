@@ -235,3 +235,41 @@ test('the script writes no HTML', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'explore.js'), 'utf8');
   assert.doesNotMatch(source, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
 });
+
+function samplesSetup(urls) {
+  const context = { window: {}, console };
+  vm.createContext(context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'explore.js'), 'utf8'), context);
+  const grid = { children: [], appendChild(c) { this.children.push(c); } };
+  const attributes = { 'data-explore-samples': '/vision/explore/samples/?b=X_v1' };
+  const aside = { hidden: true, getAttribute: () => 'X dataset' };
+  const box = {
+    hidden: true, parentNode: aside,
+    getAttribute: n => attributes[n], setAttribute: (n, v) => { attributes[n] = v; },
+    querySelector: () => grid,
+  };
+  const panel = { querySelector: s => (s === '[data-explore-samples]' ? box : null) };
+  const asked = [];
+  const win = { fetch: url => { asked.push(url); return Promise.resolve({ ok: true, json: () => ({ urls }) }); } };
+  const doc = { createElement: () => ({}) };
+  return { lib: context.window.ExploreDatasets, doc, win, panel, box, aside, grid, asked };
+}
+
+test('a panel asks for its samples once and shows them with size and alt text', async () => {
+  const s = samplesSetup(['/static/a/0.png', '/static/a/1.png']);
+  await s.lib.loadSamples(s.doc, s.win, s.panel);
+  assert.equal(s.lib.loadSamples(s.doc, s.win, s.panel), null);  // the second opening asks nothing
+  assert.deepEqual(s.asked, ['/vision/explore/samples/?b=X_v1']);
+  assert.equal(s.grid.children.length, 2);
+  const img = s.grid.children[0];
+  assert.deepEqual([img.src, img.width, img.height, img.loading], ['/static/a/0.png', 90, 90, 'lazy']);
+  assert.equal(img.alt, 'Sample stimulus 1 of 2, X dataset');
+  assert.deepEqual([s.box.hidden, s.aside.hidden], [false, false]);
+});
+
+test('a dataset without samples keeps the samples box and an empty column hidden', async () => {
+  const s = samplesSetup([]);
+  await s.lib.loadSamples(s.doc, s.win, s.panel);
+  assert.equal(s.grid.children.length, 0);
+  assert.deepEqual([s.box.hidden, s.aside.hidden], [true, true]);
+});

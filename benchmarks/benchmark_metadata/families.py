@@ -10,6 +10,7 @@ import re
 
 from django.utils.text import slugify
 
+from .card import doi_url
 from .filters import REGION_ORDER, SPECIES_ORDER
 from .labels import display_label
 
@@ -153,6 +154,8 @@ def variant(benchmark, record, group=None):
         'subjects': record.get('subjects') if isinstance(record.get('subjects'), (int, float)) else None,
         'degrees': record.get('degrees') if isinstance(record.get('degrees'), (int, float)) else None,
         'citation': record.get('citation') if isinstance(record.get('citation'), str) else None,
+        'doi': doi_url(record.get('doi')),
+        'sample_key': f"{benchmark['identifier']}_v{benchmark['version']}",
         'sites': sites_number,
         'sites_text': f"{_number(sites_number)} {record.get('sites_unit') or ''}".strip()
         if sites_number is not None else None,
@@ -415,6 +418,7 @@ def _family(title, kind, variants, group_label, plural):
     note = 'No curated metadata.' if not curated else \
         f"{facts['no_card']} of {len(variants)} benchmarks have no card yet." if facts['no_card'] else None
     citations = _words(facts['citations'])
+    dois = _unique([v['doi'] for v in variants])
     search = [title, ' '.join(prefixes)] + [' '.join(_words(facts[key])) for key in (
         'citations', 'methods', 'metrics', 'paradigm', 'species', 'regions')] + [v['identifier'] for v in variants]
     n = len(variants)
@@ -430,6 +434,9 @@ def _family(title, kind, variants, group_label, plural):
         'summary': facts['summary'] and facts['summary']['value'],
         'chips': _chips(kind, facts, plural) if curated else [],
         'facts': panel_facts, 'note': note, 'groups': groups,
+        # the paper link of the citation: only when the dataset has one citation and one DOI
+        'citation_url': dois[0] if len(dois) == 1 and len(citations) == 1 else None,
+        'sample_keys': [v['sample_key'] for v in variants],
         'species': ' '.join(facts['species_tokens']),
         'search': ' '.join(part for part in search if part).lower(),
     }

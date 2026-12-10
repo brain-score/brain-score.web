@@ -4,7 +4,8 @@
 // into buttons with aria-expanded, opens one panel at a time below the row of its
 // tile (a click anywhere on the tile does what its button does), and filters and
 // orders the tiles. It reads only data attributes and moves
-// existing elements: it writes no HTML.
+// existing elements; the one thing it adds is the sample images of a panel, asked
+// from the server when the panel first opens (createElement, no HTML strings).
 (function () {
     'use strict';
 
@@ -47,6 +48,33 @@
         while (link.firstChild) button.appendChild(link.firstChild);
         link.parentNode.replaceChild(button, link);
         return button;
+    }
+
+    // The samples of a panel: one request at its first opening; the box shows only with images.
+    function loadSamples(doc, win, panel) {
+        var box = panel && panel.querySelector('[data-explore-samples]');
+        if (!box || box.getAttribute('data-loaded') || typeof win.fetch !== 'function') return null;
+        box.setAttribute('data-loaded', 'true');
+        var name = box.parentNode.getAttribute('aria-label') || 'dataset';
+        return win.fetch(box.getAttribute('data-explore-samples')).then(function (response) {
+            return response.ok ? response.json() : {urls: []};
+        }).then(function (data) {
+            var urls = (data && data.urls) || [];
+            if (!urls.length) return;
+            var grid = box.querySelector('.explore-sample-grid');
+            urls.forEach(function (url, index) {
+                var img = doc.createElement('img');
+                img.src = url;
+                img.alt = 'Sample stimulus ' + (index + 1) + ' of ' + urls.length + ', ' + name;
+                img.width = 90;
+                img.height = 90;
+                img.loading = 'lazy';
+                img.decoding = 'async';
+                grid.appendChild(img);
+            });
+            box.hidden = false;
+            box.parentNode.hidden = false;
+        }).catch(function () { return null; });
     }
 
     function init(doc, win) {
@@ -111,6 +139,7 @@
             item.panel.classList.add('is-open');
             item.button.setAttribute('aria-expanded', 'true');
             setHash(item.panel.id);
+            loadSamples(doc, win, item.panel);
             if (focus) item.panel.focus();
             if (typeof item.panel.scrollIntoView === 'function') item.panel.scrollIntoView({block: 'nearest'});
         }
@@ -170,7 +199,8 @@
         return {open: open, close: close, apply: apply, state: state, items: items};
     }
 
-    window.ExploreDatasets = {init: init, matches: matches, compare: compare, countText: countText};
+    window.ExploreDatasets = {init: init, matches: matches, compare: compare, countText: countText,
+                              loadSamples: loadSamples};
     if (typeof document !== 'undefined' && document.addEventListener) {
         document.addEventListener('DOMContentLoaded', function () { init(document, window); });
     }

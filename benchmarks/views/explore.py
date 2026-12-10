@@ -3,13 +3,15 @@ import re
 from django.db.models import F
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Coalesce, Lower
+from django.http import JsonResponse
 from django.shortcuts import render
 
 from benchmarks.benchmark_metadata.families import build_families, page_counts, species_options
 from benchmarks.models import BenchmarkInstance, BenchmarkMetadataRecord, BenchmarkType, Model
+from benchmarks.views.benchmark import sample_stimuli
 from ..utils import cache_page_for_anonymous
 
-# The seven values of ``fields`` that the tiles use; the rest of ``fields`` (sources,
+# The eight values of ``fields`` that the tiles use; the rest of ``fields`` (sources,
 # notes, status) stays in the database. Each path is a path of ``paths.PATH_SETS``.
 FIELD_VALUES = {
     'metric': '/common/metric_type',
@@ -17,6 +19,7 @@ FIELD_VALUES = {
     'subjects': '/subjects/number_of_subjects',
     'paradigm': '/experimental_paradigm/paradigm',
     'citation': '/common/citation',
+    'doi': '/common/doi',
     'degrees': '/stimulus_presentation/visual_degrees',
     'sites': '/recording/number_of_neurons_or_sites',
 }
@@ -112,3 +115,21 @@ def view(request, domain):
         **benchmark_context(domain),
     }
     return render(request, 'benchmarks/explore.html', context)
+
+
+SAMPLE_CANDIDATES = 40  # benchmarks of one dataset that the sample lookup tries
+SAMPLE_SHOWN = 8
+
+
+@cache_page_for_anonymous(timeout=60 * 60)
+def samples(request, domain):
+    """Sample stimulus URLs of one dataset, asked when its panel opens (no query).
+
+    ``b``: the versioned identifiers of the dataset's benchmarks, in panel order. The
+    lookup of the benchmark page (``sample_stimuli``) finds the first with a sample (one
+    file check each), then lists its first images: at most 40 + 8 checks, no page-load cost.
+    """
+    for key in request.GET.getlist('b')[:SAMPLE_CANDIDATES]:
+        if sample_stimuli(key, count=1):
+            return JsonResponse({'urls': sample_stimuli(key, count=SAMPLE_SHOWN)})
+    return JsonResponse({'urls': []})
