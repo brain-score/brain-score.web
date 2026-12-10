@@ -634,7 +634,19 @@ class ModelCardDotTests(SimpleTestCase):
             ('checkpoint_identifier', '/provenance/checkpoint'), ('training_process', '/training/process'),
             ('license', '/legal/license'))
 
-    def test_overall_confidence_badge_is_computed(self):
+    def test_no_overall_confidence_badge_while_switched_off(self):
+        from django.template.loader import render_to_string
+        self.assertIs(repository.MODEL_OVERALL_CONFIDENCE_BADGE, False)
+        card = self.card(self.MORE, curated='high')
+        self.assertEqual(card['verification']['documented'], 12)
+        self.assertIsNone(card['overall_confidence'])
+        html = render_to_string('benchmarks/_model_metadata_provenance.html', {'model_metadata': card})
+        self.assertNotIn('data-overall-confidence', html)
+        self.assertNotIn('mc-badge is-confidence', html)
+        self.assertIn('undocumented</dd>', html)  # the counts box stays
+
+    @patch.object(repository, 'MODEL_OVERALL_CONFIDENCE_BADGE', True)
+    def test_overall_confidence_badge_is_computed_when_switched_on(self):
         # 7 documented fields: no badge.
         self.assertIsNone(self.card()['overall_confidence'])
         # 12 documented fields: 6 verified, 5 probable, 1 uncertain -> (6 + 2.5) / 12 = 0.71: medium,
