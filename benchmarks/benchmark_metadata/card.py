@@ -12,7 +12,7 @@ import re
 
 from django.db.models.functions import Coalesce, Lower
 
-from benchmarks.metadata_display import confidence_dot
+from benchmarks.metadata_display import confidence_dot, overall_confidence
 from benchmarks.model_metadata.repository import SCHEMA_VERSION
 from benchmarks.models import BenchmarkMetadataPublication, BenchmarkMetadataRecord
 from .labels import ACCESS_LABELS, access_label, display_label, path_label, section_label
@@ -291,12 +291,12 @@ def build_card(record, instance_version=None):
     total = sum(counts.values())
     verification = dict(counts, total=total, documented=total - counts['undocumented'])
 
-    confidence_field = fields.get('/common/overall_confidence') or {}
-    confidence = None
-    if record.overall_confidence:
-        confidence = {'status': record.overall_confidence,
-                      'label': display_label(record.overall_confidence),
-                      'dot': _dot(confidence_field.get('status'), confidence_field.get('sources'))}
+    # The badge is computed from the documented fields (Rule C), without the overall confidence
+    # field itself; the curated ``record.overall_confidence`` stays in the data only.
+    rule_counts = dict(counts)
+    rule_counts[count_status(fields.get('/common/overall_confidence'))] -= 1
+    confidence = overall_confidence(rule_counts['verified'], rule_counts['probable'],
+                                    rule_counts['uncertain'])
 
     sections = _sections(detail_paths, fields)
     # Detail paths first, so that "Cited by" has the section order of the dialog.

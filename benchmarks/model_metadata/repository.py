@@ -18,7 +18,7 @@ Lineage rules (implemented in ``_attach_lineage``):
 from collections import Counter, defaultdict
 from copy import deepcopy
 
-from benchmarks.metadata_display import confidence_dot
+from benchmarks.metadata_display import confidence_dot, overall_confidence
 
 from .licenses import license_labels
 
@@ -438,6 +438,10 @@ def finalize_card_context(metadata, source):
         verified=counts['verified'], probable=counts['probable'], uncertain=counts['uncertain'],
         undocumented=len(ALL_FIELD_SLOTS) - len(documented), total=len(ALL_FIELD_SLOTS),
         documented=len(documented))
+    # The same computed badge as the benchmark card. No field slot holds the curated
+    # ``curation_confidence``, so nothing has to be left out of the counts.
+    metadata['overall_confidence'] = overall_confidence(
+        counts['verified'], counts['probable'], counts['uncertain'])
     metadata['section_summary'] = {
         'intended_use': {
             'documented': sum(bool(value) for value in metadata['intended_use'].values()),

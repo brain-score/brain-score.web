@@ -489,6 +489,40 @@ class BenchmarkCardPageTests(TestCase):
         record.save()
         self.assertNotIn('javascript:', citation())
 
+    def test_badge_is_computed_from_documented_fields_not_the_curated_value(self):
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardNeural2026.V1-pls')
+        record.overall_confidence = 'low'  # the curated value stays in the data only
+        record.fields['/common/overall_confidence']['note'] = 'Computed: 1 High of 9 fields.'
+        record.save()
+        card = card_module.build_card(record)
+        counts = dict(card['verification'])
+        counts[card_module.count_status(record.fields['/common/overall_confidence'])] -= 1
+        d = counts['verified'] + counts['probable'] + counts['uncertain']
+        self.assertGreaterEqual(d, 10)
+        score = (counts['verified'] + 0.5 * counts['probable']) / d
+        expected = 'high' if score >= 0.75 else 'medium' if score >= 0.5 else 'low'
+        self.assertEqual(card['overall_confidence']['status'], expected)
+        self.assertEqual(card['overall_confidence']['documented'], d)
+        box = self.provenance(self.page('W2CardNeural2026.V1-pls'))
+        self.assertIn(f'data-overall-confidence="{expected}" title="Computed from {d} documented fields"', box)
+        self.assertNotIn('mc-field-dot', box)  # the computed badge has no dot of its own
+        self.assertNotIn('Computed: 1 High', box)
+        self.assertIn('undocumented</dd>', box)  # the counts box keeps the undocumented count
+
+    def test_no_badge_below_ten_documented_fields(self):
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardBehavior2026-i2n')
+        card = card_module.build_card(record)
+        documented = card['verification']['documented']
+        self.assertLess(documented - 1, 10)
+        self.assertIsNone(card['overall_confidence'])
+        html = self.page('W2CardBehavior2026-i2n')
+        self.assertNotIn('data-overall-confidence', html)
+
+    @staticmethod
+    def provenance(html):
+        start = html.index('model-metadata-provenance')
+        return html[start:html.index('</div>\n</div>', start)]
+
     def test_provenance_box_has_counts_and_overall_confidence(self):
         html = self.page('W2CardNeural2026.V1-pls')
         start = html.index('model-metadata-provenance')
@@ -782,6 +816,36 @@ class BenchmarkContextViewTests(TestCase):
         regions = json.loads(context['filter_options'])['benchmark_regions']
         self.assertIn({'value': 'v1', 'label': 'V1'}, regions)
         cache.clear()
+
+
+class OverallConfidenceRuleTests(SimpleTestCase):
+    """``metadata_display.overall_confidence`` (Rule C), without a database or core."""
+
+    def level(self, verified, probable, uncertain):
+        from benchmarks.metadata_display import overall_confidence
+        badge = overall_confidence(verified, probable, uncertain)
+        return badge and badge['status']
+
+    def test_boundaries(self):
+        self.assertEqual(self.level(5, 5, 0), 'high')     # score 0.75
+        self.assertEqual(self.level(5, 4, 1), 'medium')   # 0.70
+        self.assertEqual(self.level(0, 10, 0), 'medium')  # 0.50
+        self.assertEqual(self.level(0, 9, 1), 'low')      # 0.45
+        self.assertEqual(self.level(10, 0, 0), 'high')
+        self.assertEqual(self.level(0, 0, 10), 'low')
+
+    def test_minimum_documented_fields(self):
+        self.assertIsNone(self.level(9, 0, 0))  # d = 9: no badge
+        self.assertEqual(self.level(10, 0, 0), 'high')  # d = 10
+        self.assertIsNone(self.level(0, 0, 0))  # d = 0
+
+    def test_real_cards(self):
+        from benchmarks.metadata_display import overall_confidence
+        # The owner's example (tong.Coggan2024_fMRI, 27 undocumented fields are not counted).
+        owner = overall_confidence(22, 12, 1)
+        self.assertEqual((owner['status'], owner['score'], owner['documented']), ('high', 0.8, 35))
+        bmd = overall_confidence(18, 29, 2)  # BMD2024
+        self.assertEqual((bmd['status'], bmd['score']), ('medium', 0.66))
 
 
 class DescriptionRuleTests(SimpleTestCase):

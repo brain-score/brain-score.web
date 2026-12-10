@@ -597,20 +597,24 @@ class MetadataEvidenceDisplayTests(SimpleTestCase):
 class ModelCardDotTests(SimpleTestCase):
     """The model card shows a dot beside a field title only for an uncertain value."""
 
-    def card(self):
+    def card(self, more=(), curated=''):
         tables = {name: [] for name in ('model_datasets', 'intended_use', 'contributors',
                                         'model_relationships')}
         row = {name.name: '' for name in scalar_fields(TABLES['models'][0])}
         row.update(domain='vision', identifier='dots', display_name='Dots', architecture_description='CNN',
                    parameter_count='1000', input_height='224', input_width='224', recurrent='false',
-                   input_format='Images', output_format='Logits', version='1')
+                   input_format='Images', output_format='Logits', version='1',
+                   curation_confidence=curated)
+        row.update({field: 'x' for field, _ in more})
         tables['models'] = [row]
         tables['assertions'] = [
             dict(domain='vision', identifier='dots', path=path, status=status, source=source)
             for path, status, source in (('/model/architecture', 'verified', 'Paper'),
                                          ('/model/parameter_count', 'probable', 'Loader code'),
                                          ('/model/input_resolution', 'uncertain', 'Processor config'),
-                                         ('/io/output_format', 'probable', 'Loader code'))]
+                                         ('/io/output_format', 'probable', 'Loader code'))
+        ] + [dict(domain='vision', identifier='dots', path=path, status='verified', source='Paper')
+             for _, path in more]
         card = repository._build_catalog(tables)[('vision', 'dots')]
         card = repository.finalize_card_context(card, 'database')
         card.setdefault('lineage', {'has_relationships': False})
@@ -625,6 +629,25 @@ class ModelCardDotTests(SimpleTestCase):
         # no assertion (probable, "Confidence not documented") have no dot.
         self.assertEqual((card['verification']['verified'], card['verification']['probable'],
                           card['verification']['uncertain']), (1, 5, 1))
+
+    MORE = (('supervision_description', '/model/supervision'), ('weights_provider', '/provenance/weights_provider'),
+            ('checkpoint_identifier', '/provenance/checkpoint'), ('training_process', '/training/process'),
+            ('license', '/legal/license'))
+
+    def test_overall_confidence_badge_is_computed(self):
+        # 7 documented fields: no badge.
+        self.assertIsNone(self.card()['overall_confidence'])
+        # 12 documented fields: 6 verified, 5 probable, 1 uncertain -> (6 + 2.5) / 12 = 0.71: medium,
+        # whatever the curated value says.
+        card = self.card(self.MORE, curated='high')
+        self.assertEqual(card['verification']['documented'], 12)
+        self.assertEqual(card['overall_confidence'],
+                         {'status': 'medium', 'label': 'Medium', 'score': 0.71, 'documented': 12})
+        from django.template.loader import render_to_string
+        html = render_to_string('benchmarks/_model_metadata_provenance.html', {'model_metadata': card})
+        self.assertIn('data-overall-confidence="medium" title="Computed from 12 documented fields"', html)
+        self.assertIn('<span class="mc-badge is-confidence-medium">Medium</span>', html)
+        self.assertNotIn('mc-field-dot', html)
 
     def test_rendered_card_has_one_uncertain_dot_and_no_status_word(self):
         from django.template.loader import render_to_string
