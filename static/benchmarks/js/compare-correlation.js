@@ -360,6 +360,21 @@
         };
     }
 
+    // Paired-model counts over the off-diagonal cells: the largest, and the
+    // smallest among the cells that have a correlation.
+    function matrixPairedRange(matrix) {
+        var max = 0;
+        var min = null;
+        matrix.cells.forEach(function (row, rowIndex) {
+            row.forEach(function (cell, columnIndex) {
+                if (rowIndex === columnIndex) return;
+                max = Math.max(max, cell.n);
+                if (cell.r !== null) min = min === null ? cell.n : Math.min(min, cell.n);
+            });
+        });
+        return {max: max, min: min === null ? max : min};
+    }
+
     function displayLabel(benchmark) {
         var labels = {
             average_vision: 'Vision',
@@ -610,8 +625,9 @@
         var yValues = points.map(function (point) { return point.y; });
         var xRange = paddedScatterRange(xValues);
         var yRange = paddedScatterRange(yValues);
-        var regression = options.regression || {slope: 0, intercept: 0};
-        var regressionX = [xRange[0], xRange[1]];
+        // No regression (identical scores): the line trace stays, empty.
+        var regression = options.regression;
+        var regressionX = regression ? [xRange[0], xRange[1]] : [];
         var regressionY = regressionX.map(function (value) {
             return regression.slope * value + regression.intercept;
         });
@@ -1103,6 +1119,15 @@
             relayoutHandler = null;
             if (plotly && matrixContainer.data) plotly.purge(matrixContainer);
             matrixContainer.innerHTML = '';
+            var sampleSize = browserRoot.CompareSampleSize;
+            var guard = sampleSize.check('matrix', resolved.rows.length, resolved.rows.length);
+            if (sampleSize.apply(document, matrixContainer, guard)) {
+                latestMatrix = null;
+                if (downloadSvg) downloadSvg.disabled = true;
+                if (downloadCsv) downloadCsv.disabled = true;
+                if (summary) summary.textContent = resolved.rows.length + ' eligible cohort models';
+                return;
+            }
             var matrix = buildCorrelationMatrix(
                 resolved.rows,
                 benchmarks,
@@ -1125,6 +1150,14 @@
                     'notification is-light',
                     'Select at least two active benchmarks to build the correlation matrix.'
                 ));
+                return;
+            }
+            var pairedRange = matrixPairedRange(matrix);
+            guard = sampleSize.check('matrix', pairedRange.max < 8 ? pairedRange.max : pairedRange.min,
+                matrix.modelCount);
+            if (sampleSize.apply(document, matrixContainer, guard)) {
+                if (downloadSvg) downloadSvg.disabled = true;
+                if (downloadCsv) downloadCsv.disabled = true;
                 return;
             }
             if (!plotly) {
@@ -1313,6 +1346,7 @@
         matrixToCsv: matrixToCsv,
         paddedScatterRange: paddedScatterRange,
         pearsonCorrelation: pearsonCorrelation,
+        matrixPairedRange: matrixPairedRange,
         responsiveScatterHeight: responsiveScatterHeight,
         selectAllBenchmarks: selectAllBenchmarks,
         setBenchmarkMode: setBenchmarkMode,

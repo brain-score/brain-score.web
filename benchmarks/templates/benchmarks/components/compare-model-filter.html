@@ -1,0 +1,21 @@
+{# Model filter of Compare Benchmarks; compare-model-filter.js runs it. #}
+<div id="compare-model-filter" class="compare-model-filter" role="group" aria-labelledby="compare-model-filter-label">
+    <h3 id="compare-model-filter-label" class="label">Models</h3>
+    <div class="buttons has-addons compare-model-filter-mode" role="group" aria-label="Model filter mode">
+        <button type="button" class="button is-small" data-model-filter-mode="include" aria-pressed="true">Include</button>
+        <button type="button" class="button is-small" data-model-filter-mode="exclude" aria-pressed="false">Exclude</button>
+    </div>
+    <div class="compare-model-filter-combo">
+        <div class="compare-model-filter-field">
+            <ul id="compare-model-filter-chips" class="compare-model-chips" role="list" aria-label="Selected models"></ul>
+            <input id="compare-model-filter-input" class="compare-model-filter-input" type="text" autocomplete="off"
+                   role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="compare-model-filter-list"
+                   aria-label="Search models by name, or paste a list of names" placeholder="All">
+        </div>
+        <ul id="compare-model-filter-list" class="compare-model-filter-list" role="listbox" aria-label="Matching models" hidden></ul>
+    </div>
+    <button id="compare-model-filter-clear" class="button is-small is-text" type="button" hidden>Clear</button>
+    <strong id="compare-model-filter-count" class="compare-model-filter-count" aria-live="polite"></strong>
+    <p id="compare-model-filter-status" class="help compare-model-filter-status" role="status"></p>
+    <p class="help">Include uses only the chosen models; Exclude uses all models except them. With no model chosen, all models are used. Paste names separated by commas or new lines to select exact matches.</p>
+</div>

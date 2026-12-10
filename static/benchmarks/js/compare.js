@@ -168,15 +168,25 @@ function initializeBenchmarkComparison() {
         const yName = $(ylabel_selector).find('option:selected').text();
 
         const [filtered_data, xValues, yValues] = getDeduplicatedValues();
-        if (filtered_data.length < 2) {
+        const sampleSize = window.CompareSampleSize;
+        let guard = sampleSize.check('correlation', filtered_data.length, currentComparisonData().length);
+        if (guard.status === 'block') {
+            sampleSize.apply(document, scatterElement, {status: 'ok'});
+            $('#benchmark-compare-empty').text(guard.message);
             setEmpty(true);
             return scatterRenderer.render(null).catch(reportPlotError);
         }
         setEmpty(false);
         const {correlation, rSquared, pValue} = calculateCorrelation(xValues, yValues);
         const spearman = calculateCorrelation(rankArray(xValues), rankArray(yValues));
+        if (correlation === null) {
+            // Identical scores on one benchmark: no correlation and no regression line.
+            guard = sampleSize.check('correlation', filtered_data.length, null,
+                'Scores do not vary on one of the benchmarks, so correlation and regression are undefined.');
+        }
+        sampleSize.apply(document, scatterElement, guard);
 
-        const {slope, intercept} = calculateLinearRegression(xValues, yValues);
+        const regression = correlation === null ? null : calculateLinearRegression(xValues, yValues);
         var pValueStr = pValue === null ? 'p-value: N/A' : (pValue >= 0.01
             ? `p-value: ${pValue.toFixed(2)}`
             : `p-value: ${pValue.toExponential(1).replace(/^(\d)\.?\d*e/, '$1e')}`);
@@ -215,7 +225,7 @@ function initializeBenchmarkComparison() {
                 xLabel: xName,
                 yLabel: yName,
                 statsText: statsText,
-                regression: {slope: slope, intercept: intercept},
+                regression: regression,
                 logoSource: window.logo_url || '/static/benchmarks/img/logo.png',
                 height: currentScatterFigureHeight()
             }

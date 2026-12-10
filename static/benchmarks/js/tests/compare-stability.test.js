@@ -77,13 +77,15 @@ test('resolves the correlation helper after stability initializes', () => {
     vm.runInContext(source, browserContext);
 
     browserContext.CompareCorrelationCore = correlation;
+    browserContext.CompareSampleSize = require('../compare-sample-size.js');
     const result = browserContext.CompareStabilityCore.pairedCorrelation([
         {'left-score': 1, 'left-is_complete': 1, 'right-score': 2, 'right-is_complete': 1},
-        {'left-score': 2, 'left-is_complete': 1, 'right-score': 4, 'right-is_complete': 1}
+        {'left-score': 2, 'left-is_complete': 1, 'right-score': 4, 'right-is_complete': 1},
+        {'left-score': 3, 'left-is_complete': 1, 'right-score': 6, 'right-is_complete': 1}
     ], 'left', 'right');
 
     assert.equal(result.r, 1);
-    assert.equal(result.n, 2);
+    assert.equal(result.n, 3);
 });
 
 test('exports readable stability data without benchmark ids', () => {

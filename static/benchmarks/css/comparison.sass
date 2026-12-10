@@ -826,3 +826,143 @@ body.benchmark-correlation-expanded
 
   select
     text-align: center
+
+// Model filter of Compare Benchmarks. Models use the blue accent.
+.compare-model-filter
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: var(--space-2) var(--space-3)
+  margin-bottom: var(--space-4)
+
+  > .label
+    margin: 0
+
+  > .help
+    flex-basis: 100%
+    margin-top: 0
+
+  [hidden]
+    display: none !important
+
+  .compare-model-filter-mode
+    margin: 0
+
+    .button
+      margin-bottom: 0
+
+    .button.is-selected
+      border-color: $brainscore_blue
+      background: rgba($brainscore_blue, 0.15)
+      font-weight: 600
+
+  .button:focus-visible,
+  .compare-model-chip .delete:focus-visible
+    outline: 2px solid darken($brainscore_blue, 20%)
+    outline-offset: 2px
+
+.compare-model-filter-combo
+  position: relative
+  flex: 1 1 18rem
+  min-width: 0
+
+.compare-model-filter-field
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: var(--space-1)
+  min-height: 2rem
+  // Many chips scroll inside the field instead of pushing the page down.
+  max-height: 7.5rem
+  overflow-y: auto
+  padding: var(--space-1) var(--space-2)
+  border: 1px solid #dbdbdb
+  border-radius: 6px
+  background: #fff
+  cursor: text
+
+  &:focus-within
+    border-color: $brainscore_blue
+    box-shadow: 0 0 0 2px rgba($brainscore_blue, 0.35)
+
+.compare-model-chips
+  display: contents
+
+.compare-model-chip
+  display: inline-flex
+  align-items: center
+  gap: var(--space-1)
+  max-width: 16rem
+  padding: 0 var(--space-1) 0 var(--space-2)
+  border: 1px solid $brainscore_blue
+  border-radius: 999px
+  background: rgba($brainscore_blue, 0.12)
+  font-size: var(--text-xs)
+  white-space: nowrap
+
+  > span
+    min-width: 0
+    overflow: hidden
+    text-overflow: ellipsis
+
+  .delete
+    flex: none
+
+// Two classes, to win over the site-wide input[type=text] border.
+.compare-model-filter-field .compare-model-filter-input
+  flex: 1 1 8rem
+  min-width: 8rem
+  margin: 0
+  padding: 0 var(--space-1)
+  border: 0
+  border-radius: 0
+  font-size: var(--text-s)
+  background: transparent
+
+  &:focus,
+  &:focus-visible
+    outline: none !important
+    box-shadow: none !important
+
+.compare-model-filter-list
+  position: absolute
+  z-index: 30
+  top: calc(100% + 4px)
+  left: 0
+  right: 0
+  max-height: 18rem
+  padding: var(--space-1) 0
+  overflow-y: auto
+  border: 1px solid #dbdbdb
+  border-radius: 6px
+  background: #fff
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12)
+  font-size: var(--text-s)
+
+  li
+    padding: var(--space-1) var(--space-3)
+    cursor: pointer
+
+    &.is-active,
+    &:hover
+      background: rgba($brainscore_blue, 0.15)
+
+    &[aria-selected="true"]
+      font-weight: 600
+
+    &.is-select-all
+      border-bottom: 1px solid #edf1ee
+
+    &[aria-disabled],
+    &.is-more
+      color: #6b7570
+      cursor: default
+
+.compare-model-filter-count
+  font-size: var(--text-s)
+  white-space: nowrap
+
+.compare-sample-size
+  margin-bottom: var(--space-3) !important
+  padding: var(--space-3) var(--space-4)
+  font-size: var(--text-s)
