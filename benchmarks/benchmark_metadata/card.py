@@ -14,7 +14,7 @@ from benchmarks.model_metadata.repository import SCHEMA_VERSION
 from benchmarks.models import BenchmarkMetadataPublication, BenchmarkMetadataRecord
 from .labels import ACCESS_LABELS, access_label, display_label, path_label, section_label
 from .labels import key_fact_label
-from .paths import DETAILS, KEY_FACTS, PATH_SETS as DISPLAY_ORDER, TOKEN_PATHS
+from .paths import DETAILS, HEADER_PATHS, KEY_FACTS, PATH_SETS as DISPLAY_ORDER, TOKEN_PATHS
 
 STATUS_LABELS = {
     'verified': 'Verified',
@@ -80,7 +80,7 @@ def _display(path, field):
 
 
 def _sentence_list(words):
-    """``['description', 'sources']`` -> ``Description and sources``."""
+    """``['description', 'curation note']`` -> ``Description and curation note``."""
     if not words:
         return ''
     text = words[0] if len(words) == 1 else ', '.join(words[:-1]) + ' and ' + words[-1]
@@ -120,7 +120,7 @@ def count_status(field):
 
 def _row(path, field, label=None):
     row = {'path': path, 'label': label or path_label(path), 'description': None, 'brainscore': None,
-           'tags': [], 'sources': [], 'note': None, 'access': None, 'status': None,
+           'tags': [], 'note': None, 'access': None, 'status': None,
            'status_label': None, 'dot': None, 'link': None, 'na_text': None}
     if field is None:
         # An absent key is not stated; no assertion of its own, so no status.
@@ -146,13 +146,6 @@ def _row(path, field, label=None):
     row['brainscore'] = field.get('brainscore')
     row['tags'] = list(field.get('tags') or [])
     row['note'] = field.get('note')
-    row['sources'] = [{
-        'name': source.get('name'),
-        'kind': source.get('kind'),
-        'citation': source.get('citation'),
-        'url': safe_url(source.get('url')),
-        'unreviewed': source.get('kind') == 'unreviewed',
-    } for source in field.get('sources') or []]
     if path == '/common/data_public' and field.get('access'):
         access = field['access']
         access_status = field.get('access_status')
@@ -163,12 +156,58 @@ def _row(path, field, label=None):
             'parts': [{'label': label, 'value': access_label(access.get(key))}
                       for key, label in ACCESS_LABELS],
         }
+    # The sources are in the Sources section of the details dialog, not on each row.
     parts = [name for name, present in (('description', row['description']),
-                                         ('curation note', row['note']),
-                                         ('sources', row['sources'])) if present]
+                                         ('curation note', row['note'])) if present]
     row['has_detail'] = bool(parts)
     row['detail_label'] = _sentence_list(parts)
     return row
+
+
+# A citation longer than this folds in the Sources section.
+LONG_CITATION = 240
+
+
+def _card_sources(paths, fields):
+    """Each source of the card once, in the order of ``paths``, with the sections that cite it.
+
+    A field with no assertion of its own takes the sources of its section assertion,
+    so the same source repeats on many fields; this list names it one time.
+    """
+    sources = {}
+    for path in paths:
+        field = fields.get(path)
+        if field is None:
+            continue
+        section = section_label(path.strip('/').split('/')[0])
+        for source in field.get('sources') or []:
+            name = source.get('name') or source.get('kind')
+            if not name:
+                continue
+            entry = sources.get(name)
+            if entry is None:
+                citation = source.get('citation')
+                if isinstance(citation, str) and citation.strip().lower() == display_label(name).lower():
+                    citation = None  # e.g. ``metric_code`` with the citation "Metric code"
+                entry = sources[name] = {
+                    'name': name,
+                    'label': display_label(name),
+                    'kind': display_label(source.get('kind')),
+                    'citation': citation,
+                    'long_citation': isinstance(citation, str) and len(citation) > LONG_CITATION,
+                    'url': safe_url(source.get('url')),
+                    'unreviewed': source.get('kind') == 'unreviewed',
+                    'cited_by': [],
+                }
+            if section not in entry['cited_by']:
+                entry['cited_by'].append(section)
+    # Sections in the order in which ``paths`` names them first, present or not.
+    rank = {}
+    for path in paths:
+        rank.setdefault(section_label(path.strip('/').split('/')[0]), len(rank))
+    for entry in sources.values():
+        entry['cited_by'].sort(key=rank.get)
+    return list(sources.values())
 
 
 def _sections(paths, fields):
@@ -237,6 +276,8 @@ def build_card(record, instance_version=None):
                       'dot': _dot(confidence_field.get('status'), confidence_field.get('sources'))}
 
     sections = _sections(detail_paths, fields)
+    # Detail paths first, so that "Cited by" has the section order of the dialog.
+    sources = _card_sources(detail_paths + HEADER_PATHS + key_paths, fields)
     notice = None
     if record.card_version is not None and instance_version is not None \
             and record.card_version != instance_version:
@@ -253,6 +294,7 @@ def build_card(record, instance_version=None):
         'version_notice': notice,
         'key_facts': key_facts,
         'sections': sections,
+        'sources': sources,
         'details_documented': sum(section['documented'] for section in sections),
         'details_total': sum(section['total'] for section in sections),
     }

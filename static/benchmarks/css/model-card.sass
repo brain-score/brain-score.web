@@ -1158,11 +1158,6 @@ body:has(.mc-metadata-editor-dialog[open])
       margin: 0.35rem 0
       color: darken($mc-label, 12%)
 
-    .bmc-sources
-      margin: 0.25rem 0 0 1rem
-      list-style: disc
-      color: darken($mc-label, 12%)
-
   .mc-tag
     &.is-verified
       color: darken($mc-verified, 18%)
@@ -1210,6 +1205,42 @@ body:has(.mc-metadata-editor-dialog[open])
     > summary:focus-visible
       outline: 2px solid $brainscore_sky
       outline-offset: 3px
+
+  // The one Sources section of the details dialog: each source once.
+  .bmc-source-list
+    margin: 0.25rem 0 0
+    list-style: none
+
+  .bmc-source
+    padding: 0.4rem 0
+    border-top: 1px solid rgba($mc-label, 0.2)
+    font-size: 0.8rem
+    // A long name, link or citation wraps and never widens the dialog.
+    overflow-wrap: anywhere
+    min-width: 0
+
+    &:first-child
+      border-top: 0
+
+    p
+      margin: 0.15rem 0
+
+    .bmc-detail
+      margin-top: 0.15rem
+
+  .bmc-source-name
+    font-weight: 600
+
+    .mc-tag
+      margin-left: 0.35rem
+      font-weight: normal
+
+  .bmc-source-citation, .bmc-source-cited
+    color: darken($mc-label, 12%)
+
+  .bmc-source-cited
+    font-size: 0.75rem
+    color: $mc-label
 
   .bmc-subsection-title
     margin: 0.85rem 0 0

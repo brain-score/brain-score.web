@@ -90,6 +90,34 @@ def neural_entry(**changes):
     return entry
 
 
+LONG_CITATION = 'docs.rst (w2card.example/docs.html); ' * 12  # ~430 characters, as the laion_fmri list
+
+
+def sources_entry():
+    """Many sources that repeat over the sections, as a real ``laion_fmri`` entry has."""
+    entry = neural_entry()
+    entry['common'] = {**entry['common'], 'dataset': 'W2CardSources2026'}
+    entry['sources'] = {
+        'dataset_paper': PAPER,
+        'dataset_documentation': {'kind': 'other', 'citation': LONG_CITATION},
+        'benchmark_code': {'kind': 'other', 'url': 'https://github.com/w2card/benchmark',
+                           'citation': 'Benchmark plugin code'},
+        'curation_workbook': {'kind': 'unreviewed', 'citation': 'W2 curation workbook'},
+    }
+    shared = ['dataset_paper', 'dataset_documentation', 'benchmark_code']
+    entry['assertions'] = [
+        {'path': '/common', 'status': 'verified', 'sources': shared},
+        {'path': '/common/dataset', 'status': 'probable', 'sources': ['curation_workbook']},
+        {'path': '/subjects', 'status': 'verified', 'sources': shared},
+        {'path': '/recording', 'status': 'verified', 'sources': shared},
+        {'path': '/recording/modality', 'status': 'probable', 'sources': ['dataset_paper'],
+         'note': 'Dissent: 2/3 say Utah array.'},
+        {'path': '/response_processing', 'status': 'verified', 'sources': ['benchmark_code']},
+        {'path': '/stimulus_presentation', 'status': 'verified', 'sources': ['dataset_paper']},
+    ]
+    return entry
+
+
 def behavioral_entry():
     return {
         'common': {'dataset': 'W2Card2026 behavior', 'benchmark_type': 'behavioral'},
@@ -222,6 +250,7 @@ class BenchmarkCardPageTests(TestCase):
     def setUpTestData(cls):
         write_records('vision', {
             'W2CardNeural2026.V1-pls': neural_entry(),
+            'W2CardSources2026.V1-pls': sources_entry(),
             'W2CardBehavior2026-i2n': behavioral_entry(),
             'W2CardMinimum2026-cv': minimum_entry(),
             'W2CardAlias2026public.V1-pls': neural_entry(score_identifier='W2CardAlias2026.V1.public-pls'),
@@ -354,10 +383,13 @@ class BenchmarkCardPageTests(TestCase):
         self.assertIn('class="mc-field-dot"', modality)  # the model card dot of a probable value
         self.assertIn('Probable — dataset paper', modality)
         self.assertIn('Dissent: 2/3 say Utah array.', modality)
-        self.assertIn('href="https://doi.org/10.1000/w2card"', modality)
-        self.assertIn('&lt;b&gt;A paper&lt;/b&gt;', modality)
+        # The sources are in the Sources section of the dialog, not in the row.
+        self.assertNotIn('data-source=', modality)
+        self.assertNotIn('href="https://doi.org/10.1000/w2card"', modality)
         region = self.row(html, '/recording/brain_region')
-        self.assertIn('data-status-word="verified">Verified', region)
+        # Its only detail was its sources, so it has no fold-out and no status word (card-sources).
+        self.assertIn('data-status="verified"', region)
+        self.assertNotIn('data-status-word', region)
         self.assertNotIn('mc-field-dot', region)  # verified values have no dot, as on the model card
         self.assertIn('Brain-Score differs from the paper',
                       self.row(html, '/response_processing/time_window'))
@@ -519,10 +551,84 @@ class BenchmarkCardPageTests(TestCase):
 
     def test_source_url_that_is_not_https_is_not_a_link(self):
         record = BenchmarkMetadataRecord.objects.get(identifier='W2CardNeural2026.V1-pls')
-        record.fields['/recording/modality']['sources'][0]['url'] = 'javascript:alert(1)'
+        for field in record.fields.values():
+            for source in field.get('sources') or []:
+                source['url'] = 'javascript:alert(1)'
         record.save()
-        row = self.row(self.page('W2CardNeural2026.V1-pls'), '/recording/modality')
-        self.assertNotIn('javascript:', row)
+        html = self.page('W2CardNeural2026.V1-pls')
+        self.assertNotIn('javascript:', html)
+        section = self.sources_section(html)
+        self.assertIn('data-source="dataset_paper"', section)
+        self.assertNotIn('<a href', section)
+
+    def test_row_fold_out_has_no_sources_and_its_label_follows_its_content(self):
+        html = self.page('W2CardSources2026.V1-pls')
+        self.assertNotIn('class="bmc-sources"', html)
+        self.assertNotIn('and sources</summary>', html)
+        for path, label in (('/recording/modality', 'Curation note'),
+                            ('/recording/field_strength', 'Description'),
+                            ('/common/data_public', 'Description')):
+            with self.subTest(path=path):
+                row = self.row(html, path)
+                self.assertIn(f'<summary>{label}</summary>', row)
+                self.assertNotIn('data-source=', row)
+        # A row whose only detail was its sources has no fold-out.
+        self.assertNotIn('bmc-detail', self.row(html, '/recording/brain_region'))
+        self.assertNotIn('bmc-detail', self.row(html, '/common/benchmark_type'))
+        # The dot keeps the source names; the hint sends the reader to the Sources section.
+        self.assertRegex(self.row(html, '/recording/modality'), r'Probable — [^<]*dataset paper')
+        self.assertIn('the Sources section of All benchmark details lists the sources.', html)
+        self.assertNotIn('open it for its sources', html)
+
+    def test_sources_section_lists_each_source_once_after_the_fields(self):
+        html = self.page('W2CardSources2026.V1-pls')
+        section = self.sources_section(html)
+        body = html[html.index('data-benchmark-details-body'):html.index('id="bmc-details-dialog"')]
+        # One section, inside the dialog body, after the last field section.
+        self.assertEqual(html.count('data-card-sources'), 1)
+        self.assertIn('id="details-sources" data-section="sources"', body)
+        self.assertLess(body.index('id="details-stimulus_presentation"'), body.index('id="details-sources"'))
+        self.assertNotIn('data-card-sources', html[:html.index('data-benchmark-details-body')])
+        # Each source once, in card order, deduplicated by name.
+        names = ['dataset_paper', 'dataset_documentation', 'benchmark_code', 'curation_workbook']
+        for name in names:
+            self.assertEqual(section.count(f'data-source="{name}"'), 1, name)
+        self.assertEqual(section.count('data-source="'), len(names))
+        self.assertIn('4 sources</span>', section)
+        paper = self.source_item(section, 'dataset_paper')
+        self.assertIn('<a href="https://doi.org/10.1000/w2card" target="_blank" rel="noopener noreferrer">Dataset paper</a>', paper)
+        self.assertIn('data-source-kind>Paper', paper)
+        self.assertIn('W2 Card et al. (2026). &lt;b&gt;A paper&lt;/b&gt;.', paper)  # escaped
+        self.assertIn('Cited by: Subjects, Recording, Stimulus presentation, Data and metric</p>', paper)
+        code = self.source_item(section, 'benchmark_code')
+        self.assertIn('href="https://github.com/w2card/benchmark"', code)
+        self.assertIn('Cited by: Subjects, Recording, Response processing, Data and metric</p>', code)
+        workbook = self.source_item(section, 'curation_workbook')
+        self.assertIn('data-source-unreviewed>unreviewed', workbook)
+        self.assertNotIn('<a href', workbook)
+        self.assertIn('Cited by: Data and metric</p>', workbook)
+        # A very long citation folds: a short summary, the full text inside.
+        documentation = self.source_item(section, 'dataset_documentation')
+        self.assertIn('data-citation-long', documentation)
+        self.assertIn(LONG_CITATION.strip(), documentation)
+        self.assertNotIn('data-citation-long', paper)
+
+    def test_no_sources_section_without_sources(self):
+        for identifier in ('W2CardBehavior2026-i2n', 'W2CardMinimum2026-cv'):
+            with self.subTest(identifier=identifier):
+                html = self.page(identifier)
+                self.assertNotIn('data-card-sources', html)
+                self.assertNotIn('id="details-sources"', html)
+
+    @staticmethod
+    def sources_section(html):
+        start = html.index('data-card-sources')
+        return html[start:html.index('</ul>', start)]
+
+    @staticmethod
+    def source_item(section, name):
+        start = section.index(f'data-source="{name}"')
+        return section[start:section.index('</li>', start)]
 
     @staticmethod
     def row(html, path):
@@ -602,6 +708,33 @@ class BenchmarkContextViewTests(TestCase):
 
 
 @skipUnless(metadata_available(), 'Install core with metadata support')
+class CardSourcesTests(SimpleTestCase):
+    """``_card_sources`` without a database: dedup, order, link safety and the cited-by list."""
+
+    def test_dedup_order_links_and_cited_by(self):
+        paper = {'name': 'paper', 'kind': 'paper', 'citation': 'P', 'url': 'https://doi.org/10.1/x'}
+        bad = {'name': 'bad', 'kind': 'other', 'citation': 'Bad', 'url': 'http://example.org'}
+        fields = {
+            '/common/dataset': {'sources': [paper]},
+            '/subjects/species': {'sources': [paper, bad]},
+            '/recording/modality': {'sources': [dict(paper, citation='other text')]},
+            '/other/path': {'sources': [{'name': 'outside', 'kind': 'other'}]},
+        }
+        sources = card_module._card_sources(
+            ('/common/dataset', '/subjects/species', '/recording/modality', '/subjects/sex'), fields)
+        self.assertEqual([source['name'] for source in sources], ['paper', 'bad'])
+        self.assertEqual(sources[0]['citation'], 'P')  # the first one wins
+        self.assertEqual(sources[0]['url'], 'https://doi.org/10.1/x')
+        self.assertIsNone(sources[1]['url'])  # only https links
+        self.assertIsNone(sources[1]['citation'])  # a citation that only repeats the name
+        self.assertEqual(sources[0]['cited_by'], ['Data and metric', 'Subjects', 'Recording'])
+        self.assertEqual(sources[1]['cited_by'], ['Subjects'])
+
+    def test_no_sources(self):
+        self.assertEqual(card_module._card_sources(('/common/dataset',), {'/common/dataset': {}}), [])
+        self.assertEqual(card_module._card_sources(('/common/dataset',), {}), [])
+
+
 class CoreDriftGuardTests(SimpleTestCase):
     """The website copies of the core tables (``benchmark_metadata.paths``) equal core."""
 
