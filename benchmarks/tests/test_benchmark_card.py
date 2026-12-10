@@ -387,9 +387,9 @@ class BenchmarkCardPageTests(TestCase):
         self.assertNotIn('data-source=', modality)
         self.assertNotIn('href="https://doi.org/10.1000/w2card"', modality)
         region = self.row(html, '/recording/brain_region')
-        # Its only detail was its sources, so it has no fold-out and no status word (card-sources).
-        self.assertIn('data-status="verified"', region)
-        self.assertNotIn('data-status-word', region)
+        # Its only detail was its sources, so it has no fold-out; the status word is on the row.
+        self.assertNotIn('class="bmc-detail"', region)
+        self.assertIn('data-row-status><span class="mc-tag is-verified" data-status-word="verified">Verified', region)
         self.assertNotIn('mc-field-dot', region)  # verified values have no dot, as on the model card
         self.assertIn('Brain-Score differs from the paper',
                       self.row(html, '/response_processing/time_window'))
@@ -573,12 +573,40 @@ class BenchmarkCardPageTests(TestCase):
                 self.assertIn(f'<summary>{label}</summary>', row)
                 self.assertNotIn('data-source=', row)
         # A row whose only detail was its sources has no fold-out.
-        self.assertNotIn('bmc-detail', self.row(html, '/recording/brain_region'))
-        self.assertNotIn('bmc-detail', self.row(html, '/common/benchmark_type'))
+        self.assertNotIn('class="bmc-detail"', self.row(html, '/recording/brain_region'))
+        self.assertNotIn('class="bmc-detail"', self.row(html, '/common/benchmark_type'))
         # The dot keeps the source names; the hint sends the reader to the Sources section.
         self.assertRegex(self.row(html, '/recording/modality'), r'Probable — [^<]*dataset paper')
         self.assertIn('the Sources section of All benchmark details lists the sources.', html)
         self.assertNotIn('open it for its sources', html)
+
+    def test_status_word_once_on_the_row_or_in_its_fold_out(self):
+        html = self.page('W2CardSources2026.V1-pls')
+        # No fold-out: the word is on the row, once.
+        region = self.row(html, '/recording/brain_region')
+        self.assertEqual(region.count('data-status-word="verified"'), 1)
+        self.assertIn('data-row-status', region)
+        # A fold-out: the word stays in the fold-out and is not doubled on the row.
+        modality = self.row(html, '/recording/modality')
+        self.assertEqual(modality.count('data-status-word="probable"'), 1)
+        self.assertNotIn('data-row-status', modality)
+        self.assertLess(modality.index('class="bmc-detail"'), modality.index('data-status-word'))
+        # Public data has a fold-out (description): its status and access words are there, once.
+        public = self.row(html, '/common/data_public')
+        self.assertEqual(public.count('data-status-word='), 1)
+        self.assertEqual(public.count('data-access-status-word='), 1)
+        self.assertNotIn('data-row-status', public)
+        # No status (not stated): no word.
+        absent = self.row(html, '/subjects/sex')
+        self.assertNotIn('data-status-word', absent)
+        self.assertNotIn('data-row-status', absent)
+        # Every row with a status shows its word exactly once.
+        for path in website_paths.KEY_FACTS['neural'] + website_paths.DETAILS['neural']:
+            if f'data-path="{path}"' not in html:
+                continue
+            row = self.row(html, path)
+            with self.subTest(path=path):
+                self.assertEqual(row.count('data-status-word='), 1 if 'data-status="' in row[:200] else 0)
 
     def test_sources_section_lists_each_source_once_after_the_fields(self):
         html = self.page('W2CardSources2026.V1-pls')

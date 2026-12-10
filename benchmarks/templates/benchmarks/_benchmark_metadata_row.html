@@ -33,6 +33,9 @@
                 {% if row.description %}<p class="bmc-description" data-description>{{ row.description|linebreaksbr }}</p>{% endif %}
                 {% if row.note %}<p class="bmc-note" data-note><strong>Curation note:</strong> {{ row.note|linebreaksbr }}</p>{% endif %}
             </details>
+        {% elif row.status_label %}
+            {# No fold-out: the status word is on the row, so that each row with a status shows it once. #}
+            <p class="bmc-detail-status bmc-row-status" data-row-status><span class="mc-tag is-{{ row.status }}" data-status-word="{{ row.status }}">{{ row.status_label }}</span>{% if row.access.status_label %} <span class="mc-tag is-{{ row.access.status }}" data-access-status-word="{{ row.access.status }}">Access: {{ row.access.status_label }}</span>{% endif %}</p>
         {% endif %}
     </dd>
 </div>
