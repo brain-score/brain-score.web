@@ -164,11 +164,16 @@ def view(request, id: int, domain: str):
     benchmark_card = benchmark_card_context(domain_name, benchmark_identifier, benchmark.version)
     # The edit entry of the model page: the dialog opens the editor when contributions are
     # configured; otherwise a disabled button (no brainscore_core import on this page).
-    from benchmarks.views.benchmark_metadata_edit import edit_available
-    metadata_edit_url = None
+    # Only the latest version is edited; an older version links to the latest one.
+    from benchmarks.views.benchmark_metadata_edit import edit_available, latest_instance
+    metadata_edit_url = metadata_latest_url = None
     if edit_available(domain_name, benchmark_card['state']):
-        from django.urls import reverse
-        metadata_edit_url = reverse('benchmark-metadata-edit', kwargs={'domain': domain_name, 'id': id})
+        latest = latest_instance(benchmark)
+        if latest is None or latest.id == benchmark.id:
+            from django.urls import reverse
+            metadata_edit_url = reverse('benchmark-metadata-edit', kwargs={'domain': domain_name, 'id': id})
+        else:
+            metadata_latest_url = f'/benchmark/{domain_name}/{latest.id}?metadata_edit=1'
     context = {'benchmark': benchmark, 'domain': domain,
                'versioned_benchmark_identifier': versioned_benchmark_identifier,
                'sample_stimuli': sample_stimuli(versioned_benchmark_identifier),
@@ -183,6 +188,7 @@ def view(request, id: int, domain: str):
                'benchmark_card': benchmark_card,
                'benchmark_schema_only': False,
                'metadata_edit_url': metadata_edit_url,
+               'metadata_latest_url': metadata_latest_url,
                'metadata_subject': 'benchmark',
                'metadata_subject_name': benchmark_identifier,
                # make table-body.html happy

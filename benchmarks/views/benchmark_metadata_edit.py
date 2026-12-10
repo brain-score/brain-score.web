@@ -10,8 +10,10 @@ from copy import deepcopy
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
+from django.conf import settings
 from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import render
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
@@ -32,9 +34,50 @@ class BenchmarkFolderForm(ModelFolderForm):
         field.help_text = "The folder containing this benchmark's registration in the repository benchmarks directory."
 
 
+def editor_configured():
+    """The model editor's configuration and the benchmark editor's own switch (default off)."""
+    return bool(configured() and getattr(settings, "BENCHMARK_METADATA_EDIT_ENABLED", False))
+
+
+def latest_instance(benchmark):
+    """The latest version of a benchmark: the highest version of its type.
+
+    The rule of ``mv_latest_benchmark_instance`` (``MAX(version)`` for each type), which
+    the leaderboard, compare and explore use.
+    """
+    return (BenchmarkInstance.objects.filter(benchmark_type_id=benchmark.benchmark_type_id)
+            .order_by("-version").first())
+
+
+def older_version(request, benchmark, route, **kwargs):
+    """None on the latest version; else a GET goes to the latest version, a POST is refused."""
+    latest = latest_instance(benchmark)
+    if latest is None or latest.id == benchmark.id:
+        return None
+    if request.method == "GET":
+        url = reverse(route, kwargs=dict(kwargs, domain=benchmark.benchmark_type.domain, id=latest.id))
+        query = request.META.get("QUERY_STRING", "")
+        return HttpResponseRedirect(url + ("?" + query if query else ""))
+    return render(request, "benchmarks/metadata_editor.html", {
+        "subject": "benchmark", "subject_name": benchmark.benchmark_type.identifier,
+        "error": "This page shows an older version of the benchmark. Edit the latest version."},
+        status=409)
+
+
+def draft_refusal(draft):
+    """Why a stored benchmark draft can no longer be submitted, or None."""
+    if not editor_configured():
+        return "Benchmark metadata editing is not available."
+    benchmark = BenchmarkInstance.objects.filter(id=draft.get("benchmark_id")).first()
+    latest = latest_instance(benchmark) if benchmark is not None else None
+    if latest is None or latest.id != benchmark.id:
+        return "A newer version of this benchmark was added. Start again from its page."
+    return None
+
+
 def edit_available(domain, card_state):
     """The edit entry of the benchmark page: a URL can be built, as for the model page."""
-    if card_state not in ("card", "minimum") or not configured():
+    if card_state not in ("card", "minimum") or not editor_configured():
         return False
     try:
         kind_target(domain, BENCHMARK)
@@ -45,7 +88,7 @@ def edit_available(domain, card_state):
 
 def lookup(domain, id):
     """(benchmark, identifier, publication, config) of a benchmark page."""
-    if not configured():
+    if not editor_configured():
         raise Http404("Metadata editing is not available yet.")
     try:
         config = kind_target(domain, BENCHMARK)
@@ -83,6 +126,9 @@ def _destination(request, form, identifier, config, message="", status=200):
 @contributor_required(subject="benchmark")
 def edit(request, domain, id):
     benchmark, identifier, publication, config = lookup(domain, id)
+    refused = older_version(request, benchmark, "benchmark-metadata-edit")
+    if refused is not None:
+        return refused
     from brainscore_core.metadata import MetadataError, validate
     from benchmarks.benchmark_metadata.editor import (
         benchmark_sections, describe_benchmark_changes, make_benchmark_editor,
@@ -200,6 +246,9 @@ def _pr_file(github, config, domain, number, pr, identifier):
 @require_GET
 def preview(request, domain, id, number):
     benchmark, identifier, publication, config = lookup(domain, id)
+    refused = older_version(request, benchmark, "benchmark-metadata-preview", number=number)
+    if refused is not None:
+        return refused
     from brainscore_core.metadata import MetadataError, load
     from brainscore_core.metadata.benchmarks import to_tables
     import yaml

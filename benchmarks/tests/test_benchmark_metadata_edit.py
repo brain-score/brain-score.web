@@ -35,6 +35,7 @@ ENABLED = dict(
     ROOT_URLCONF="benchmarks.urls",
     MODEL_METADATA_REPOSITORIES=REGISTRY,
     MODEL_METADATA_EDIT_ENABLED=True,
+    BENCHMARK_METADATA_EDIT_ENABLED=True,
     METADATA_GITHUB_CLIENT_ID="client",
     METADATA_GITHUB_CLIENT_SECRET="secret",
     METADATA_GITHUB_APP_ID="1",
@@ -74,22 +75,44 @@ def changed_lines(before, after):
 
 
 def form_values(html):
-    """The values a browser submits for the enabled fields of the editor form."""
-    from bs4 import BeautifulSoup
+    """The values a browser submits for the enabled fields of the editor form (stdlib parser)."""
+    from html.parser import HTMLParser
 
-    values = {}
-    for field in BeautifulSoup(html, "html.parser").select("form input, form textarea, form select"):
-        name = field.get("name")
-        if not name or field.has_attr("disabled"):
-            continue
-        if field.name == "select":
-            choice = field.select_one("option[selected]") or field.select_one("option")
-            values[name] = choice.get("value", "")
-        elif field.name == "textarea":
-            values[name] = field.get_text().removeprefix("\n")
-        else:
-            values[name] = field.get("value", "")
-    return values
+    class Form(HTMLParser):
+        def __init__(self):
+            super().__init__(convert_charrefs=True)
+            self.values, self.text, self.select, self.first = {}, None, None, None
+
+        def handle_starttag(self, tag, attrs):
+            attrs = dict(attrs)
+            name = attrs.get("name")
+            if tag == "input" and name and "disabled" not in attrs:
+                self.values[name] = attrs.get("value", "")
+            elif tag == "textarea" and name and "disabled" not in attrs:
+                self.text = [name, ""]
+            elif tag == "select":
+                self.select, self.first = (name if "disabled" not in attrs else None), None
+            elif tag == "option" and self.select:
+                if self.first is None:
+                    self.first = attrs.get("value", "")
+                    self.values[self.select] = self.first
+                if "selected" in attrs:
+                    self.values[self.select] = attrs.get("value", "")
+
+        def handle_data(self, data):
+            if self.text is not None:
+                self.text[1] += data
+
+        def handle_endtag(self, tag):
+            if tag == "textarea" and self.text is not None:
+                self.values[self.text[0]] = self.text[1].removeprefix("\n")
+                self.text = None
+            elif tag == "select":
+                self.select = None
+
+    parser = Form()
+    parser.feed(html)
+    return parser.values
 
 
 class FakeRepository:
@@ -306,6 +329,76 @@ class BenchmarkEditorFlowTests(TestCase):
         html = self.client.get(f"/benchmark/vision/{self.instance.id}").content.decode()
         self.assertIn("disabled title=\"GitHub metadata contributions are not enabled", html)
         self.assertNotIn("data-metadata-edit-open", html)
+
+    def newer_version(self):
+        return BenchmarkInstance.objects.create(benchmark_type=self.instance.benchmark_type, version=2,
+                                                ceiling=0.8)
+
+    def test_older_version_page_links_to_the_latest_version(self):
+        newer = self.newer_version()
+        html = self.client.get(f"/benchmark/vision/{self.instance.id}").content.decode()
+        self.assertIn(f'href="/benchmark/vision/{newer.id}?metadata_edit=1" data-metadata-latest', html)
+        self.assertIn("Edit on the latest version", html)
+        self.assertNotIn("data-metadata-edit-open", html)
+        self.assertNotIn('id="mc-metadata-editor-dialog"', html)
+        latest = self.client.get(f"/benchmark/vision/{newer.id}").content.decode()
+        self.assertIn("data-metadata-edit-open", latest)
+        self.assertNotIn("Edit on the latest version", latest)
+
+    def test_routes_of_an_older_version_go_to_the_latest_or_refuse(self):
+        values = form_values(self.open_form().content.decode())
+        newer = self.newer_version()
+        response = self.client.get(self.edit_url + "?folder=x", HTTP_X_METADATA_MODAL="1")
+        self.assertEqual(response.url, f"/benchmark/vision/{newer.id}/metadata/edit/?folder=x")
+        age = f"bm_{field_index('/subjects/age')}_value"
+        values.update({age: "Adult", "reason": "r", "source_url": "https://example.org/a",
+                       "source_kind": "other"})
+        response = self.client.post(self.edit_url, values, HTTP_X_METADATA_MODAL="1")
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("older version of the benchmark", response.content.decode())
+        self.assertFalse([key for key in cache._cache if "metadata-draft" in str(key)])
+        preview = self.client.get(f"/benchmark/vision/{self.instance.id}/metadata/preview/12/")
+        self.assertEqual(preview.url, f"/benchmark/vision/{newer.id}/metadata/preview/12/")
+
+    def authorized_callback(self, before_callback=lambda: None):
+        age = f"bm_{field_index('/subjects/age')}_value"
+        response = self.submit({age: "Adult"})
+        authorize = self.client.post(response.url, HTTP_X_METADATA_MODAL="1")
+        state = authorize.json()["redirect"].split("state=")[1].split("&")[0]
+        before_callback()
+        token = Mock(status_code=200)
+        token.json.return_value = {"access_token": "token"}
+        with (patch("benchmarks.views.metadata_edit.requests.post", return_value=token),
+              patch("benchmarks.views.metadata_edit.GitHub.request", return_value={"login": "contributor"}),
+              patch("benchmarks.views.metadata_edit.GitHub.installation") as installation):
+            installation.return_value.create_proposal.return_value = "https://github.com/brain-score/vision/pull/12"
+            result = self.client.get(f"/metadata/github/callback/?state={state}&code=code")
+        return response.url, result, installation.return_value.create_proposal
+
+    def test_callback_refuses_a_draft_of_a_version_that_is_no_longer_the_latest(self):
+        review_url, result, create = self.authorized_callback(self.newer_version)
+        self.assertEqual(result.url, review_url)
+        create.assert_not_called()
+        self.assertIn("A newer version of this benchmark was added",
+                      self.client.get(review_url, HTTP_X_METADATA_MODAL="1").content.decode())
+
+    def test_benchmark_switch_off_hides_the_editor_and_refuses_submission(self):
+        with override_settings(BENCHMARK_METADATA_EDIT_ENABLED=False):
+            self.assertEqual(self.client.get(self.edit_url, HTTP_X_METADATA_MODAL="1").status_code, 404)
+            self.assertEqual(
+                self.client.get(f"/benchmark/vision/{self.instance.id}/metadata/preview/12/").status_code, 404)
+            html = self.client.get(f"/benchmark/vision/{self.instance.id}").content.decode()
+            self.assertIn('disabled title="GitHub metadata contributions are not enabled', html)
+            self.assertNotIn("data-metadata-edit-open", html)
+
+        def switch_off():
+            self.switch = override_settings(BENCHMARK_METADATA_EDIT_ENABLED=False)
+            self.switch.enable()
+            self.addCleanup(self.switch.disable)
+
+        review_url, result, create = self.authorized_callback(switch_off)
+        self.assertEqual(result.url, review_url)
+        create.assert_not_called()
 
     def test_callback_opens_a_benchmark_pr_with_its_preview_link(self):
         from benchmarks.model_metadata.kinds import BENCHMARK

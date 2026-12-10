@@ -386,6 +386,12 @@ def callback(request):
             raise ProposalError(
                 "GitHub authorization was not completed. Your proposal is still available."
             )
+        if draft.get("kind") == "benchmark":
+            from benchmarks.views.benchmark_metadata_edit import draft_refusal
+
+            refusal = draft_refusal(draft)
+            if refusal:
+                raise ProposalError(refusal)
         claim_submission_attempt(request.user.pk)
         response = requests.post(
             "https://github.com/login/oauth/access_token",
