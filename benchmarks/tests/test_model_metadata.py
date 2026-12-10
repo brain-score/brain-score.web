@@ -634,6 +634,7 @@ class ModelCardDotTests(SimpleTestCase):
         self.assertEqual(html.count('class="mc-field-dot'), 1)
         self.assertIn('class="mc-field-dot is-uncertain" title="Uncertain — Processor config"', html)
         self.assertNotIn('Loader code', html)
+        self.assertIn('A dot marks an uncertain value', html)
         for word in ('Verified', 'Probable', 'Undocumented'):
             self.assertNotIn(f'>{word}<', html)
 
