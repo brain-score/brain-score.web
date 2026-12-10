@@ -120,6 +120,21 @@ test('higher-dimensional views retain category membership, colors, and component
     assert.throws(() => embedding.buildHigherPlot(result, base, 4), /unavailable/);
 });
 
+test('the 3D view carries the logo of the benchmark scatter', () => {
+    const correlation = require('../compare-correlation.js');
+    const {data, features} = sixDimensionalFixture();
+    const result = embedding.project(data, features, 1, 6);
+    const base = [{mode: 'markers', ids: ['0'], uid: 'safe0', marker: {color: ['red']}}];
+    const logo = correlation.scatterLogoImages('/static/logo.png', 'below');
+    assert.deepEqual(embedding.buildHigherPlot(result, base, 3, logo).layout.images, logo);
+    assert.equal(logo[0].xref, 'paper');
+    assert.equal(logo[0].layer, 'below');  // PCA: the data draws over the logo
+    assert.equal(correlation.scatterLogoImages('/static/logo.png')[0].layer, 'above');  // the benchmark scatter
+    assert.deepEqual(embedding.buildHigherPlot(result, base, 3).layout.images, []);
+    assert.deepEqual(correlation.buildPlotlyBenchmarkScatter([{x: 0, y: 0}, {x: 1, y: 1}],
+        {logoSource: '/static/logo.png', logoLayer: 'below'}).layout.images, logo);
+});
+
 test('CSV exports all calculated component scores for higher-dimensional analysis', () => {
     const {data, features} = sixDimensionalFixture();
     const result = embedding.project(data, features, 1, 6);

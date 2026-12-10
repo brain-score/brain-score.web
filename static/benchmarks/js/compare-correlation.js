@@ -584,6 +584,26 @@
         };
     }
 
+    // The Brain-Score logo of the benchmark scatter, bottom right of the plot area; the PCA plots
+    // use the same one. Paper-referenced, so it also works on a 3D scene. ``layer`` 'below' puts
+    // the data over the logo, for a plot whose points can fill that corner.
+    function scatterLogoImages(logoSource, layer) {
+        return logoSource ? [{
+            source: logoSource,
+            xref: 'paper',
+            yref: 'paper',
+            x: 0.985,
+            y: 0.025,
+            sizex: 0.16,
+            sizey: 0.055,
+            xanchor: 'right',
+            yanchor: 'bottom',
+            sizing: 'contain',
+            opacity: 0.82,
+            layer: layer || 'above'
+        }] : [];
+    }
+
     function buildPlotlyBenchmarkScatter(points, options) {
         options = options || {};
         var xValues = points.map(function (point) { return point.x; });
@@ -595,20 +615,7 @@
         var regressionY = regressionX.map(function (value) {
             return regression.slope * value + regression.intercept;
         });
-        var images = options.logoSource ? [{
-            source: options.logoSource,
-            xref: 'paper',
-            yref: 'paper',
-            x: 0.985,
-            y: 0.025,
-            sizex: 0.16,
-            sizey: 0.055,
-            xanchor: 'right',
-            yanchor: 'bottom',
-            sizing: 'contain',
-            opacity: 0.82,
-            layer: 'above'
-        }] : [];
+        var images = scatterLogoImages(options.logoSource, options.logoLayer);
 
         var plot = {
             data: [
@@ -1286,6 +1293,7 @@
         DESELECT: DESELECT,
         aggregateRows: aggregateRows,
         buildPlotlyBenchmarkScatter: buildPlotlyBenchmarkScatter,
+        scatterLogoImages: scatterLogoImages,
         scatterLegendBand: SCATTER_LEGEND_BAND,
         createScatterRenderer: createScatterRenderer,
         buildCorrelationMatrix: buildCorrelationMatrix,

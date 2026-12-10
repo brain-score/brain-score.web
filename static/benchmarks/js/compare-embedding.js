@@ -20,6 +20,8 @@
         var analysis = root.document.getElementById('compare-embedding-analysis');
         var analysisStatus = root.document.getElementById('compare-embedding-analysis-status');
         var worker, permutationComplete;
+        // The logo of the benchmark scatter; below the data, since PCA points can reach its corner.
+        var logoSource = root.logo_url || '/static/benchmarks/img/logo.png';
         function reportError(error) {
             summary.textContent = 'Could not render benchmark space. ' + (error.message || 'See the browser Console for details.');
             root.console.error('PCA plot failed:', error);
@@ -33,7 +35,7 @@
                 colorByArchitecture: color.value === 'architecture',
                 colorByMetadata: color.value !== 'architecture' && color.value !== 'none',
                 metadataField: field, metadataLabel: color.options[color.selectedIndex].text,
-                statsText: statsText
+                statsText: statsText, logoSource: logoSource, logoLayer: 'below'
             });
             plot.data = plot.data.slice(1);
             return plot;
@@ -81,7 +83,8 @@
             var supports3D = result && !result.error && result.components.length >= 3;
             infoStatus.textContent = supports3D ? 'Drag to rotate or scroll to zoom.' :
                 (result && (result.error || result.componentWarning)) || 'PC3 requires three independent dimensions.';
-            infoRenderer.render(supports3D ? core.buildHigherPlot(result, plotTraces, 3) : null).catch(function (error) {
+            infoRenderer.render(supports3D ? core.buildHigherPlot(result, plotTraces, 3,
+                root.CompareCorrelationCore.scatterLogoImages(logoSource, 'below')) : null).catch(function (error) {
                 infoStatus.textContent = 'Could not render the 3D plot.';
                 root.console.error('3D PCA plot failed:', error);
             });
@@ -377,7 +380,7 @@
             imputedFraction: missing / (kept.length * width), means: means, scales: scales
         };
     }
-    function buildHigherPlot(result, baseTraces, count) {
+    function buildHigherPlot(result, baseTraces, count, images) {
         if (count !== 3 || count > result.components.length) throw new Error('Requested components are unavailable.');
         var byId = new Map(result.points.map(function (point) { return [String(point.model_id), point]; }));
         function label(i) { return 'PC' + (i + 1) + ' (' + (result.explainedVariance[i] * 100).toFixed(1) + '%)'; }
@@ -402,6 +405,7 @@
             margin: {l: 45, r: 15, t: 25, b: 100}, paper_bgcolor: '#fff', plot_bgcolor: '#fff',
             font: {family: 'Open Sans, Arial, sans-serif', size: 10, color: '#26342d'},
             showlegend: traces.some(function (trace) { return trace.showlegend; }),
+            images: images || [],
             legend: {orientation: 'h', x: 0, y: -0.18, itemclick: 'toggle', itemdoubleclick: 'toggleothers', groupclick: 'togglegroup'}
         };
         function axis(title) {
