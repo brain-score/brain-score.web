@@ -225,8 +225,9 @@ def layout(variants):
 
     Display only: the identifier text decides, and every odd case falls back to a list.
     """
-    if len(variants) == 1:
-        return {'cells': [dict(variants[0], name=variants[0]['identifier'])]}
+    if len(variants) == 1:  # the metric part, as a matrix header would show it, else the identifier
+        identifier = variants[0]['identifier']
+        return {'cells': [dict(variants[0], name=identifier.rsplit('-', 1)[-1] or identifier)]}
     pairs = _region_split(variants)
     if pairs is not None:
         order = [display_label(region) for region in REGION_ORDER]

@@ -98,7 +98,8 @@
             };
             item.button = asButton(doc, tile.querySelector('[data-explore-open]'));
             item.button.setAttribute('aria-expanded', 'false');
-            item.button.addEventListener('click', function () { toggle(item); });
+            // a click from Enter or Space has detail 0: the focus ring then shows on the panel
+            item.button.addEventListener('click', function (event) { toggle(item, !(event && event.detail === 0)); });
             // The whole tile is the click target, but the button stays the one control
             // (aria-expanded, one tab stop, Enter and Space). A click on a control in the
             // tile, or one that ends a text selection, does not toggle: the text stays
@@ -109,7 +110,7 @@
                     target.closest('a, button, input, select, textarea, label, summary')) return;
                 var selection = typeof win.getSelection === 'function' ? win.getSelection() : null;
                 if (selection && String(selection) !== '') return;
-                toggle(item);
+                toggle(item, true);
             });
             var closer = panel && panel.querySelector('[data-explore-close]');
             if (closer) asButton(doc, closer).addEventListener('click', function () { close(true); });
@@ -127,14 +128,16 @@
             win.history.replaceState(null, '', hash ? base + '#' + hash : base);
         }
 
-        function toggle(item) {
-            if (current === item) close(true); else open(item, true);
+        function toggle(item, byPointer) {
+            if (current === item) close(true); else open(item, true, byPointer);
         }
 
-        function open(item, focus) {
+        function open(item, focus, byPointer) {
             if (!item.panel) return;
             if (current && current !== item) close(false);
             current = item;
+            if (byPointer) item.panel.setAttribute('data-opened-by-pointer', '');
+            else item.panel.removeAttribute('data-opened-by-pointer');
             item.tile.classList.add('is-open');
             item.panel.classList.add('is-open');
             item.button.setAttribute('aria-expanded', 'true');

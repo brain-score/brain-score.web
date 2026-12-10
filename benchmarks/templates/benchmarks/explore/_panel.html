@@ -37,7 +37,7 @@
             {% for label, value in family.facts %}<div><dt>{{ label }}</dt><dd>{% if label == 'Citation' and family.citation_url %}<a href="{{ family.citation_url }}" target="_blank" rel="noopener">{{ value }}</a>{% else %}{{ value }}{% endif %}</dd></div>{% endfor %}
         </dl>
         {% endif %}
-        <div class="explore-samples" data-explore-samples="{% url domain|add:'-explore-samples' %}?{% for key in family.sample_keys %}b={{ key|urlencode:'' }}{% if not forloop.last %}&amp;{% endif %}{% endfor %}" hidden>
+        <div class="explore-samples" data-explore-samples="{% url domain|add:'-explore-samples' family.slug %}" hidden>
             <h5 class="explore-group">Sample stimuli</h5>
             <div class="explore-sample-grid"></div>
         </div>

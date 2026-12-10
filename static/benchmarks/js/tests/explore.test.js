@@ -16,6 +16,7 @@ function element(attrs = {}, extra = {}) {
     getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; },
     setAttribute(name, value) { this.attributes[name] = String(value); },
     hasAttribute(name) { return name in this.attributes; },
+    removeAttribute(name) { delete this.attributes[name]; },
     addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
     fire(type, event = {}) { (listeners[type] || []).forEach(fn => fn(event)); },
     appendChild(child) {
@@ -272,4 +273,15 @@ test('a dataset without samples keeps the samples box and an empty column hidden
   await s.lib.loadSamples(s.doc, s.win, s.panel);
   assert.equal(s.grid.children.length, 0);
   assert.deepEqual([s.box.hidden, s.aside.hidden], [true, true]);
+});
+
+test('the panel ring is for the keyboard: a pointer opening marks the panel', () => {
+  const { api } = setup();
+  const [nsd] = api.items;
+  nsd.button.fire('click', { detail: 1 });
+  assert.equal(nsd.panel.hasAttribute('data-opened-by-pointer'), true);
+  nsd.button.fire('click', { detail: 1 });
+  nsd.button.fire('click', { detail: 0 });  // Enter or Space
+  assert.equal(nsd.panel.hasAttribute('data-opened-by-pointer'), false);
+  assert.equal(nsd.panel.focused, 2);
 });

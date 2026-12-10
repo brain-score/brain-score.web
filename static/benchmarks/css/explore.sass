@@ -283,10 +283,16 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
   grid-column: 1 / -1
   min-width: 0
   background: $mc-panel-bg
+  // one border with the accent of the tiles: a top bar in the type colour
   border: 1px solid $mc-border
-  border-left: 3px solid var(--ex-type)
+  border-top: 3px solid var(--ex-type)
   border-radius: 10px
   padding: 1rem 1.1rem
+  &:focus
+    outline: none
+  // the script focuses the panel; the ring shows only when it was opened by keyboard
+  &[data-opened-by-pointer]:focus-visible
+    outline: none
   &:target
     display: block
   .is-enhanced &:target
@@ -317,9 +323,12 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
   font-size: .86rem
   color: $ex-text
   max-width: 75ch
-// Two parts in the panel: the benchmarks at their natural (max-content) width, then the
-// dataset column. flex-wrap moves the column below when the matrix does not fit beside
-// it (a wide matrix: Marques2020, Geirhos2021); below the laptop width both always stack.
+// Two parts in the panel, one rule for all panels: the benchmarks block at its natural
+// width (a matrix, or list cells in one row), then the dataset column of one width after
+// one gap, top-aligned. flex-wrap moves the column below, left-aligned, when the block is
+// too wide (then the list cells wrap in the full width); under the laptop width both stack.
+$ex-cell-width: 10.5rem
+$ex-side-width: 20rem
 .explore-panel-body
   display: flex
   flex-wrap: wrap
@@ -330,11 +339,9 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
   flex: 0 1 auto
   min-width: 0
   max-width: 100%
-  &:has(.explore-list)
-    flex-grow: 1
 .explore-panel-side
-  flex: 1 1 18rem
-  max-width: 34rem
+  flex: 0 0 $ex-side-width
+  max-width: 100%
   min-width: 0
   &[hidden]
     display: none
@@ -344,7 +351,7 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
 // the facts as a list: label beside value, aligned
 .explore-facts
   display: grid
-  grid-template-columns: max-content minmax(0, 1fr)
+  grid-template-columns: 8rem minmax(0, 1fr)
   gap: var(--space-1) var(--space-3)
   margin: 0
   font-size: .8rem
@@ -359,7 +366,7 @@ $ex-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation 
     overflow-wrap: anywhere
 .explore-sample-grid
   display: grid
-  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr))
+  grid-template-columns: repeat(4, minmax(0, 1fr))  // 4 x 2 for the 8 samples
   gap: var(--space-2)
   img
     display: block
@@ -404,12 +411,13 @@ table.explore-matrix
     padding: 0
     border: 0
 .explore-list
-  display: grid
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr))
-  gap: 5px
+  display: flex
+  flex-wrap: wrap
+  gap: 5px  // the border-spacing of the matrix
+// one cell, in a list and in a matrix: one width, one padding, one type scale
 .explore-cell
   display: block
-  min-width: 104px
+  width: $ex-cell-width
   background: white
   border: 1px solid $mc-border
   border-radius: 7px
@@ -424,7 +432,10 @@ table.explore-matrix
     display: block
     font-family: $ex-mono
     font-size: .72rem
-    overflow-wrap: anywhere
+    // one line; the full identifier is in the title of the cell
+    white-space: nowrap
+    overflow: hidden
+    text-overflow: ellipsis
   .ceil
     font-size: .8rem
     font-weight: 700
@@ -436,6 +447,9 @@ table.explore-matrix
     display: block
     font-size: .68rem
     color: $mc-label
+    white-space: nowrap
+    overflow: hidden
+    text-overflow: ellipsis
 .explore-tag
   font-size: .62rem
   font-weight: 700

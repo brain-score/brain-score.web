@@ -267,7 +267,8 @@ class LayoutTests(SimpleTestCase):
         regions = layout(self.cells('Ex2025.IT-ridgecv', 'Ex2025.V1-ridgecv',
                                     region=lambda i: i.split('.')[1].split('-')[0].lower()))
         self.assertEqual(names(regions), ['V1', 'IT'])
-        self.assertEqual(names(layout(self.cells('Ex2019.anteriorVTC-rdm'))), ['Ex2019.anteriorVTC-rdm'])
+        self.assertEqual(names(layout(self.cells('Ex2019.anteriorVTC-rdm'))), ['rdm'])
+        self.assertEqual(names(layout(self.cells('ExNoDash2019'))), ['ExNoDash2019'])
 
 
 class NoCoreImportTests(SimpleTestCase):
@@ -375,24 +376,54 @@ class ExplorePageTests(TestCase):
     def test_panel_has_the_dataset_column_and_asks_samples_lazily(self):
         html = self.get()
         self.assertIn('<aside class="explore-panel-side" aria-label="ExShown2020 dataset">', html)
-        self.assertIn('data-explore-samples="/vision/explore/samples/?b=ExShown2020.IT-pls_v1&amp;'
-                      'b=ExShown2020.V1-pls_v3" hidden', html)
+        self.assertIn('data-explore-samples="/vision/explore/samples/ds-exshown2020/" hidden', html)
         self.assertIn('<div class="explore-sample-grid"></div>', html)  # no sample lookup at page load
         self.assertNotIn('{#', html)
 
-    def test_samples_view_returns_the_first_benchmark_with_samples(self):
-        calls = []
+    def samples(self, key, fake, query=''):
+        with patch.object(explore_view, 'sample_stimuli', fake):
+            return self.client.get(f'/vision/explore/samples/{key}/{query}')
 
+    @staticmethod
+    def fake_samples(calls, with_samples=()):
         def fake(key, count=10):
             calls.append((key, count))
-            return [f'/static/{key}/{n}.png' for n in range(count)] if key == 'B_v1' else []
-        with patch.object(explore_view, 'sample_stimuli', fake), CaptureQueriesContext(connection) as queries:
-            response = self.client.get('/vision/explore/samples/?b=A_v1&b=B_v1&b=C_v1')
-        self.assertEqual(response.json()['urls'], [f'/static/B_v1/{n}.png' for n in range(8)])
-        self.assertEqual(calls, [('A_v1', 1), ('B_v1', 1), ('B_v1', 8)])
-        self.assertEqual(len(queries), 0)
-        with patch.object(explore_view, 'sample_stimuli', fake):
-            self.assertEqual(self.client.get('/vision/explore/samples/?b=Z_v1').json(), {'urls': []})
+            return [f'/static/{key}/{n}.png' for n in range(count)] if key in with_samples else []
+        return fake
+
+    def test_samples_view_resolves_the_live_benchmarks_of_the_dataset(self):
+        calls = []
+        fake = self.fake_samples(calls, with_samples={'ExShown2020.V1-pls_v3'})
+        response = self.samples('ds-exshown2020', fake, query='?b=ExHidden2021-x_v1')
+        self.assertEqual(response.json()['urls'], [f'/static/ExShown2020.V1-pls_v3/{n}.png' for n in range(8)])
+        # the shown benchmarks of the dataset only, latest version; never the client's ?b=
+        self.assertEqual(calls, [('ExShown2020.IT-pls_v1', 1), ('ExShown2020.V1-pls_v3', 1),
+                                 ('ExShown2020.V1-pls_v3', 8)])
+
+    def test_samples_view_caches_per_dataset_not_per_query_string(self):
+        calls = []
+        fake = self.fake_samples(calls)
+        self.assertEqual(self.samples('ds-exshown2020', fake).json(), {'urls': []})
+        first = len(calls)
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(self.samples('ds-exshown2020', fake, query='?x=1').json(), {'urls': []})
+            self.assertEqual(self.samples('ds-exnet', fake, query='?y=2').json(), {'urls': []})
+        self.assertEqual(len(queries), 0)  # the dataset map is cached with the first request
+        self.assertEqual(len(calls), first + 1)  # ds-exnet: one check; ds-exshown2020 from the cache
+
+    def test_samples_view_refuses_unknown_and_hidden_datasets(self):
+        calls = []
+        fake = self.fake_samples(calls)
+        for key in ('ds-nothing', 'ds-exhiddendataset', 'ds-exnotypedataset', 'ExShown2020', 'ds-' + 'a' * 81,
+                    'ds-EXSHOWN2020', 'ds-ex_shown'):
+            self.assertEqual(self.samples(key, fake).status_code, 404, key)
+        self.assertEqual(calls, [])
+
+    def test_samples_view_caps_the_file_checks(self):
+        calls = []
+        with patch.object(explore_view, '_sample_keys', lambda domain: {'ds-big': [f'Big{n}_v1' for n in range(100)]}):
+            self.assertEqual(self.samples('ds-big', self.fake_samples(calls)).json(), {'urls': []})
+        self.assertEqual(len(calls), explore_view.SAMPLE_CANDIDATES)
 
     def test_record_text_is_escaped(self):
         html = self.get()

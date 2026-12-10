@@ -116,7 +116,7 @@ for domain in supported_domains:
         path(f'profile/{domain}/logout/', user.Logout.as_view(domain=domain), name=f'{domain}-logout'),
 
         path(f'{domain}/explore/', partial(explore.view, domain=domain), name=f'{domain}-explore'),
-        path(f'{domain}/explore/samples/', partial(explore.samples, domain=domain), name=f'{domain}-explore-samples'),
+        path(f'{domain}/explore/samples/<str:key>/', partial(explore.samples, domain=domain), name=f'{domain}-explore-samples'),
         path(f'model/<str:domain>/<int:id>', partial(model.view, domain=domain), name='model-view'),
         path(f'benchmark/<str:domain>/<int:id>', partial(benchmark.view, domain=domain), name='benchmark-view'),
         path(f'{domain}/compare/', partial(compare.view, domain=domain), name='{domain}-compare'),

@@ -3,7 +3,8 @@ import re
 from django.db.models import F
 from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Coalesce, Lower
-from django.http import JsonResponse
+from django.core.cache import cache
+from django.http import Http404, JsonResponse
 from django.shortcuts import render
 
 from benchmarks.benchmark_metadata.families import build_families, page_counts, species_options
@@ -119,17 +120,40 @@ def view(request, domain):
 
 SAMPLE_CANDIDATES = 40  # benchmarks of one dataset that the sample lookup tries
 SAMPLE_SHOWN = 8
+DATASET_KEY = re.compile(r'ds-[a-z0-9-]{1,80}')
 
 
-@cache_page_for_anonymous(timeout=60 * 60)
-def samples(request, domain):
-    """Sample stimulus URLs of one dataset, asked when its panel opens (no query).
+def _sample_keys(domain):
+    """``slug -> versioned identifiers`` of the shown (live) benchmarks of each dataset.
 
-    ``b``: the versioned identifiers of the dataset's benchmarks, in panel order. The
-    lookup of the benchmark page (``sample_stimuli``) finds the first with a sample (one
-    file check each), then lists its first images: at most 40 + 8 checks, no page-load cost.
+    Kept in the cache for the page's 5 minutes: 0 queries when warm, the 3 benchmark
+    queries of the page when cold. Only shown benchmarks are in it, so the samples view
+    cannot probe a hidden or retired benchmark.
     """
-    for key in request.GET.getlist('b')[:SAMPLE_CANDIDATES]:
-        if sample_stimuli(key, count=1):
-            return JsonResponse({'urls': sample_stimuli(key, count=SAMPLE_SHOWN)})
-    return JsonResponse({'urls': []})
+    cache_key = f'explore-sample-keys:{domain}'
+    keys = cache.get(cache_key)
+    if keys is None:
+        keys = {family['slug']: family['sample_keys'] for family in benchmark_context(domain)['families']}
+        cache.set(cache_key, keys, 5 * 60)
+    return keys
+
+
+def samples(request, domain, key):
+    """Sample stimulus URLs of one dataset (``key``: the slug of its tile), asked when its panel opens.
+
+    The lookup of the benchmark page (``sample_stimuli``) finds the first benchmark of the
+    dataset with a sample (one file check each, at most 40), then lists its first 8 images.
+    One cache entry for each (domain, dataset): the query string is not part of the key.
+    """
+    if not DATASET_KEY.fullmatch(key):
+        raise Http404('unknown dataset')
+    cache_key = f'explore-samples:{domain}:{key}'
+    urls = cache.get(cache_key)
+    if urls is None:
+        candidates = _sample_keys(domain).get(key)
+        if candidates is None:
+            raise Http404('unknown dataset')
+        urls = next((sample_stimuli(c, count=SAMPLE_SHOWN) for c in candidates[:SAMPLE_CANDIDATES]
+                     if sample_stimuli(c, count=1)), [])
+        cache.set(cache_key, urls, 60 * 60)
+    return JsonResponse({'urls': urls})
