@@ -254,3 +254,16 @@ test('the PCA worker file computes in another thread the same projection as the 
         await worker.terminate();
     }
 });
+
+test('every dataset key that the PCA script reads is an attribute of its template', () => {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const template = fs.readFileSync(path.join(__dirname, '../../../../benchmarks/templates/benchmarks/components/compare-embedding.html'), 'utf8');
+    const script = fs.readFileSync(path.join(__dirname, '../compare-embedding.js'), 'utf8');
+    // The HTML rule: a hyphen followed by a lowercase ASCII letter becomes that letter in upper case.
+    const keys = new Set([...template.matchAll(/\sdata-([a-z0-9-]+)=/g)]
+        .map(match => match[1].replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())));
+    const used = [...script.matchAll(/\.dataset\.([A-Za-z0-9]+)/g)].map(match => match[1]).filter(key => key !== 'initialized');
+    assert.ok(used.length >= 4);
+    used.forEach(key => assert.ok(keys.has(key), `no data attribute for dataset.${key}`));
+});

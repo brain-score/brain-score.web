@@ -20,14 +20,14 @@
         // The Plotly instance for the 3D plot. When the dialog names a 3D bundle, load it once in a
         // script element and keep it apart: window.Plotly stays the page's bundle for the 2D plots.
         function load3DPlotly() {
-            var src = info.dataset.plotly3dSrc;
+            var src = info.dataset.plot3dSrc;
             if (!src) return Promise.resolve(root.Plotly);
             if (!plotly3D) {
                 plotly3D = new Promise(function (resolve, reject) {
                     var pagePlotly = root.Plotly;
                     var script = root.document.createElement('script');
                     script.src = src;
-                    script.integrity = info.dataset.plotly3dIntegrity || '';
+                    script.integrity = info.dataset.plot3dIntegrity || '';
                     script.crossOrigin = 'anonymous';
                     script.onload = function () {
                         var loaded = root.Plotly;
@@ -192,7 +192,12 @@
                 loading = false;
                 if (!infoRenderer) infoRenderer = root.CompareCorrelationCore.createScatterRenderer(plotly, infoPlot);
                 infoStatus.textContent = status;
-                return infoRenderer.render(plot);
+                return infoRenderer.render(plot).then(function (isCurrent) {
+                    // A Plotly bundle without scatter3d draws the traces as 2D scatter; say so.
+                    if (isCurrent && plot && !(infoPlot._fullLayout && infoPlot._fullLayout.scene)) {
+                        throw new Error('The loaded Plotly bundle has no 3D traces.');
+                    }
+                });
             }).catch(function (error) {
                 infoStatus.textContent = loading
                     ? 'Could not load the 3D view. Check the network connection, then open the dialog again.'
