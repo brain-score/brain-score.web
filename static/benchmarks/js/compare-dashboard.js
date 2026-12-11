@@ -18,7 +18,13 @@
     function initialize(payload) {
         if (!payload || root.CompareDashboard) return;
         root.compare_dashboard_data = payload;
-        root.CompareDashboard = core.createDashboard(payload, root);
+        // Start with the benchmark pair that compare.js would select, so that the
+        // first cohort already has it and init needs no second notify.
+        root.CompareDashboard = core.createDashboard(payload, root, {
+            comparisonBenchmarkIds: core.initialComparisonBenchmarkIds(
+                payload, root.document, root.location && root.location.search
+            )
+        });
         core.initializeDashboardUi(root);
         setLoadState(null);
         var loading = root.document && root.document.getElementById('compare-dashboard-loading');
@@ -548,7 +554,46 @@
         return dateValue < minimum ? minimum : (dateValue > maximum ? maximum : dateValue);
     }
 
-    function createDashboard(payload, browserRoot) {
+    function uniqueBenchmarkIds(requested) {
+        var seen = {};
+        return (requested || []).filter(function (benchmarkId) {
+            if (!benchmarkId || seen[benchmarkId]) return false;
+            seen[benchmarkId] = true;
+            return true;
+        });
+    }
+
+    function benchmarkIdByTypeId(payload, typeId) {
+        var benchmarks = (payload && payload.benchmarks) || [];
+        for (var i = 0; i < benchmarks.length; i++) {
+            if (benchmarks[i].type_id === typeId) return benchmarks[i].id;
+        }
+        return null;
+    }
+
+    // The same choice as compare.js makes after init: the benchmark_x/benchmark_y
+    // parameters or the domain defaults, as an option value or a benchmark type.
+    // It sets the two selects, which the stability plot reads, and returns their values.
+    function initialComparisonBenchmarkIds(payload, document, search) {
+        var first = document && document.getElementById ? document.getElementById('xlabel') : null;
+        var second = document && document.getElementById ? document.getElementById('ylabel') : null;
+        if (!first || !second || typeof URLSearchParams !== 'function') return [];
+        var params = new URLSearchParams(search || '');
+        var defaults = defaultComparisonBenchmarkTypes(payload && payload.domain);
+        function choose(select, requested) {
+            if (!requested) return;
+            var hasOption = Array.prototype.some.call(select.options || [], function (option) {
+                return option.value === requested;
+            });
+            var benchmarkId = hasOption ? requested : benchmarkIdByTypeId(payload, requested);
+            if (benchmarkId) select.value = benchmarkId;
+        }
+        choose(first, params.get('benchmark_x') || defaults[0]);
+        choose(second, params.get('benchmark_y') || defaults[1]);
+        return uniqueBenchmarkIds([first.value, second.value]);
+    }
+
+    function createDashboard(payload, browserRoot, options) {
         var range = payload.datetime_range || {};
         var minimumDate = String(range.min || dateFromUnix(range.min_unix)).slice(0, 10);
         var maximumDate = String(range.max || dateFromUnix(range.max_unix)).slice(0, 10);
@@ -558,15 +603,18 @@
             minimumCompleteness: 0,
             metadataFilters: {},
             modelFilter: decodeModelFilter(params.get('models'), params.get('model_mode')),
-            comparisonBenchmarkIds: []
+            comparisonBenchmarkIds: uniqueBenchmarkIds(options && options.comparisonBenchmarkIds)
         };
         var modelUrlOverflow = false;
         var resetCount = 0;
         var resolved = resolveCohort(payload, state);
         // The Compare Models tab reads this; the model filter does not apply to it.
+        // It never had the comparison pair: keep it without the pair.
         var latestResolved = state.asOfDate === maximumDate && state.minimumCompleteness === 0 &&
             !state.modelFilter.ids.length
-            ? resolved
+            ? (state.comparisonBenchmarkIds.length
+                ? resolveCohort(payload, Object.assign({}, state, {comparisonBenchmarkIds: []}))
+                : resolved)
             : resolveCohort(payload, {
                 asOfDate: maximumDate,
                 minimumCompleteness: 0
@@ -693,12 +741,7 @@
                 var requested = Array.isArray(firstBenchmarkId)
                     ? firstBenchmarkId
                     : [firstBenchmarkId, secondBenchmarkId];
-                var seen = {};
-                var next = requested.filter(function (benchmarkId) {
-                    if (!benchmarkId || seen[benchmarkId]) return false;
-                    seen[benchmarkId] = true;
-                    return true;
-                });
+                var next = uniqueBenchmarkIds(requested);
                 var unchanged = next.length === state.comparisonBenchmarkIds.length && next.every(function (benchmarkId, index) {
                     return benchmarkId === state.comparisonBenchmarkIds[index];
                 });
@@ -877,6 +920,7 @@
         parseTimestamp: parseTimestamp,
         resolveCohort: resolveCohort,
         createDashboard: createDashboard,
+        initialComparisonBenchmarkIds: initialComparisonBenchmarkIds,
         initializeDashboardUi: initializeDashboardUi,
         utcDayToDate: utcDayToDate
     };

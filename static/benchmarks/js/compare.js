@@ -300,7 +300,8 @@ function initializeBenchmarkComparison() {
         syncComparisonBenchmarks();
     }
 
-    updatePlot();
+    // With the dashboard, subscribe() below draws the plot; draw here only without it.
+    if (!window.CompareDashboard) updatePlot();
 
     let _cmpResizeTimer = null;
     let _cmpResizeGeneration = 0;

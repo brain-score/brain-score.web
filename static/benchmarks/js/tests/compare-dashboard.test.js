@@ -508,3 +508,65 @@ test('parseTimestamp gives the same result for a repeated string as a new Date',
     const unix = Date.UTC(2021, 4, 2);
     assert.equal(dashboard.parseTimestamp(unix), unix);
 });
+
+function initRoot(search) {
+    const root = {
+        location: {href: 'http://localhost/vision/compare/' + search, search},
+        URL,
+        URLSearchParams,
+        history: {replaceState() {}}
+    };
+    return root;
+}
+
+test('a dashboard created with the comparison pair equals one that gets the pair later', () => {
+    ['', '?as_of=2021-06-01', '?models=1.2&model_mode=include'].forEach(search => {
+        const later = dashboard.createDashboard(payload(), initRoot(search));
+        let notified = 0;
+        later.subscribe(() => { notified += 1; });
+        later.setComparisonBenchmarks('neural-leaf_v1', 'behavior-leaf_v0');
+        assert.equal(notified, 2, 'the later pair needs a second notify');
+        const initial = dashboard.createDashboard(payload(), initRoot(search), {
+            comparisonBenchmarkIds: ['neural-leaf_v1', 'behavior-leaf_v0']
+        });
+        assert.deepEqual(initial.getResolved(), later.getResolved());
+        assert.deepEqual(initial.getLatestComparisonData(), later.getLatestComparisonData());
+        assert.deepEqual(initial.getState(), later.getState());
+        let initialNotified = 0;
+        initial.subscribe(() => { initialNotified += 1; });
+        initial.setComparisonBenchmarks('neural-leaf_v1', 'behavior-leaf_v0');
+        assert.equal(initialNotified, 1, 'the same pair again does not notify');
+    });
+});
+
+function fakeSelect(values, selected) {
+    return {options: values.map(value => ({value})), value: selected};
+}
+
+test('initialComparisonBenchmarkIds makes the choice of compare.js and sets the selects', () => {
+    const data = payload();
+    data.benchmarks.push({id: 'neural_vision_v9', type_id: 'neural_vision', parent_id: null, is_leaf: false, versions: []});
+    function documentWith(x, y) {
+        return {getElementById: id => (id === 'xlabel' ? x : id === 'ylabel' ? y : null)};
+    }
+    // Defaults: domain types map to the first benchmark of that type.
+    let x = fakeSelect(['neural_vision_v0', 'behavior_vision_v0', 'neural-leaf_v1'], 'neural-leaf_v1');
+    let y = fakeSelect(['neural_vision_v0', 'behavior_vision_v0', 'neural-leaf_v1'], 'neural-leaf_v1');
+    assert.deepEqual(dashboard.initialComparisonBenchmarkIds(data, documentWith(x, y), ''),
+        ['neural_vision_v0', 'behavior_vision_v0']);
+    assert.equal(x.value, 'neural_vision_v0');
+    assert.equal(y.value, 'behavior_vision_v0');
+    // Parameters: an option value is used as it is; a type maps to its benchmark.
+    x = fakeSelect(['neural_vision_v0', 'neural-leaf_v1'], 'neural_vision_v0');
+    y = fakeSelect(['neural_vision_v0', 'neural-leaf_v1', 'behavior-leaf_v0'], 'neural_vision_v0');
+    assert.deepEqual(dashboard.initialComparisonBenchmarkIds(data,
+        documentWith(x, y), '?benchmark_x=neural-leaf_v1&benchmark_y=behavior-leaf'),
+    ['neural-leaf_v1', 'behavior-leaf_v0']);
+    // A same pair gives one id, as setComparisonBenchmarks keeps it.
+    x = fakeSelect(['neural-leaf_v1'], 'neural-leaf_v1');
+    y = fakeSelect(['neural-leaf_v1'], 'neural-leaf_v1');
+    assert.deepEqual(dashboard.initialComparisonBenchmarkIds(data, documentWith(x, y),
+        '?benchmark_x=unknown&benchmark_y=unknown'), ['neural-leaf_v1']);
+    // No selects: no pair.
+    assert.deepEqual(dashboard.initialComparisonBenchmarkIds(data, documentWith(null, null), ''), []);
+});
