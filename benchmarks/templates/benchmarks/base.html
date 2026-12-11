@@ -16,6 +16,8 @@
     </script>
 
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    {# Runs before the render-blocking styles: a page can start a data request here. #}
+    {% block head_early %}{% endblock %}
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>

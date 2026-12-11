@@ -626,3 +626,68 @@ test('createVisibilityGate without IntersectionObserver runs every request at on
     noElement.request();
     assert.equal(runs, 3);
 });
+
+function loadContext(early, fetchCalls, errors) {
+    const elements = {
+        'compare-dashboard': {style: {}, addEventListener() {}},
+        'compare-dashboard-loading': {style: {}},
+        'compare-dashboard-load-error': {style: {display: 'none'}},
+        'compare-dashboard-empty': {style: {}},
+        'compare-completeness-histogram': {style: {}, innerHTML: ''}
+    };
+    const context = {
+        compare_dashboard_data: null,
+        compare_dashboard_data_url: '/vision/compare/data/',
+        compare_dashboard_request: early,
+        document: {
+            readyState: 'interactive',
+            getElementById(id) { return elements[id] || null; },
+            dispatchEvent() {}
+        },
+        location: {href: 'http://localhost/vision/compare/', search: ''},
+        history: {replaceState() {}},
+        URL,
+        URLSearchParams,
+        CustomEvent: class CustomEvent {
+            constructor(type, options) { this.type = type; this.detail = options.detail; }
+        },
+        console: {error: (...args) => errors.push(args)},
+        fetch(url) {
+            fetchCalls.push(url);
+            return Promise.resolve({ok: true, json: () => Promise.resolve(payload())});
+        },
+        setTimeout,
+        clearTimeout
+    };
+    context.globalThis = context;
+    vm.runInNewContext(fs.readFileSync(require.resolve('../compare-dashboard.js'), 'utf8'), context);
+    return {context, elements};
+}
+
+test('uses the request that the page head started and sends no second one', async () => {
+    const fetchCalls = [];
+    const errors = [];
+    const early = Promise.resolve({ok: true, json: () => Promise.resolve(payload())});
+    const {context} = loadContext(early, fetchCalls, errors);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(context.CompareDashboard);
+    assert.deepEqual(fetchCalls, []);
+    assert.equal(context.compare_dashboard_request, null);
+    assert.deepEqual(errors, []);
+});
+
+test('a failed early request shows the same load error as a failed fetch', async () => {
+    for (const early of [Promise.reject(new Error('offline')), Promise.resolve({ok: false, status: 500})]) {
+        early.catch(() => {});
+        const fetchCalls = [];
+        const errors = [];
+        const {context, elements} = loadContext(early, fetchCalls, errors);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(context.CompareDashboard, undefined);
+        assert.deepEqual(fetchCalls, []);
+        assert.equal(elements['compare-dashboard-load-error'].style.display, '');
+        assert.equal(elements['compare-dashboard-loading'].style.display, 'none');
+        assert.equal(errors.length, 1);
+        assert.equal(errors[0][0], 'Unable to load comparison data');
+    }
+});

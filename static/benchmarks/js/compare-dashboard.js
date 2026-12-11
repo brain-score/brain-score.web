@@ -48,10 +48,16 @@
             return;
         }
         setLoadState(null);
-        root.fetch(root.compare_dashboard_data_url, {
-            credentials: 'same-origin',
-            headers: {'Accept': 'application/json'}
-        }).then(function (response) {
+        // The page head can start the same request early (compare.html); use it once.
+        var early = root.compare_dashboard_request;
+        root.compare_dashboard_request = null;
+        var request = early && typeof early.then === 'function'
+            ? early
+            : root.fetch(root.compare_dashboard_data_url, {
+                credentials: 'same-origin',
+                headers: {'Accept': 'application/json'}
+            });
+        request.then(function (response) {
             if (!response.ok) throw new Error('Compare dashboard request failed: ' + response.status);
             return response.json();
         }).then(initialize).catch(function (error) {
