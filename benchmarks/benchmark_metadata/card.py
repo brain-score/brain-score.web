@@ -16,7 +16,7 @@ from benchmarks.metadata_display import confidence_dot, overall_confidence
 from benchmarks.model_metadata.repository import SCHEMA_VERSION
 from benchmarks.models import BenchmarkMetadataPublication, BenchmarkMetadataRecord
 from .labels import ACCESS_LABELS, access_label, display_label, path_label, section_label
-from .labels import key_fact_label
+from .labels import is_proposal_source, key_fact_label, source_label
 from .paths import DETAILS, HEADER_PATHS, KEY_FACTS, PATH_SETS as DISPLAY_ORDER, TOKEN_PATHS
 
 MISSING_TEXT = {
@@ -120,7 +120,9 @@ def description_adds_nothing(description, value, na_text=None):
 
 def _source_names(sources):
     """``benchmark_code`` -> ``benchmark code``: the source text of the model card dot."""
-    names = [str(source.get('name') or source.get('kind') or '').replace('_', ' ') for source in sources]
+    names = [source_label(source) if is_proposal_source(source.get('name'))
+             else str(source.get('name') or source.get('kind') or '').replace('_', ' ')
+             for source in sources]
     return '; '.join(name for name in names if name) or 'Source not documented'
 
 
@@ -218,7 +220,8 @@ def _card_sources(paths, fields):
                     citation = None  # e.g. ``metric_code`` with the citation "Metric code"
                 entry = sources[name] = {
                     'name': name,
-                    'label': display_label(name),
+                    'label': source_label(source),
+                    'proposal': is_proposal_source(source.get('name')),
                     'kind': display_label(source.get('kind')),
                     'citation': citation,
                     'long_citation': isinstance(citation, str) and len(citation) > LONG_CITATION,
@@ -234,7 +237,9 @@ def _card_sources(paths, fields):
         rank.setdefault(section_label(path.strip('/').split('/')[0]), len(rank))
     for entry in sources.values():
         entry['cited_by'].sort(key=rank.get)
-    return list(sources.values())
+    # Website proposal sources come after the curated ones, in their own subsection.
+    return ([entry for entry in sources.values() if not entry['proposal']]
+            + [entry for entry in sources.values() if entry['proposal']])
 
 
 def _sections(paths, fields):
@@ -321,6 +326,8 @@ def build_card(record, instance_version=None):
         'key_facts': key_facts,
         'sections': sections,
         'sources': sources,
+        'curated_sources': [source for source in sources if not source['proposal']],
+        'proposal_sources': [source for source in sources if source['proposal']],
         'details_documented': sum(section['documented'] for section in sections),
         'details_total': sum(section['total'] for section in sections),
     }
