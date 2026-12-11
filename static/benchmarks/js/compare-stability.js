@@ -382,8 +382,22 @@
             };
         }
 
+        // The next slice of the series. A background task still lets input and drawing go first,
+        // and unlike an idle callback it does not wait for the end of a frame; each slice keeps
+        // to SLICE_MS. Without the Scheduler API: a message task, then the idle callback as before.
+        var sliceChannel = null, sliceQueue = [];
         function schedule(callback) {
-            if (typeof browserRoot.requestIdleCallback === 'function') {
+            var scheduler = browserRoot.scheduler;
+            if (scheduler && typeof scheduler.postTask === 'function') {
+                scheduler.postTask(function () { callback(); }, {priority: 'background'});
+            } else if (typeof browserRoot.MessageChannel === 'function') {
+                if (!sliceChannel) {
+                    sliceChannel = new browserRoot.MessageChannel();
+                    sliceChannel.port1.onmessage = function () { sliceQueue.shift()(); };
+                }
+                sliceQueue.push(callback);
+                sliceChannel.port2.postMessage(null);
+            } else if (typeof browserRoot.requestIdleCallback === 'function') {
                 browserRoot.requestIdleCallback(callback, {timeout: 100});
             } else if (typeof browserRoot.setTimeout === 'function') {
                 browserRoot.setTimeout(callback, 0);
