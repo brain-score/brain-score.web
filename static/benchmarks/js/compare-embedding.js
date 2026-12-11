@@ -52,8 +52,14 @@
         var analysis = root.document.getElementById('compare-embedding-analysis');
         var analysisStatus = root.document.getElementById('compare-embedding-analysis-status');
         var worker, permutationComplete;
-        // The projection runs in a worker when the browser has one; see startProjection.
-        var projectWorker = null, projectWorkerBusy = false, projectWorkerFailed = false, projectRequest = 0;
+        // The projection runs in a worker when the browser has one (core.createProjector).
+        var projector = core.createProjector({
+            Worker: root.Worker,
+            workerUrl: panel.dataset.projectWorkerUrl,
+            coreUrl: panel.dataset.coreUrl && root.URL ? new root.URL(panel.dataset.coreUrl, root.location.href).href : null,
+            setTimeout: root.setTimeout.bind(root), clearTimeout: root.clearTimeout.bind(root),
+            log: function (message, detail) { root.console.error(message, detail); }
+        });
         var projectionReady = null, resolveProjectionReady = null;
         function markProjectionPending() {
             if (!projectionReady) projectionReady = new Promise(function (resolve) { resolveProjectionReady = resolve; });
@@ -64,54 +70,6 @@
             plotElement.removeAttribute('aria-busy');
             if (resolveProjectionReady) resolveProjectionReady();
             projectionReady = resolveProjectionReady = null;
-        }
-        function stopProjectWorker() {
-            if (projectWorker) projectWorker.terminate();
-            projectWorker = null;
-            projectWorkerBusy = false;
-        }
-        // Calls done with the result of core.project(rows, benchmarks, 0, 3), only for the latest request.
-        // A worker that is still busy with an older request is stopped. Without a worker, or after
-        // a worker error, the projection runs on the main thread as before.
-        function startProjection(rows, benchmarks, done) {
-            var request = ++projectRequest;
-            function mainThread() {
-                if (request === projectRequest) done(core.project(rows, benchmarks, 0, 3));
-            }
-            var workerUrl = panel.dataset.projectWorkerUrl, coreUrl = panel.dataset.coreUrl;
-            if (projectWorkerFailed || !root.Worker || !workerUrl || !coreUrl) return mainThread();
-            try {
-                if (projectWorkerBusy) stopProjectWorker();
-                if (!projectWorker) projectWorker = new root.Worker(workerUrl);
-                var activeWorker = projectWorker;
-                activeWorker.onmessage = function (event) {
-                    if (activeWorker !== projectWorker || event.data.id !== request) return;
-                    projectWorkerBusy = false;
-                    if (event.data.failure) {
-                        root.console.error('PCA worker failed; computing on the page:', event.data.failure);
-                        projectWorkerFailed = true;
-                        stopProjectWorker();
-                        return mainThread();
-                    }
-                    if (request === projectRequest) done(core.restoreProjection(event.data, rows, benchmarks));
-                };
-                activeWorker.onerror = function (event) {
-                    if (event && event.preventDefault) event.preventDefault();
-                    if (activeWorker !== projectWorker) return;
-                    root.console.error('PCA worker failed; computing on the page:', event && event.message);
-                    projectWorkerFailed = true;
-                    stopProjectWorker();
-                    mainThread();
-                };
-                projectWorkerBusy = true;
-                activeWorker.postMessage(Object.assign({id: request, coreUrl: new root.URL(coreUrl, root.location.href).href},
-                    core.projectionInput(rows, benchmarks, 0, 3)));
-            } catch (error) {
-                root.console.error('PCA worker failed; computing on the page:', error);
-                projectWorkerFailed = true;
-                stopProjectWorker();
-                mainThread();
-            }
         }
         // The logo of the benchmark scatter; below the data, since PCA points can reach its corner.
         var logoSource = root.logo_url || '/static/benchmarks/img/logo-plot.png';
@@ -259,13 +217,12 @@
             var sampleSize = root.CompareSampleSize;
             var guard = sampleSize.check('pca', resolved.rows.length, resolved.rows.length);
             if (guard.status === 'block') {
-                projectRequest++;  // a running projection is stale now
-                stopProjectWorker();
+                projector.cancel();  // a running projection is stale now
                 markProjectionReady();
                 return finishRender(resolved, benchmarks, {error: guard.message});
             }
             markProjectionPending();
-            startProjection(resolved.rows, benchmarks, function (projection) {
+            projector.start(resolved.rows, benchmarks, function (projection) {
                 markProjectionReady();
                 finishRender(resolved, benchmarks, projection);
             });
@@ -593,6 +550,63 @@
             return row.map(function (value) { return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"'; }).join(',');
         }).join('\n');
     }
+    // Runs project(rows, benchmarks, 0, 3) in a worker and calls done with its result, only for
+    // the newest request: a newer request stops a busy worker, and a result of an older request
+    // is never passed on. Without a worker, after a worker error, or when the worker gives no
+    // answer within timeoutMs, the projection runs on the page as before (and stays there).
+    function createProjector(options) {
+        var WorkerClass = options.Worker;
+        var timeoutMs = options.timeoutMs || 30000;
+        var log = options.log || function () {};
+        var worker = null, busy = false, failed = false, request = 0, timer = null;
+        function stop() {
+            if (timer !== null) options.clearTimeout(timer);
+            timer = null;
+            if (worker) worker.terminate();
+            worker = null;
+            busy = false;
+        }
+        function start(rows, benchmarks, done) {
+            var id = ++request;
+            function onPage() {
+                if (id === request) done(project(rows, benchmarks, 0, 3));
+            }
+            function fail(reason) {
+                log('PCA worker failed; computing on the page:', reason);
+                failed = true;
+                stop();
+                onPage();
+            }
+            if (failed || !WorkerClass || !options.workerUrl || !options.coreUrl) return onPage();
+            try {
+                if (busy) stop();
+                if (!worker) worker = new WorkerClass(options.workerUrl);
+                var active = worker;
+                if (timer !== null) options.clearTimeout(timer);
+                timer = options.setTimeout(function () {
+                    timer = null;
+                    if (active === worker && id === request) fail('no answer in ' + timeoutMs + ' ms');
+                }, timeoutMs);
+                active.onmessage = function (event) {
+                    if (active !== worker || !event.data || event.data.id !== id) return;
+                    if (timer !== null) options.clearTimeout(timer);
+                    timer = null;
+                    busy = false;
+                    if (event.data.failure) return fail(event.data.failure);
+                    if (id === request) done(restoreProjection(event.data, rows, benchmarks));
+                };
+                active.onerror = function (event) {
+                    if (event && event.preventDefault) event.preventDefault();
+                    if (active === worker) fail(event && event.message);
+                };
+                busy = true;
+                active.postMessage(Object.assign({id: id, coreUrl: options.coreUrl}, projectionInput(rows, benchmarks, 0, 3)));
+            } catch (error) {
+                fail(error);
+            }
+        }
+        return {start: start, cancel: function () { request++; stop(); }};
+    }
     // The worker message of a projection: per row only the scores of the given benchmarks, and the
     // row's position; per benchmark only its id. project() reads nothing else.
     function projectionInput(rows, benchmarks, minimumCoverage, componentCount) {
@@ -630,5 +644,6 @@
         });
     }
     return {project: project, selectBenchmarks: selectBenchmarks, projectionToCsv: projectionToCsv, buildHigherPlot: buildHigherPlot,
-        projectionInput: projectionInput, projectionMessage: projectionMessage, restoreProjection: restoreProjection};
+        projectionInput: projectionInput, projectionMessage: projectionMessage, restoreProjection: restoreProjection,
+        createProjector: createProjector};
 }));

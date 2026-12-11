@@ -267,3 +267,82 @@ test('every dataset key that the PCA script reads is an attribute of its templat
     assert.ok(used.length >= 4);
     used.forEach(key => assert.ok(keys.has(key), `no data attribute for dataset.${key}`));
 });
+
+// createProjector with a fake Worker and fake timers.
+function fakeProjectorSetup(timeoutMs) {
+    const workers = [];
+    const timers = new Map();
+    let nextTimer = 1;
+    class FakeWorker {
+        constructor(url) { this.url = url; this.sent = []; this.terminated = false; workers.push(this); }
+        postMessage(message) { this.sent.push(message); }
+        terminate() { this.terminated = true; }
+        answer(index) {  // what the real worker file sends for its message
+            const input = structuredClone(this.sent[index === undefined ? this.sent.length - 1 : index]);
+            this.onmessage({data: Object.assign(structuredClone(embedding.projectionMessage(input)), {id: input.id})});
+        }
+    }
+    const logs = [];
+    const projector = embedding.createProjector({
+        Worker: FakeWorker, workerUrl: '/w.js', coreUrl: 'https://example.org/core.js', timeoutMs,
+        setTimeout: (fn, ms) => { const id = nextTimer++; timers.set(id, {fn, ms}); return id; },
+        clearTimeout: id => timers.delete(id), log: message => logs.push(message)
+    });
+    const fire = () => { const all = [...timers.values()]; timers.clear(); all.forEach(timer => timer.fn()); };
+    return {workers, timers, projector, fire, logs};
+}
+
+test('the projector passes on the worker result of the newest request only', () => {
+    const {data, list} = sixBenchmarkData();
+    const {workers, projector} = fakeProjectorSetup();
+    const results = [];
+    projector.start(data, list, result => results.push(['first', result]));
+    projector.start(data.slice(0, 20), list, result => results.push(['second', result]));
+    assert.equal(workers.length, 2, 'a busy worker is replaced');
+    assert.equal(workers[0].terminated, true);
+    workers[0].answer();  // a late answer of the stopped worker
+    assert.deepEqual(results, []);
+    workers[1].answer();
+    assert.equal(results.length, 1);
+    assert.equal(results[0][0], 'second');
+    assert.deepStrictEqual(results[0][1], embedding.project(data.slice(0, 20), list, 0, 3));
+    projector.start(data, list, result => results.push(['third', result]));
+    assert.equal(workers.length, 2, 'an idle worker is used again');
+    projector.cancel();
+    workers[1].onmessage && workers[1].answer();
+    assert.equal(results.length, 1, 'a cancelled request gives no result');
+});
+
+test('the projector computes on the page when the worker gives no answer, and stays there', () => {
+    const {data, list} = sixBenchmarkData();
+    const {workers, timers, projector, fire, logs} = fakeProjectorSetup(5000);
+    const results = [];
+    projector.start(data, list, result => results.push(result));
+    assert.equal([...timers.values()][0].ms, 5000);
+    fire();
+    assert.equal(results.length, 1);
+    assert.deepStrictEqual(results[0], embedding.project(data, list, 0, 3));
+    assert.equal(workers[0].terminated, true);
+    assert.match(logs[0], /computing on the page/);
+    projector.start(data, list, result => results.push(result));
+    assert.equal(workers.length, 1, 'no new worker after a failure');
+    assert.equal(results.length, 2);
+});
+
+test('the projector falls back to the page on a worker error or failure message, or without Worker', () => {
+    const {data, list} = sixBenchmarkData();
+    const expected = embedding.project(data, list, 0, 3);
+    let setup = fakeProjectorSetup();
+    let results = [];
+    setup.projector.start(data, list, result => results.push(result));
+    setup.workers[0].onerror({message: 'boom', preventDefault() {}});
+    assert.deepStrictEqual(results, [expected]);
+    setup = fakeProjectorSetup();
+    results = [];
+    setup.projector.start(data, list, result => results.push(result));
+    setup.workers[0].onmessage({data: {id: setup.workers[0].sent[0].id, failure: 'no core'}});
+    assert.deepStrictEqual(results, [expected]);
+    results = [];
+    embedding.createProjector({workerUrl: '/w.js', coreUrl: '/c.js'}).start(data, list, result => results.push(result));
+    assert.deepStrictEqual(results, [expected]);
+});
