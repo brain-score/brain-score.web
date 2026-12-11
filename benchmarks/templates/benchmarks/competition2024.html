@@ -2,6 +2,10 @@
 {% load static %}
 
 {# site navigation #}
+{% block countdown_lib %}
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jquery.countdown/2.2.0/jquery.countdown.min.js"></script>
+{% endblock %}
+
 {% block main %}
     <nav class="navbar is-fixed-top is-transparent" role="navigation"
          content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">

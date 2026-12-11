@@ -41,9 +41,10 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha512-iecdLmaskl7CVkqkXNQ/ZH/XLlvWZOJyj7Yy7tcenmpD1ypASozpmT/E0iPtmFIB46ZmdtAc9eNBvH0H/ZpiBw==" crossorigin="anonymous" referrerpolicy="no-referrer" media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" /></noscript>
     <script defer src="https://code.jquery.com/jquery-3.7.1.min.js" integrity="sha256-/JqT3SQfawRcv/BIHPThkBvs0OEvtFFmqPF/lYI/Cxo=" crossorigin="anonymous"></script>
-    {# select2 and jquery.countdown are invoked by shared scripts on every page, so they stay ungated. #}
+    {# select2 is invoked by shared scripts on every page, so it stays ungated. #}
     <script defer src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jquery.countdown/2.2.0/jquery.countdown.min.js"></script>
+    {# jquery.countdown: only the competition page has a countdown (countdown.js checks for the plugin). #}
+    {% block countdown_lib %}{% endblock %}
     {# Plotly/jStat load only on pages that override this block (compare, model). #}
     {% block third_party_viz_libs %}{% endblock %}
 
@@ -79,8 +80,8 @@
     <script defer src="{% static "/benchmarks/js/image-comparison.js" %}"></script>
     {% endcompress %}
 
-    <script type="module" src="{% static "/benchmarks/js/large_file_upload.js" %}"></script>
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    {# The large file upload page loads its upload and zip scripts here. #}
+    {% block upload_scripts %}{% endblock %}
 
     <script type="application/ld+json">
         {
