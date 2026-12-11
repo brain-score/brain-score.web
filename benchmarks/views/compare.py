@@ -4,6 +4,8 @@ from datetime import datetime
 from django.http import JsonResponse, HttpResponseBadRequest, Http404
 from django.shortcuts import render
 from django.urls import reverse
+from django.middleware.http import ConditionalGetMiddleware
+from django.utils.decorators import decorator_from_middleware
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_GET
 
@@ -48,7 +50,13 @@ def _serialized_datetime_range(domain: str):
     }
 
 
+# ETag from the body that is sent (cached or fresh): a browser that has the same
+# payload gets 304 instead of the full body; a refreshed payload gets a new ETag.
+conditional_get = decorator_from_middleware(ConditionalGetMiddleware)
+
+
 @require_GET
+@conditional_get
 @cache_control(max_age=0)  # server cache only; refresh_cache must reach browsers
 @cache_page_for_public_only(timeout=7 * 24 * 60 * 60)
 def dashboard_data(request, domain: str):

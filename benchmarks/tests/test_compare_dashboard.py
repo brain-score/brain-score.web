@@ -184,3 +184,95 @@ class TestCompareDashboardPayload(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(payload["models"][0]["id"], 7)
         self.assertEqual(payload["domain"], "vision")
+
+
+class TestCompareDashboardDataConditionalGet(SimpleTestCase):
+    """The data endpoint sends an ETag of its body and answers 304 to the same ETag."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        self.cache = cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        patcher = patch("benchmarks.views.compare_models.get_compare_metadata", return_value={})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        patcher = patch("benchmarks.views.compare.get_datetime_range", return_value={
+            "min": "2020-08-27T00:00:00+00:00",
+            "max": "2026-08-02T00:00:00+00:00",
+        })
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        patcher = patch("benchmarks.views.compare.get_context")
+        self.get_context = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.set_models("example")
+
+    def set_models(self, name):
+        benchmark = SimpleNamespace(
+            benchmark_type_id="average_vision", identifier="average_vision_v0", version=0,
+            parent=None, number_of_all_children=0, short_name="average_vision",
+            root_parent="average_vision", benchmark_id=1,
+        )
+        model = SimpleNamespace(model_id=7, name=name, rank=1, timestamp=None, scores=[],
+                                user={"display_name": "Researcher"})
+        self.get_context.return_value = {"benchmarks": [benchmark], "models": [model],
+                                         "comparison_data": "[]"}
+
+    def get(self, etag=None, gzip=False, user=None, **params):
+        from django.contrib.auth.models import AnonymousUser
+        from django.test import RequestFactory
+
+        from benchmarks.views.compare import dashboard_data
+
+        headers = {}
+        if etag:
+            headers["HTTP_IF_NONE_MATCH"] = etag
+        if gzip:
+            headers["HTTP_ACCEPT_ENCODING"] = "gzip"
+        request = RequestFactory().get("/vision/compare/data/", params, **headers)
+        request.user = user or AnonymousUser()
+        return dashboard_data(request, "vision")
+
+    def test_same_payload_gets_304_and_keeps_revalidation(self):
+        first = self.get()
+        self.assertEqual(first.status_code, 200)
+        etag = first["ETag"]
+        self.assertTrue(etag)
+        self.assertIn("max-age=0", first["Cache-Control"])
+        repeat = self.get(etag=etag)
+        self.assertEqual(repeat.status_code, 304)
+        self.assertEqual(repeat.content, b"")
+        self.assertEqual(repeat["ETag"], etag)
+        self.assertIn("max-age=0", repeat["Cache-Control"])
+
+    def test_gzip_body_has_its_own_etag_and_gets_304(self):
+        plain = self.get()
+        packed = self.get(gzip=True)
+        self.assertEqual(packed["Content-Encoding"], "gzip")
+        self.assertNotEqual(packed["ETag"], plain["ETag"])
+        self.assertEqual(self.get(etag=packed["ETag"], gzip=True).status_code, 304)
+        self.assertEqual(self.get(etag=plain["ETag"], gzip=True).status_code, 200)
+
+    def test_refreshed_payload_gets_a_new_etag_and_the_full_body(self):
+        old = self.get()
+        self.set_models("renamed")
+        # Until the cache is cleared, the cached payload and its ETag stay.
+        self.assertEqual(self.get(etag=old["ETag"]).status_code, 304)
+        self.cache.clear()  # what refresh_cache does to this page cache
+        new = self.get(etag=old["ETag"])
+        self.assertEqual(new.status_code, 200)
+        self.assertNotEqual(new["ETag"], old["ETag"])
+        self.assertEqual(json.loads(new.content)["models"][0]["name"], "renamed")
+
+    def test_user_view_request_is_not_served_from_cache_and_matches_only_its_own_body(self):
+        anonymous = self.get()
+        self.set_models("only-fresh")
+        user = SimpleNamespace(is_authenticated=True)
+        fresh = self.get(etag=anonymous["ETag"], user=user, user_view="true")
+        self.assertEqual(fresh.status_code, 200)
+        self.assertEqual(json.loads(fresh.content)["models"][0]["name"], "only-fresh")
+        self.assertNotEqual(fresh["ETag"], anonymous["ETag"])
+        # The anonymous page cache is not changed by the user_view request.
+        self.assertEqual(json.loads(self.get().content)["models"][0]["name"], "example")
