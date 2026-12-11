@@ -148,7 +148,8 @@ class TestCompareDashboardPayload(SimpleTestCase):
 
         from benchmarks.views.compare import view
 
-        response = view(SimpleNamespace(), "vision")
+        # A logged-in request: the page cache of anonymous visitors does not take part.
+        response = view(SimpleNamespace(user=SimpleNamespace(is_authenticated=True)), "vision")
 
         self.assertIs(response, sentinel)
         context = render.call_args.args[2]
@@ -276,3 +277,115 @@ class TestCompareDashboardDataConditionalGet(SimpleTestCase):
         self.assertNotEqual(fresh["ETag"], anonymous["ETag"])
         # The anonymous page cache is not changed by the user_view request.
         self.assertEqual(json.loads(self.get().content)["models"][0]["name"], "example")
+
+
+class TestComparePageCache(SimpleTestCase):
+    """The compare page shell: cached for anonymous visitors only, purged by refresh_cache."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        self.cache = cache
+        cache.clear()
+        self.addCleanup(cache.clear)
+        self.renders = 0
+        patcher = patch("benchmarks.views.compare.get_context", side_effect=self.context)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        # The body names the render and who it was for; the template is not part of this test.
+        patcher = patch("benchmarks.views.compare.render", side_effect=self.render)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def context(self, **kwargs):
+        self.renders += 1
+        model = SimpleNamespace(model_id=7, name="render-%d" % self.renders, rank=1, timestamp=None,
+                                scores=[], user={"display_name": "Researcher"})
+        return {"benchmarks": [], "models": [model], "comparison_data": "[]"}
+
+    def render(self, request, template, context):
+        from django.http import HttpResponse
+
+        name = json.loads(context["model_metadata"])["7"]["name"]
+        who = "user-%s" % request.user.pk if request.user.is_authenticated else "anonymous"
+        return HttpResponse("%s %s %s" % (template, name, who))
+
+    def get(self, user=None, **params):
+        from django.contrib.auth.models import AnonymousUser
+        from django.test import RequestFactory
+
+        from benchmarks.views.compare import view
+
+        request = RequestFactory().get("/vision/compare/", params)
+        request.user = user or AnonymousUser()
+        response = view(request, "vision")
+        return response.content.decode() if not response.get("Content-Encoding") else response.content
+
+    def user(self, pk):
+        return SimpleNamespace(pk=pk, is_authenticated=True)
+
+    def test_anonymous_visitors_share_one_cached_render(self):
+        first = self.get()
+        self.assertEqual(first, "benchmarks/compare.html render-1 anonymous")
+        self.assertEqual(self.get(), first)
+        self.assertEqual(self.renders, 1)
+
+    def test_logged_in_user_never_gets_the_cached_anonymous_page(self):
+        self.get()
+        self.assertEqual(self.get(user=self.user(5)), "benchmarks/compare.html render-2 user-5")
+        self.assertEqual(self.get(user=self.user(5), user_view="true"),
+                         "benchmarks/compare.html render-3 user-5")
+        self.assertEqual(self.renders, 3)
+
+    def test_anonymous_visitor_never_gets_a_logged_in_page(self):
+        self.assertEqual(self.get(user=self.user(5)), "benchmarks/compare.html render-1 user-5")
+        self.assertEqual(self.get(), "benchmarks/compare.html render-2 anonymous")
+        self.get(user=self.user(6))
+        self.assertEqual(self.get(), "benchmarks/compare.html render-2 anonymous")
+
+    def test_model_filter_addresses_are_cached_apart(self):
+        plain = self.get()
+        filtered = self.get(models="7,8", model_mode="include")
+        self.assertNotEqual(filtered, plain)
+        self.assertEqual(self.get(models="7,8", model_mode="include"), filtered)
+        self.assertEqual(self.get(), plain)
+        self.assertEqual(self.renders, 2)
+
+    def test_refresh_cache_purges_the_page(self):
+        import fnmatch
+
+        from django.test import RequestFactory, override_settings
+
+        from benchmarks.utils import refresh_cache
+
+        locmem = self.cache
+
+        class Client:
+            """The Redis calls of invalidate_domain_cache, on the test's local memory cache."""
+
+            def scan_iter(self, match="*", count=None):
+                return [key for key in list(locmem._cache) if fnmatch.fnmatch(key, match)]
+
+            def delete(self, *keys):
+                for key in keys:
+                    key = key.decode() if isinstance(key, bytes) else key
+                    locmem._cache.pop(key, None)
+                    locmem._expire_info.pop(key, None)
+                return len(keys)
+
+            def __getattr__(self, name):
+                return lambda *args, **kwargs: None
+
+        backend = SimpleNamespace(client=SimpleNamespace(get_client=lambda write=True: Client()),
+                                  get=locmem.get, set=locmem.set)
+        self.assertEqual(self.get(), "benchmarks/compare.html render-1 anonymous")
+        self.assertEqual(self.get(), "benchmarks/compare.html render-1 anonymous")
+        self.assertTrue(any("cache_page" in key for key in locmem._cache))
+        with override_settings(CACHE_REFRESH_TOKEN="page-cache-test-token"), \
+                patch("benchmarks.utils.caches", {"redis": backend}), \
+                patch("benchmarks.views.leaderboard.get_ag_grid_context", return_value={}):
+            response = refresh_cache(RequestFactory().get("/refresh_cache/vision/", {"token": "page-cache-test-token"}),
+                                     domain="vision")
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertFalse(any("cache_page" in key for key in locmem._cache))
+        self.assertEqual(self.get(), "benchmarks/compare.html render-2 anonymous")

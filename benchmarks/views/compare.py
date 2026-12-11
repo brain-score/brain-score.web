@@ -18,9 +18,13 @@ from .compare_models import (
 )
 from .model_trends import load_and_build_comparison_trend
 from ..models import FinalModelContext
-from ..utils import cache_page_for_public_only
+from ..utils import cache_page_for_anonymous, cache_page_for_public_only
 
 
+# The page shell for anonymous visitors comes from the page cache; refresh_cache purges it with
+# the other page caches, as it does the data endpoint below. Logged-in users see their name in
+# the navigation bar, so they always get a fresh render, which is never cached.
+@cache_page_for_anonymous(timeout=7 * 24 * 60 * 60)
 def view(request, domain: str):
     context = get_context(show_public=True, domain=domain)
     benchmark_domain_map = _build_benchmark_domain_map(context["benchmarks"])
