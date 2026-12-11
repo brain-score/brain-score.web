@@ -191,6 +191,7 @@
             load3DPlotly().then(function (plotly) {
                 loading = false;
                 if (!infoRenderer) infoRenderer = root.CompareCorrelationCore.createScatterRenderer(plotly, infoPlot);
+                if (!info.open) return;  // closed during the load; the next open draws
                 infoStatus.textContent = status;
                 return infoRenderer.render(plot).then(function (isCurrent) {
                     // A Plotly bundle without scatter3d draws the traces as 2D scatter; say so.
