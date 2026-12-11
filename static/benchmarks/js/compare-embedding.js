@@ -256,7 +256,12 @@
         var number = Number(value);
         return Number.isFinite(number) ? number : null;
     }
-    function dot(a, b) { return a.reduce(function (sum, value, i) { return sum + value * b[i]; }, 0); }
+    // Plain loops: the same additions in the same order as a reduce, without a closure per element.
+    function dot(a, b) {
+        var sum = 0;
+        for (var i = 0; i < a.length; i++) sum = sum + a[i] * b[i];
+        return sum;
+    }
     function selectBenchmarks(benchmarks, activeIds, subset) {
         var byId = new Map(benchmarks.map(function (benchmark) { return [benchmark.id, benchmark]; }));
         var neuralMarkers = new Set(['neural', 'neural_vision', 'neural_language', 'v1', 'v2', 'v4', 'it']);
@@ -324,10 +329,11 @@
         var width = usableBenchmarks.length;
         function multiply(vector) {
             var output = Array(width).fill(0);
-            matrix.forEach(function (row) {
+            for (var r = 0; r < matrix.length; r++) {
+                var row = matrix[r];
                 var projection = dot(row, vector);
-                row.forEach(function (value, i) { output[i] += value * projection / (kept.length - 1); });
-            });
+                for (var i = 0; i < row.length; i++) output[i] += row[i] * projection / (kept.length - 1);
+            }
             return output;
         }
         var components = [], eigenvalues = [];
