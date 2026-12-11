@@ -143,7 +143,9 @@ class TestCompareDashboardPayload(SimpleTestCase):
             "models": models,
             "comparison_data": "[]",
         }
-        sentinel = object()
+        from django.http import HttpResponse
+
+        sentinel = HttpResponse()
         render.return_value = sentinel
 
         from benchmarks.views.compare import view
@@ -310,7 +312,7 @@ class TestComparePageCache(SimpleTestCase):
         who = "user-%s" % request.user.pk if request.user.is_authenticated else "anonymous"
         return HttpResponse("%s %s %s" % (template, name, who))
 
-    def get(self, user=None, **params):
+    def response(self, user=None, **params):
         from django.contrib.auth.models import AnonymousUser
         from django.test import RequestFactory
 
@@ -318,8 +320,28 @@ class TestComparePageCache(SimpleTestCase):
 
         request = RequestFactory().get("/vision/compare/", params)
         request.user = user or AnonymousUser()
-        response = view(request, "vision")
-        return response.content.decode() if not response.get("Content-Encoding") else response.content
+        return view(request, "vision")
+
+    def get(self, user=None, **params):
+        return self.response(user, **params).content.decode()
+
+    def test_browsers_revalidate_and_the_server_keeps_five_minutes(self):
+        import time
+
+        from django.utils.cache import get_max_age
+
+        for user in (None, self.user(5)):
+            response = self.response(user)
+            self.assertEqual(get_max_age(response), 0)
+            self.assertFalse(response.has_header("Expires"))
+        cached = self.response()  # from the server cache: the same browser headers
+        self.assertEqual(get_max_age(cached), 0)
+        self.assertFalse(cached.has_header("Expires"))
+        self.assertEqual(self.renders, 2)
+        page_keys = [key for key in self.cache._cache if "cache_page" in key]
+        self.assertTrue(page_keys)
+        left = max(self.cache._expire_info[key] for key in page_keys) - time.time()
+        self.assertTrue(250 < left <= 300, left)
 
     def user(self, pk):
         return SimpleNamespace(pk=pk, is_authenticated=True)

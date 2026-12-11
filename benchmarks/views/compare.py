@@ -1,10 +1,12 @@
 import json
 from datetime import datetime
+from functools import wraps
 
 from django.http import JsonResponse, HttpResponseBadRequest, Http404
 from django.shortcuts import render
 from django.urls import reverse
 from django.middleware.http import ConditionalGetMiddleware
+from django.utils.cache import patch_cache_control
 from django.utils.decorators import decorator_from_middleware
 from django.views.decorators.cache import cache_control
 from django.views.decorators.http import require_GET
@@ -21,10 +23,28 @@ from ..models import FinalModelContext
 from ..utils import cache_page_for_anonymous, cache_page_for_public_only
 
 
-# The page shell for anonymous visitors comes from the page cache; refresh_cache purges it with
-# the other page caches, as it does the data endpoint below. Logged-in users see their name in
-# the navigation bar, so they always get a fresh render, which is never cached.
-@cache_page_for_anonymous(timeout=7 * 24 * 60 * 60)
+def revalidate_in_browser(view_func):
+    """Cache-Control max-age=0 and no Expires, so that a browser asks again on each visit.
+
+    Put it outside the page cache: cache_page takes its timeout from a max-age set inside it,
+    and sets max-age and Expires to that timeout on the response it returns.
+    """
+    @wraps(view_func)
+    def wrapper(request, *args, **kwargs):
+        response = view_func(request, *args, **kwargs)
+        patch_cache_control(response, max_age=0)
+        if response.has_header('Expires'):
+            del response['Expires']
+        return response
+    return wrapper
+
+
+# Anonymous visitors share a server copy of the page shell for 5 minutes, as on the explore and
+# model pages: the shell names the compressed bundles of the current deploy, and a deploy does
+# not clear the cache. refresh_cache also purges it. Logged-in users are not cached. Browsers
+# revalidate each visit, so a refresh reaches them as it does through the data endpoint.
+@revalidate_in_browser
+@cache_page_for_anonymous(timeout=5 * 60)
 def view(request, domain: str):
     context = get_context(show_public=True, domain=domain)
     benchmark_domain_map = _build_benchmark_domain_map(context["benchmarks"])
