@@ -194,3 +194,54 @@ test('an incremental series stops when it is cancelled between steps', async () 
     while (tasks.length) tasks.shift()();
     assert.equal(await resultPromise, null);
 });
+
+test('one click on a stability export of a due series builds it and downloads it', async () => {
+    const payload = manyModelPayload();
+    const elements = {};
+    function element(id, extra) {
+        elements[id] = Object.assign({
+            id, style: {}, disabled: false, handlers: {}, classList: {toggle() {}},
+            parentNode: {insertBefore() {}}, setAttribute() {}, querySelector() { return null; },
+            addEventListener(type, handler) { (this.handlers[type] = this.handlers[type] || []).push(handler); }
+        }, extra);
+        return elements[id];
+    }
+    ['benchmark-correlation-stability', 'benchmark-correlation-stability-empty', 'benchmark-stability-download-svg',
+        'benchmark-stability-download-csv', 'benchmark-stability-expand', 'benchmark-correlation-stability-panel']
+        .forEach(id => element(id));
+    element('xlabel', {value: 'left_v0', selectedIndex: 0, options: [{text: 'Left'}]});
+    element('ylabel', {value: 'right_v0', selectedIndex: 0, options: [{text: 'Right'}]});
+    const downloads = [];
+    const root = {
+        Plotly: {react: () => Promise.resolve(), purge() {}, downloadImage: () => { downloads.push('svg'); return Promise.resolve(); }},
+        setTimeout: callback => setImmediate(callback),
+        Blob: class { constructor(parts) { this.text = parts.join(''); } },
+        URL: {createObjectURL: blob => { downloads.push(blob.text); return 'blob:stability'; }, revokeObjectURL() {}},
+        IntersectionObserver: class { observe() {} },  // the panel never comes into view
+        addEventListener() {}, innerHeight: 800
+    };
+    const document = {
+        defaultView: root, getElementById: id => elements[id] || null,
+        createElement: () => ({style: {}, click() {}, setAttribute() {}}),
+        body: {appendChild() {}, removeChild() {}, classList: {toggle() {}}}, addEventListener() {}
+    };
+    const subscribers = [];
+    const state = {asOfDate: '2025-02-28', minimumCompleteness: 0, metadataFilters: {}};
+    stability.createStabilityPlot(payload, {
+        subscribe: fn => subscribers.push(fn), getState: () => state,
+        getResolved: () => ({rows: payload.models}), setAsOfDate() {}
+    }, document);
+    subscribers.forEach(fn => fn(null, state));  // a change while the panel is off screen: the build is due
+    const settle = async () => { for (let i = 0; i < 400; i++) await new Promise(resolve => setImmediate(resolve)); };
+    const csv = elements['benchmark-stability-download-csv'];
+    csv.handlers.click.forEach(handler => handler());
+    await settle();
+    assert.equal(downloads.length, 1, 'the first click downloads');
+    assert.match(downloads[0], /left_v0|Left/);
+    csv.handlers.click.forEach(handler => handler());  // the series is ready: a direct export
+    await settle();
+    assert.deepEqual(downloads, [downloads[0], downloads[0]]);
+    elements['benchmark-stability-download-svg'].handlers.click.forEach(handler => handler());
+    await settle();
+    assert.equal(downloads[2], 'svg');
+});

@@ -365,6 +365,7 @@
         var seriesKey = null;
         var buildingKey = null;
         var buildGeneration = 0;
+        var currentBuild = Promise.resolve();  // settles when the newest build is drawn or replaced
         var latestState = null;
         var latestSelection = null;
         var expanded = false;
@@ -423,7 +424,7 @@
             if (!hasCorrelation) return;
 
             var plot = buildPlotlyStability(latestSeries, latestOptions);
-            plotly.react(container, plot.data, plot.layout, plot.config).then(function () {
+            return plotly.react(container, plot.data, plot.layout, plot.config).then(function () {
                 if (container.__stabilityClickBound || typeof container.on !== 'function') return;
                 container.on('plotly_click', function (event) {
                     var point = event && event.points && event.points[0];
@@ -455,7 +456,7 @@
             var generation = ++buildGeneration;
             if (downloadSvg) downloadSvg.disabled = true;
             if (downloadCsv) downloadCsv.disabled = true;
-            buildStabilitySeriesIncrementally(payload, {
+            currentBuild = buildStabilitySeriesIncrementally(payload, {
                 firstBenchmarkId: selected.firstBenchmarkId,
                 secondBenchmarkId: selected.secondBenchmarkId,
                 minimumCompleteness: state.minimumCompleteness,
@@ -470,7 +471,7 @@
                 buildingKey = null;
                 if (downloadSvg) downloadSvg.disabled = false;
                 if (downloadCsv) downloadCsv.disabled = false;
-                draw();
+                return draw();
             }).catch(function (error) {
                 if (generation !== buildGeneration) return;
                 buildingKey = null;
@@ -524,24 +525,34 @@
         document.addEventListener('keydown', function (event) {
             if (expanded && event.key === 'Escape') setExpanded(false);
         });
-        // A due build makes the series stale: start it (it disables both buttons).
+        // An export of a series that is due or still building: start the build if it is due,
+        // wait for the newest build and its draw, then download with the same click.
+        function whenSeriesReady() {
+            if (gate) gate.flush();
+            var build = currentBuild;
+            return build.then(function () {
+                return currentBuild !== build ? whenSeriesReady() : undefined;
+            });
+        }
         if (downloadSvg) downloadSvg.addEventListener('click', function () {
-            if (gate && gate.flush()) return;
-            if (!latestSeries.length || !plotly) return;
-            plotly.downloadImage(container, {
-                format: 'svg',
-                filename: 'brain-score-benchmark-correlation-stability'
+            whenSeriesReady().then(function () {
+                if (!latestSeries.length || !plotly) return;
+                return plotly.downloadImage(container, {
+                    format: 'svg',
+                    filename: 'brain-score-benchmark-correlation-stability'
+                });
             });
         });
         if (downloadCsv) downloadCsv.addEventListener('click', function () {
-            if (gate && gate.flush()) return;
-            if (!latestSeries.length) return;
-            downloadText(
-                document,
-                stabilityToCsv(latestSeries, latestOptions),
-                'brain-score-benchmark-correlation-stability.csv',
-                'text/csv;charset=utf-8'
-            );
+            whenSeriesReady().then(function () {
+                if (!latestSeries.length) return;
+                downloadText(
+                    document,
+                    stabilityToCsv(latestSeries, latestOptions),
+                    'brain-score-benchmark-correlation-stability.csv',
+                    'text/csv;charset=utf-8'
+                );
+            });
         });
 
         return {
