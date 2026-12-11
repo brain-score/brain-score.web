@@ -876,33 +876,28 @@ class DescriptionRuleTests(SimpleTestCase):
     def test_rule_cases(self):
         hides = card_module.description_adds_nothing
         self.assertTrue(hides('Not stated (computed at runtime)', 'Runtime only'))
-        self.assertFalse(hides('N/A (electrophysiology, not MRI)', 'N/A (electrophysiology)'))  # MRI
-        self.assertFalse(hides('  none (no Spearman-Brown)  ', 'None'))  # Spearman-Brown
+        self.assertTrue(hides('N/A (electrophysiology, not MRI)', 'N/A (electrophysiology)'))
+        self.assertTrue(hides('  none (no Spearman-Brown)  ', 'None'))
         self.assertTrue(hides('Unknown', 'Not stated'))
         self.assertTrue(hides('V1', 'V1 (retinotopy)'))  # contained in the value
         self.assertTrue(hides('(N/A (electrophysiology))', 'Not applicable', 'N/A (electrophysiology)'))
         self.assertFalse(hides('Nonetheless the paper reports 4 subjects', 'Not stated'))  # whole words only
         self.assertTrue(hides('', 'V1'))
         limit = card_module.INFORMATIVE_LENGTH
-        small = 'a ' * ((limit - 14) // 2)  # small words only, so only the length decides
-        self.assertTrue(hides('Not stated (' + small + 'a)', 'Not stated'))  # 80 characters
-        self.assertFalse(hides('Not stated (' + small + 'at)', 'Not stated'))  # 81 characters
-        self.assertEqual(len('Not stated (' + small + 'a)'), limit)
+        self.assertTrue(hides('Not stated (' + 'a' * (limit - 13) + ')', 'Not stated'))  # 80 characters
+        self.assertFalse(hides('Not stated (' + 'a' * (limit - 12) + ')', 'Not stated'))  # 81 characters
 
     def test_missing_text_with_a_colon_stays(self):
         hides = card_module.description_adds_nothing
         self.assertFalse(hides('None: no shared images or concepts between train and test', 'None'))
         self.assertTrue(hides('None:', 'Not stated'))  # nothing after the colon
 
-    def test_parenthesis_hides_only_when_it_adds_no_fact(self):
+    def test_short_parenthesis_form_is_hidden(self):
         hides = card_module.description_adds_nothing
-        # The owner's example: "computed" and "at" are small words, "runtime" is in the value.
-        self.assertTrue(hides('Not stated (computed at runtime)', 'Runtime only'))
-        self.assertTrue(hides('Not stated (computed at runtime, per time bin)', 'Runtime only (per time bin)'))
-        self.assertTrue(hides('N/A (electrophysiology)', 'Not applicable', 'N/A (electrophysiology)'))
-        # The metric name is a fact.
-        self.assertFalse(hides('Not stated (computed at runtime with the linear metric)', 'Runtime only'))
-        self.assertFalse(hides('N/A (no train/test split for RSA)', 'N/A (RSA)'))
+        self.assertTrue(hides('Not stated (computed at runtime)', 'Runtime only'))  # the owner's example
+        self.assertTrue(hides('Not stated (computed at runtime with the linear metric)', 'Runtime only'))
+        self.assertTrue(hides('Not stated (no confidence ratings reported)', 'Not stated'))
+        self.assertTrue(hides('N/A (EEG, not MRI)', 'N/A (EEG)'))
 
 
 @skipUnless(metadata_available(), 'Install core with metadata support')

@@ -38,11 +38,6 @@ UNITS = {
 MISSING_PHRASES = tuple(text.lower() for text in MISSING_TEXT.values()) + (
     'n/a', 'not available', 'unknown', 'none')
 INFORMATIVE_LENGTH = 80
-# Words that carry no fact in a parenthesis after a missing-value phrase:
-# ``Not stated (computed at runtime)`` beside ``Runtime only`` adds nothing.
-SMALL_WORDS = frozenset((
-    'a', 'an', 'the', 'of', 'for', 'in', 'on', 'at', 'by', 'to', 'with', 'via', 'from',
-    'and', 'or', 'is', 'are', 'not', 'no', 'only', 'computed'))
 # The model card counts these statuses; anything else counts as undocumented.
 COUNTED_STATUSES = ('verified', 'probable', 'uncertain')
 
@@ -95,35 +90,15 @@ def _bare(text):
     return re.sub(r'[\W_]+', '', text)
 
 
-def _words(text):
-    return set(re.findall(r'[^\W_]+', text))
-
-
-def _missing_text_adds_nothing(rest, value, na_text):
-    """The rule (a) test for what follows the missing-value phrase.
-
-    ``: more words`` is a fact (``None: no shared images between train and test``).
-    ``(words)`` adds nothing only when each word that is not a small word is in the
-    shown value or the not-applicable text (``linear`` in ``computed at runtime with
-    the linear metric`` is a fact). Any other form keeps the plain rule (a).
-    """
-    rest = rest.strip()
-    if rest.startswith(':') and _bare(rest):
-        return False
-    parenthesis = re.fullmatch(r'\((.*)\)', rest)
-    if parenthesis:
-        return _words(parenthesis[1]) - SMALL_WORDS <= _words(_fold(value)) | _words(_fold(na_text))
-    return True
-
-
 def description_adds_nothing(description, value, na_text=None):
     """True when a row description gives no information beyond the row itself.
 
     After trim and case-fold, a description adds nothing when
-    (a) it is a missing-value text: it starts with a phrase of ``MISSING_PHRASES``,
-        is at most ``INFORMATIVE_LENGTH`` characters long, has no second sentence, and
-        what follows the phrase adds no fact (``_missing_text_adds_nothing``):
-        ``Not stated (computed at runtime)`` beside ``Runtime only``; or
+    (a) it is a missing-value text: it starts with a phrase of ``MISSING_PHRASES``
+        (``Not stated (computed at runtime)``, ``N/A (electrophysiology, not MRI)``),
+        is at most ``INFORMATIVE_LENGTH`` characters long, has no second sentence and
+        is not the phrase, then ``:`` and more text (``None: no shared images between
+        train and test`` states a fact); or
     (b) it repeats the shown value or the not-applicable text: it equals it, is contained
         in it, or is nothing but it plus punctuation.
     The card then shows no fold-out for it; the published entry keeps the description.
@@ -138,8 +113,8 @@ def description_adds_nothing(description, value, na_text=None):
         if text.startswith(phrase) and not _bare(text[len(phrase):len(phrase) + 1]):
             short = len(text) <= INFORMATIVE_LENGTH
             one_sentence = not re.search(r'[.;!?]\s+\S', text)
-            return short and one_sentence and _missing_text_adds_nothing(
-                text[len(phrase):], value, na_text)
+            colon_fact = re.match(r'\s*:', text[len(phrase):]) and _bare(text[len(phrase):])
+            return short and one_sentence and not colon_fact
     return False
 
 
