@@ -389,3 +389,23 @@ class TestComparePageCache(SimpleTestCase):
         self.assertEqual(response.status_code, 200, response.content)
         self.assertFalse(any("cache_page" in key for key in locmem._cache))
         self.assertEqual(self.get(), "benchmarks/compare.html render-2 anonymous")
+
+
+class TestTemplateComments(SimpleTestCase):
+    """A Django {# #} comment ends on its own line; one over two lines renders as page text."""
+
+    def test_no_template_comment_spans_lines(self):
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parents[1] / "templates"
+        faults = []
+        for template in sorted(root.rglob("*.html")):
+            for number, line in enumerate(template.read_text(encoding="utf-8").splitlines(), 1):
+                rest = line
+                while "{#" in rest:
+                    rest = rest[rest.index("{#") + 2:]
+                    if "#}" not in rest:
+                        faults.append("%s:%d" % (template.relative_to(root), number))
+                        break
+                    rest = rest[rest.index("#}") + 2:]
+        self.assertEqual(faults, [], "Use {% comment %} for a comment over more lines")

@@ -18,8 +18,8 @@
 
 {% block third_party_viz_libs %}
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.4/jstat.min.js"></script>
-    {# The cartesian bundle has every 2D trace type of this page (scatter, bar, heatmap, violin).
-       The 3D PCA dialog loads the gl3d bundle when it opens: see compare-embedding.html. #}
+    {% comment %}The cartesian bundle has every 2D trace type of this page (scatter, bar, heatmap, violin).
+       The 3D PCA dialog loads the gl3d bundle when it opens: see compare-embedding.html.{% endcomment %}
     <script defer src="https://cdn.plot.ly/plotly-cartesian-3.3.0.min.js" integrity="sha256-rvleGV5wmpyJi3VdpCLpy5LEKYfSPsRJSu6KJPAIgO0=" crossorigin="anonymous"></script>
 {% endblock %}
 
