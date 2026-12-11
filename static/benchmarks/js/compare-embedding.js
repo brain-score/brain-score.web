@@ -20,6 +20,67 @@
         var analysis = root.document.getElementById('compare-embedding-analysis');
         var analysisStatus = root.document.getElementById('compare-embedding-analysis-status');
         var worker, permutationComplete;
+        // The projection runs in a worker when the browser has one; see startProjection.
+        var projectWorker = null, projectWorkerBusy = false, projectWorkerFailed = false, projectRequest = 0;
+        var projectionReady = null, resolveProjectionReady = null;
+        function markProjectionPending() {
+            if (!projectionReady) projectionReady = new Promise(function (resolve) { resolveProjectionReady = resolve; });
+            summary.textContent = 'Preparing PCA…';
+            plotElement.setAttribute('aria-busy', 'true');
+        }
+        function markProjectionReady() {
+            plotElement.removeAttribute('aria-busy');
+            if (resolveProjectionReady) resolveProjectionReady();
+            projectionReady = resolveProjectionReady = null;
+        }
+        function stopProjectWorker() {
+            if (projectWorker) projectWorker.terminate();
+            projectWorker = null;
+            projectWorkerBusy = false;
+        }
+        // Calls done with the result of core.project(rows, benchmarks, 0, 3), only for the latest request.
+        // A worker that is still busy with an older request is stopped. Without a worker, or after
+        // a worker error, the projection runs on the main thread as before.
+        function startProjection(rows, benchmarks, done) {
+            var request = ++projectRequest;
+            function mainThread() {
+                if (request === projectRequest) done(core.project(rows, benchmarks, 0, 3));
+            }
+            var workerUrl = panel.dataset.projectWorkerUrl, coreUrl = panel.dataset.coreUrl;
+            if (projectWorkerFailed || !root.Worker || !workerUrl || !coreUrl) return mainThread();
+            try {
+                if (projectWorkerBusy) stopProjectWorker();
+                if (!projectWorker) projectWorker = new root.Worker(workerUrl);
+                var activeWorker = projectWorker;
+                activeWorker.onmessage = function (event) {
+                    if (activeWorker !== projectWorker || event.data.id !== request) return;
+                    projectWorkerBusy = false;
+                    if (event.data.failure) {
+                        root.console.error('PCA worker failed; computing on the page:', event.data.failure);
+                        projectWorkerFailed = true;
+                        stopProjectWorker();
+                        return mainThread();
+                    }
+                    if (request === projectRequest) done(core.restoreProjection(event.data, rows, benchmarks));
+                };
+                activeWorker.onerror = function (event) {
+                    if (event && event.preventDefault) event.preventDefault();
+                    if (activeWorker !== projectWorker) return;
+                    root.console.error('PCA worker failed; computing on the page:', event && event.message);
+                    projectWorkerFailed = true;
+                    stopProjectWorker();
+                    mainThread();
+                };
+                projectWorkerBusy = true;
+                activeWorker.postMessage(Object.assign({id: request, coreUrl: new root.URL(coreUrl, root.location.href).href},
+                    core.projectionInput(rows, benchmarks, 0, 3)));
+            } catch (error) {
+                root.console.error('PCA worker failed; computing on the page:', error);
+                projectWorkerFailed = true;
+                stopProjectWorker();
+                mainThread();
+            }
+        }
         // The logo of the benchmark scatter; below the data, since PCA points can reach its corner.
         var logoSource = root.logo_url || '/static/benchmarks/img/logo-plot.png';
         function reportError(error) {
@@ -80,6 +141,10 @@
         // Render only after the dialog is visible so Plotly can measure its container.
         function renderInfo() {
             if (!info.open) return;
+            if (projectionReady) {
+                infoStatus.textContent = 'Preparing PCA…';  // style() draws it when the projection is ready
+                return;
+            }
             var supports3D = result && !result.error && result.components.length >= 3;
             infoStatus.textContent = supports3D ? 'Drag to rotate or scroll to zoom.' :
                 (result && (result.error || result.componentWarning)) || 'PC3 requires three independent dimensions.';
@@ -90,7 +155,7 @@
             });
         }
         function runDiagnostics() {
-            if (!result || result.error || worker || permutationComplete) return;
+            if (projectionReady || !result || result.error || worker || permutationComplete) return;
             analysisStatus.textContent = 'Running 99 PCA permutations…';
             try {
                 worker = new root.Worker(analysis.dataset.workerUrl);
@@ -141,7 +206,22 @@
             var benchmarks = core.selectBenchmarks(root.compare_dashboard_data.benchmarks, resolved.activeBenchmarkIds, subset.value);
             var sampleSize = root.CompareSampleSize;
             var guard = sampleSize.check('pca', resolved.rows.length, resolved.rows.length);
-            result = guard.status === 'block' ? {error: guard.message} : core.project(resolved.rows, benchmarks, 0, 3);
+            if (guard.status === 'block') {
+                projectRequest++;  // a running projection is stale now
+                stopProjectWorker();
+                markProjectionReady();
+                return finishRender(resolved, benchmarks, {error: guard.message});
+            }
+            markProjectionPending();
+            startProjection(resolved.rows, benchmarks, function (projection) {
+                markProjectionReady();
+                finishRender(resolved, benchmarks, projection);
+            });
+        }
+        function finishRender(resolved, benchmarks, projection) {
+            var sampleSize = root.CompareSampleSize;
+            var guard;
+            result = projection;
             if (!result.error) {
                 guard = sampleSize.check('pca', result.points.length, resolved.rows.length,
                     result.points.length <= result.benchmarks.length
@@ -192,6 +272,11 @@
         var exporting = false;
         var exportStatus = root.document.getElementById('compare-embedding-export-status');
         async function download(format) {
+            if (!exporting && projectionReady) {
+                exporting = true;
+                exportStatus.textContent = 'Preparing ' + format.toUpperCase() + '…';
+                try { while (projectionReady) await projectionReady; } finally { exporting = false; }
+            }
             if (exporting || !result || result.error) {
                 if (!exporting) exportStatus.textContent = 'No PCA projection available to export.';
                 return;
@@ -456,5 +541,42 @@
             return row.map(function (value) { return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"'; }).join(',');
         }).join('\n');
     }
-    return {project: project, selectBenchmarks: selectBenchmarks, projectionToCsv: projectionToCsv, buildHigherPlot: buildHigherPlot};
+    // The worker message of a projection: per row only the scores of the given benchmarks, and the
+    // row's position; per benchmark only its id. project() reads nothing else.
+    function projectionInput(rows, benchmarks, minimumCoverage, componentCount) {
+        var keys = benchmarks.map(function (benchmark) { return benchmark.id + '-score'; });
+        return {
+            rows: rows.map(function (row, index) {
+                var copy = {__row: index};
+                keys.forEach(function (key) { if (key in row) copy[key] = row[key]; });
+                return copy;
+            }),
+            benchmarks: benchmarks.map(function (benchmark, index) { return {id: benchmark.id, __benchmark: index}; }),
+            minimumCoverage: minimumCoverage, componentCount: componentCount
+        };
+    }
+    // In the worker: project() on the message, with points and benchmarks as positions.
+    function projectionMessage(input) {
+        var output = project(input.rows, input.benchmarks, input.minimumCoverage, input.componentCount);
+        if (output.error) return {result: output};
+        return {result: Object.assign({}, output, {
+            points: output.points.map(function (point) {
+                return {row: point.__row, x: point.x, y: point.y, coordinates: point.coordinates};
+            }),
+            benchmarks: output.benchmarks.map(function (benchmark) { return benchmark.__benchmark; })
+        })};
+    }
+    // On the page: the same object as project(rows, benchmarks, ...) from the worker's message.
+    function restoreProjection(message, rows, benchmarks) {
+        var output = message.result;
+        if (output.error) return output;
+        return Object.assign({}, output, {
+            points: output.points.map(function (point) {
+                return Object.assign({}, rows[point.row], {x: point.x, y: point.y, coordinates: point.coordinates});
+            }),
+            benchmarks: output.benchmarks.map(function (index) { return benchmarks[index]; })
+        });
+    }
+    return {project: project, selectBenchmarks: selectBenchmarks, projectionToCsv: projectionToCsv, buildHigherPlot: buildHigherPlot,
+        projectionInput: projectionInput, projectionMessage: projectionMessage, restoreProjection: restoreProjection};
 }));

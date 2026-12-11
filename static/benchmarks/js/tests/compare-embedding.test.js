@@ -195,3 +195,62 @@ test('benchmark subsets include vision region labels and legacy branch IDs', () 
     assert.deepEqual(embedding.selectBenchmarks(payload, active, 'Behavioral').map(b => b.id),
         ['benchmark-d']);
 });
+
+// The worker path of the PCA: the page sends projectionInput, the worker answers projectionMessage,
+// and restoreProjection must give the same object as project() on the page, bit for bit.
+function sixBenchmarkData() {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const data = Array.from({length: 23}, (_, i) => {
+        const row = {model_id: 100 + i, model: 'model-' + i, architecture_family: i % 2 ? 'cnn' : 'vit'};
+        ids.forEach((id, j) => {
+            if ((i + j) % 7 !== 3) row[id + '-score'] = Math.sin((i + 1) * (j + 2)) * 0.4 + 0.5 + j * 0.01;
+        });
+        return row;
+    });
+    data[4]['b-score'] = '0.25';  // a score kept as a string in the payload
+    return {data, list: ids.map((id, i) => ({id, label: 'Benchmark ' + id, is_leaf: true, order: i}))};
+}
+
+test('the worker message round trip gives the same projection as project()', () => {
+    const {data, list} = sixBenchmarkData();
+    const expected = embedding.project(data, list, 0, 3);
+    assert.equal(expected.error, undefined);
+    const message = structuredClone(embedding.projectionMessage(structuredClone(embedding.projectionInput(data, list, 0, 3))));
+    const restored = embedding.restoreProjection(message, data, list);
+    assert.deepStrictEqual(restored, expected);
+    assert.equal(restored.benchmarks[0], list[expected.benchmarks[0].order]);  // the page's own objects
+    assert.deepStrictEqual(Object.keys(restored.points[0]), Object.keys(expected.points[0]));
+    const error = embedding.restoreProjection(structuredClone(embedding.projectionMessage(
+        structuredClone(embedding.projectionInput(data.slice(0, 2), list, 0, 3)))), data.slice(0, 2), list);
+    assert.deepStrictEqual(error, embedding.project(data.slice(0, 2), list, 0, 3));
+});
+
+test('the PCA worker file computes in another thread the same projection as the page', async () => {
+    const {Worker} = require('node:worker_threads');
+    const path = require('node:path');
+    const {data, list} = sixBenchmarkData();
+    // A browser-like worker scope for the worker file: self, importScripts and postMessage.
+    const shim = `
+        const {parentPort} = require('node:worker_threads');
+        const vm = require('node:vm');
+        const fs = require('node:fs');
+        globalThis.self = globalThis;
+        globalThis.importScripts = file => vm.runInThisContext(fs.readFileSync(file, 'utf8'), {filename: file});
+        globalThis.postMessage = message => parentPort.postMessage(message);
+        vm.runInThisContext(fs.readFileSync(${JSON.stringify(path.join(__dirname, '../compare-embedding-project-worker.js'))}, 'utf8'));
+        parentPort.on('message', data => self.onmessage({data}));`;
+    const worker = new Worker(shim, {eval: true});
+    try {
+        const message = await new Promise((resolve, reject) => {
+            worker.once('message', resolve);
+            worker.once('error', reject);
+            worker.postMessage(Object.assign({id: 7, coreUrl: path.join(__dirname, '../compare-embedding.js')},
+                embedding.projectionInput(data, list, 0, 3)));
+        });
+        assert.equal(message.id, 7);
+        assert.equal(message.failure, undefined);
+        assert.deepStrictEqual(embedding.restoreProjection(message, data, list), embedding.project(data, list, 0, 3));
+    } finally {
+        await worker.terminate();
+    }
+});

@@ -1,5 +1,7 @@
 {% load static %}
-<section id="compare-embedding-panel" class="box compare-analysis-panel" aria-labelledby="compare-embedding-title">
+<section id="compare-embedding-panel" class="box compare-analysis-panel" aria-labelledby="compare-embedding-title"
+         data-project-worker-url="{% static 'benchmarks/js/compare-embedding-project-worker.js' %}"
+         data-core-url="{% static 'benchmarks/js/compare-embedding.js' %}">
     <div class="compare-analysis-heading">
         <div>
             <h2 id="compare-embedding-title" class="subtitle is-4">PCA</h2>
