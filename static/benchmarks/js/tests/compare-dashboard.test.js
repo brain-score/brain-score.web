@@ -570,3 +570,59 @@ test('initialComparisonBenchmarkIds makes the choice of compare.js and sets the 
     // No selects: no pair.
     assert.deepEqual(dashboard.initialComparisonBenchmarkIds(data, documentWith(null, null), ''), []);
 });
+
+function fakeObserverRoot() {
+    const root = {observers: [], listeners: {}};
+    root.IntersectionObserver = function (callback, options) {
+        this.callback = callback;
+        this.options = options;
+        this.observe = element => { this.element = element; };
+        root.observers.push(this);
+    };
+    root.addEventListener = (name, handler) => { (root.listeners[name] = root.listeners[name] || []).push(handler); };
+    root.intersect = isIntersecting => root.observers.forEach(o => o.callback([{isIntersecting}]));
+    return root;
+}
+
+test('createVisibilityGate defers work while hidden and runs it once when visible', () => {
+    const root = fakeObserverRoot();
+    let runs = 0;
+    const gate = dashboard.createVisibilityGate({id: 'panel'}, () => { runs += 1; }, root);
+    assert.equal(root.observers[0].options.rootMargin, '400px 0px');
+    gate.request();
+    gate.request();
+    assert.equal(runs, 0, 'nothing runs before the panel is near the view');
+    assert.equal(gate.isDue(), true);
+    root.intersect(true);
+    assert.equal(runs, 1, 'two requests while hidden run once');
+    assert.equal(gate.isDue(), false);
+    gate.request();
+    assert.equal(runs, 2, 'a request while visible runs at once');
+    root.intersect(false);
+    gate.request();
+    assert.equal(runs, 2);
+    root.intersect(false);
+    assert.equal(runs, 2, 'still hidden: still due');
+    assert.equal(gate.flush(), true, 'flush runs due work (export, expand)');
+    assert.equal(runs, 3);
+    assert.equal(gate.flush(), false, 'nothing due: flush does nothing');
+    gate.request();
+    root.listeners.beforeprint.forEach(handler => handler());
+    assert.equal(runs, 4, 'due work runs before printing');
+    gate.request();
+    gate.markDone();
+    root.intersect(true);
+    assert.equal(runs, 4, 'work done by a direct draw is not run again');
+});
+
+test('createVisibilityGate without IntersectionObserver runs every request at once', () => {
+    let runs = 0;
+    const gate = dashboard.createVisibilityGate({id: 'panel'}, () => { runs += 1; }, {});
+    gate.request();
+    gate.request();
+    assert.equal(runs, 2);
+    assert.equal(gate.isVisible(), true);
+    const noElement = dashboard.createVisibilityGate(null, () => { runs += 1; }, fakeObserverRoot());
+    noElement.request();
+    assert.equal(runs, 3);
+});

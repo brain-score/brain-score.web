@@ -593,6 +593,50 @@
         return uniqueBenchmarkIds([first.value, second.value]);
     }
 
+    // Runs render() for a panel only when the panel is in or near the viewport.
+    // While it is hidden (another tab) or far off screen, request() only marks the
+    // work as due; the work runs when the panel comes near the viewport, before
+    // printing, or at once with flush() (expand and export call it). Without
+    // IntersectionObserver, request() runs at once, as before.
+    function createVisibilityGate(element, render, browserRoot, options) {
+        browserRoot = browserRoot || {};
+        options = options || {};
+        var Observer = browserRoot.IntersectionObserver;
+        var visible = !element || typeof Observer !== 'function';
+        var due = false;
+        function run() {
+            due = false;
+            render();
+        }
+        if (!visible) {
+            var observer = new Observer(function (entries) {
+                var entry = entries[entries.length - 1];
+                visible = !!(entry && entry.isIntersecting);
+                if (visible && due) run();
+            }, {rootMargin: options.rootMargin || '400px 0px'});
+            observer.observe(element);
+        }
+        if (typeof browserRoot.addEventListener === 'function') {
+            browserRoot.addEventListener('beforeprint', function () {
+                if (due) run();
+            });
+        }
+        return {
+            request: function () {
+                if (visible) run();
+                else due = true;
+            },
+            flush: function () {
+                if (!due) return false;
+                run();
+                return true;
+            },
+            markDone: function () { due = false; },
+            isDue: function () { return due; },
+            isVisible: function () { return visible; }
+        };
+    }
+
     function createDashboard(payload, browserRoot, options) {
         var range = payload.datetime_range || {};
         var minimumDate = String(range.min || dateFromUnix(range.min_unix)).slice(0, 10);
@@ -920,6 +964,7 @@
         parseTimestamp: parseTimestamp,
         resolveCohort: resolveCohort,
         createDashboard: createDashboard,
+        createVisibilityGate: createVisibilityGate,
         initialComparisonBenchmarkIds: initialComparisonBenchmarkIds,
         initializeDashboardUi: initializeDashboardUi,
         utcDayToDate: utcDayToDate

@@ -433,7 +433,19 @@
             });
         }
 
-        dashboard.subscribe(render);
+        // Build the series only while the panel is in or near view; a change while
+        // it is off screen builds once, for the newest state, when it comes back.
+        var latestArgs = null;
+        var gate = dashboardCore && dashboardCore.createVisibilityGate
+            ? dashboardCore.createVisibilityGate(panel || container, function () {
+                if (latestArgs) render(latestArgs[0], latestArgs[1]);
+            }, browserRoot)
+            : null;
+        dashboard.subscribe(function (nextResolved, state) {
+            latestArgs = [nextResolved, state];
+            if (gate) gate.request();
+            else render(nextResolved, state);
+        });
         function setExpanded(nextExpanded) {
             expanded = nextExpanded;
             if (panel) panel.classList.toggle('is-expanded', expanded);
@@ -456,6 +468,7 @@
                 plotly.purge(container);
                 container.__stabilityClickBound = false;
             }
+            if (gate) gate.markDone();
             if (dashboard.getState) render(null, dashboard.getState());
         }
         if (expandButton) expandButton.addEventListener('click', function () {
@@ -464,7 +477,9 @@
         document.addEventListener('keydown', function (event) {
             if (expanded && event.key === 'Escape') setExpanded(false);
         });
+        // A due build makes the series stale: start it (it disables both buttons).
         if (downloadSvg) downloadSvg.addEventListener('click', function () {
+            if (gate && gate.flush()) return;
             if (!latestSeries.length || !plotly) return;
             plotly.downloadImage(container, {
                 format: 'svg',
@@ -472,6 +487,7 @@
             });
         });
         if (downloadCsv) downloadCsv.addEventListener('click', function () {
+            if (gate && gate.flush()) return;
             if (!latestSeries.length) return;
             downloadText(
                 document,

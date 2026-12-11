@@ -18,6 +18,8 @@ function initializeBenchmarkComparison() {
     let previousColorBy = null;
     let exportInProgress = false;
     const scatterRenderer = window.CompareCorrelationCore.createScatterRenderer(window.Plotly, scatterElement);
+    // Set below: cohort changes redraw the scatter only while its panel is in or near view.
+    let scatterGate = null;
 
     function reportPlotError(error) {
         console.error('Comparison plot failed:', error);
@@ -165,6 +167,7 @@ function initializeBenchmarkComparison() {
     }
 
     function updatePlot() {
+        if (scatterGate) scatterGate.markDone();
         xKey = $(xlabel_selector).prop('value') + "-score";
         yKey = $(ylabel_selector).prop('value') + "-score";
 
@@ -249,6 +252,12 @@ function initializeBenchmarkComparison() {
                 if (!exportInProgress) $('#scatter-export-status').text('');
             }
         }).catch(reportPlotError);
+    }
+
+    if (window.CompareDashboardCore && window.CompareDashboardCore.createVisibilityGate) {
+        scatterGate = window.CompareDashboardCore.createVisibilityGate(
+            scatterPanel || scatterElement, updatePlot, window
+        );
     }
 
     function syncComparisonBenchmarks() {
@@ -355,7 +364,8 @@ function initializeBenchmarkComparison() {
             select.trigger('change.select2');
         });
         syncComparisonBenchmarks();
-        updatePlot();
+        if (scatterGate) scatterGate.request();
+        else updatePlot();
     }
 
     if (window.CompareDashboard) {
@@ -419,6 +429,8 @@ function initializeBenchmarkComparison() {
     }
 
     $("#downloadCSVButton").click(function () {
+        // makeCSV reads the benchmark keys that the last draw set.
+        if (scatterGate) scatterGate.flush();
         const csvData = makeCSV();
         // Create a Blob from the CSV string
         const blob = new Blob([csvData], {type: 'text/csv;charset=utf-8;'});
