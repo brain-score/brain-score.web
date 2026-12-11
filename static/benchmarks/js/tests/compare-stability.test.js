@@ -134,3 +134,63 @@ test('makes the compact timeline static and the expanded timeline interactive', 
     assert.equal(expanded.layout.yaxis.automargin, true);
     assert.equal(expanded.layout.yaxis2.automargin, true);
 });
+
+// 60 models: resolveCohortSteps yields inside each snapshot, so one snapshot spans several tasks.
+function manyModelPayload() {
+    const models = Array.from({length: 60}, (_, i) => ({
+        id: i + 1, name: 'model-' + i,
+        submission_timestamp: i % 3 ? '2025-01-1' + (i % 9) + 'T00:00:00Z' : null,
+        architecture_family: i % 2 ? 'cnn' : 'vit',
+        scores: {
+            left: [{version: 0, value: (i * 7) % 11 / 10, timestamp: '2025-0' + (1 + i % 2) + '-05T00:00:00Z'}],
+            right: [{version: 0, value: (i * 5) % 13 / 10, timestamp: '2025-01-0' + (1 + i % 8) + 'T00:00:00Z'}]
+        }
+    }));
+    return {
+        domain: 'vision',
+        datetime_range: {min: '2025-01-01', max: '2025-02-28'},
+        benchmarks: [
+            {id: 'average_vision_v0', type_id: 'average_vision', parent_id: null, is_leaf: false, is_engineering: false, versions: [{version: 0}]},
+            {id: 'left_v0', type_id: 'left', parent_id: 'average_vision_v0', is_leaf: true, is_engineering: false, versions: [{version: 0}]},
+            {id: 'right_v0', type_id: 'right', parent_id: 'average_vision_v0', is_leaf: true, is_engineering: false, versions: [{version: 0}]}
+        ],
+        models
+    };
+}
+
+test('resolveCohortSteps returns the same cohort as resolveCohort and yields inside the model loop', () => {
+    const dashboard = require('../compare-dashboard.js');
+    const payload = manyModelPayload();
+    const state = {asOfDate: '2025-01-31', comparisonBenchmarkIds: ['left_v0', 'right_v0'], minimumCompleteness: 50};
+    const steps = dashboard.resolveCohortSteps(payload, state);
+    let count = 0;
+    let step = steps.next();
+    while (!step.done) { count++; step = steps.next(); }
+    assert.deepEqual(step.value, dashboard.resolveCohort(payload, state));
+    assert.equal(count, 3);  // after models 25 and 50, and before the ranking
+});
+
+test('an incremental series with one step per task equals the series built at once', async () => {
+    const payload = manyModelPayload();
+    const options = {firstBenchmarkId: 'left_v0', secondBenchmarkId: 'right_v0', metadataFilters: {architecture_family: ['cnn']},
+        dates: ['2025-01-10', '2025-01-20', '2025-01-31', '2025-02-28']};
+    const tasks = [];
+    const noTime = {didTimeout: false, timeRemaining: () => 0};  // an idle period that is already over
+    const resultPromise = stability.buildStabilitySeriesIncrementally(payload, options, callback => tasks.push(callback));
+    let count = 0;
+    while (tasks.length) { count++; tasks.shift()(noTime); }
+    assert.deepEqual(await resultPromise, stability.buildStabilitySeries(payload, options));
+    assert.equal(count, 4 * 4);  // 4 steps per snapshot, one step per task
+});
+
+test('an incremental series stops when it is cancelled between steps', async () => {
+    const payload = manyModelPayload();
+    const options = {firstBenchmarkId: 'left_v0', secondBenchmarkId: 'right_v0', dates: ['2025-01-31', '2025-02-28']};
+    const tasks = [];
+    let cancelled = false;
+    const resultPromise = stability.buildStabilitySeriesIncrementally(payload, options, callback => tasks.push(callback), () => cancelled);
+    tasks.shift()({didTimeout: false, timeRemaining: () => 0});
+    cancelled = true;
+    while (tasks.length) tasks.shift()();
+    assert.equal(await resultPromise, null);
+});

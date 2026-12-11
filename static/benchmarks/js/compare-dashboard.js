@@ -359,6 +359,19 @@
     }
 
     function resolveCohort(payload, state) {
+        var steps = resolveCohortSteps(payload, state);
+        var step = steps.next();
+        while (!step.done) step = steps.next();
+        return step.value;
+    }
+
+    // The models that one step of resolveCohortSteps adds to the cohort.
+    var MODELS_PER_STEP = 25;
+
+    // resolveCohort as steps: the generator yields after each block of models and before the
+    // ranking, and returns the resolved cohort. A caller can spread one cohort over several
+    // tasks (the stability series does); resolveCohort runs all steps at once.
+    function* resolveCohortSteps(payload, state) {
         payload = payload || {benchmarks: [], models: []};
         state = state || {};
         var cutoffMs = endOfUtcDay(state.asOfDate);
@@ -410,7 +423,7 @@
         );
 
         var availableRows = [];
-        (payload.models || []).forEach(function (model) {
+        var addModel = function (model) {
             var submittedAt = parseTimestamp(model.submission_timestamp);
             if (submittedAt !== null && submittedAt > cutoffMs) return;
 
@@ -492,7 +505,13 @@
                 ? Math.round((completed / completenessLeaves.length) * 1000) / 10
                 : 0;
             availableRows.push(row);
-        });
+        };
+        var models = payload.models || [];
+        for (var modelIndex = 0; modelIndex < models.length; modelIndex++) {
+            if (modelIndex && modelIndex % MODELS_PER_STEP === 0) yield;
+            addModel(models[modelIndex]);
+        }
+        yield;
 
         var cohortMetadataRows = availableRows.filter(function (row) {
             return matchesMetadataFilters(row, state.metadataFilters);
@@ -969,6 +988,7 @@
         numericScore: numericScore,
         parseTimestamp: parseTimestamp,
         resolveCohort: resolveCohort,
+        resolveCohortSteps: resolveCohortSteps,
         createDashboard: createDashboard,
         createVisibilityGate: createVisibilityGate,
         initialComparisonBenchmarkIds: initialComparisonBenchmarkIds,

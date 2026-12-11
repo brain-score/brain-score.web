@@ -93,19 +93,45 @@
     }
 
     function stabilityPoint(payload, options, date) {
-        var resolved = dashboardCore.resolveCohort(payload, {
+        var resolved = dashboardCore.resolveCohort(payload, stabilityState(options, date));
+        return stabilityPointFrom(resolved, options, date);
+    }
+
+    function stabilityState(options, date) {
+        return {
             asOfDate: date,
             metadataFilters: options.metadataFilters || {},
             modelFilter: options.modelFilter,
             minimumCompleteness: options.minimumCompleteness || 0,
             comparisonBenchmarkIds: [options.firstBenchmarkId, options.secondBenchmarkId]
-        });
+        };
+    }
+
+    function stabilityPointFrom(resolved, options, date) {
         var correlation = pairedCorrelation(
             resolved.rows,
             options.firstBenchmarkId,
             options.secondBenchmarkId
         );
         return {date: date, r: correlation.r, n: correlation.n};
+    }
+
+    // The most time that one task of the incremental series spends: below the 50 ms of a long
+    // task also on a slow CPU, since a step (one block of models) is a few milliseconds.
+    var SLICE_MS = 20;
+
+    // A compare-dashboard.js without resolveCohortSteps: the whole cohort as one step.
+    function wholeCohort(payload, state) {
+        var done = false;
+        return {next: function () {
+            if (done) throw new Error('The cohort is already resolved.');
+            done = true;
+            return {done: true, value: dashboardCore.resolveCohort(payload, state)};
+        }};
+    }
+
+    function nowMs() {
+        return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
     }
 
     function buildStabilitySeriesIncrementally(payload, options, schedule, isCancelled) {
@@ -119,21 +145,42 @@
         return new Promise(function (resolve, reject) {
             var series = [];
             var index = 0;
+            var steps = null;
 
-            function next() {
-                if (isCancelled()) {
-                    resolve(null);
-                    return;
+            // One task: steps of resolveCohortSteps (the same code as resolveCohort) until the
+            // slice or the idle period ends; a snapshot can continue in the next task.
+            function next(deadline) {
+                var started = nowMs();
+                var idle = deadline && typeof deadline.timeRemaining === 'function' && !deadline.didTimeout;
+                function hasTime() {
+                    var left = SLICE_MS - (nowMs() - started);
+                    return idle ? Math.min(left, deadline.timeRemaining()) > 1 : left > 0;
                 }
-                try {
-                    series.push(stabilityPoint(payload, options, dates[index]));
-                    index += 1;
-                } catch (error) {
-                    reject(error);
-                    return;
-                }
-                if (index >= dates.length) resolve(series);
-                else schedule(next);
+                do {
+                    if (isCancelled()) {
+                        resolve(null);
+                        return;
+                    }
+                    try {
+                        if (!steps) steps = dashboardCore.resolveCohortSteps
+                            ? dashboardCore.resolveCohortSteps(payload, stabilityState(options, dates[index]))
+                            : wholeCohort(payload, stabilityState(options, dates[index]));
+                        var step = steps.next();
+                        if (step.done) {
+                            series.push(stabilityPointFrom(step.value, options, dates[index]));
+                            steps = null;
+                            index += 1;
+                        }
+                    } catch (error) {
+                        reject(error);
+                        return;
+                    }
+                    if (index >= dates.length) {
+                        resolve(series);
+                        return;
+                    }
+                } while (hasTime());
+                schedule(next);
             }
 
             if (!dates.length) resolve(series);
