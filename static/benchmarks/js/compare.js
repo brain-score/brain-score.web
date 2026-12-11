@@ -234,7 +234,7 @@ function initializeBenchmarkComparison() {
                 yLabel: yName,
                 statsText: statsText,
                 regression: regression,
-                logoSource: window.logo_url || '/static/benchmarks/img/logo.png',
+                logoSource: window.logo_url || '/static/benchmarks/img/logo-plot.png',
                 height: currentScatterFigureHeight()
             }
         );

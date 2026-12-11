@@ -21,7 +21,7 @@
         var analysisStatus = root.document.getElementById('compare-embedding-analysis-status');
         var worker, permutationComplete;
         // The logo of the benchmark scatter; below the data, since PCA points can reach its corner.
-        var logoSource = root.logo_url || '/static/benchmarks/img/logo.png';
+        var logoSource = root.logo_url || '/static/benchmarks/img/logo-plot.png';
         function reportError(error) {
             summary.textContent = 'Could not render benchmark space. ' + (error.message || 'See the browser Console for details.');
             root.console.error('PCA plot failed:', error);

@@ -50,7 +50,8 @@
     {# data #}
     <script type="text/javascript">
         comparison_data = {{ comparison_data|default:"[]"|safe }};
-        logo_url = "/static/benchmarks/img/logo.png";
+        // A 1200 px copy for plots; logo.png is 10064 px wide (378 KB).
+        logo_url = "/static/benchmarks/img/logo-plot.png";
     </script>
 
     {% block page_head_scripts %}{% endblock %}

@@ -1198,7 +1198,7 @@
             var maximumTicks = isExpanded ? 48 : 24;
             var plot = buildPlotlyMatrix(
                 matrix,
-                browserRoot.logo_url || '/static/benchmarks/img/logo.png',
+                browserRoot.logo_url || '/static/benchmarks/img/logo-plot.png',
                 maximumTicks,
                 isExpanded
             );
