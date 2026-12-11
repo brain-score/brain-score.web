@@ -20,13 +20,13 @@
     <section class="explore-benchmarks" aria-labelledby="explore-benchmarks-title" data-explore>
         <div class="explore-head">
             <h2 class="title is-4" id="explore-benchmarks-title">Benchmarks</h2>
-            <span class="explore-counts" data-explore-counts aria-live="polite">{{ counts.datasets }} dataset{{ counts.datasets|pluralize }} · {{ counts.benchmarks }} benchmark{{ counts.benchmarks|pluralize }}</span>
+            <span class="explore-counts" data-explore-counts aria-live="polite">{{ counts.benchmarks }} benchmark{{ counts.benchmarks|pluralize }} from {{ counts.datasets }} dataset{{ counts.datasets|pluralize }}</span>
         </div>
         <p class="explore-sub">One tile for each dataset. Open a tile to see its benchmarks, then click through to the full card.</p>
         {# The filters need the script; without it every tile shows and each opens by its link. #}
         <div class="explore-toolbar" data-explore-toolbar hidden>
             <div class="explore-pills" role="group" aria-label="Benchmark type">
-                <button type="button" class="explore-pill" data-explore-kind="all" aria-pressed="true">All<span class="n">{{ counts.datasets }}</span></button>
+                <button type="button" class="explore-pill" data-explore-kind="all" aria-pressed="true">All<span class="n">{{ counts.benchmarks }}</span></button>
                 {% for pill in counts.pills %}
                 <button type="button" class="explore-pill" data-explore-kind="{{ pill.kind }}" aria-pressed="false">{{ pill.label }}<span class="n">{{ pill.count }}</span></button>
                 {% endfor %}

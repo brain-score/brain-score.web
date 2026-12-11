@@ -32,10 +32,10 @@
     function countText(shown, all) {
         var total = function (list) { return list.reduce(function (sum, item) { return sum + item.n; }, 0); };
         if (shown.length === all.length) {
-            return plural(all.length, 'dataset') + ' · ' + plural(total(all), 'benchmark');
+            return plural(total(all), 'benchmark') + ' from ' + plural(all.length, 'dataset');
         }
-        return shown.length + ' of ' + plural(all.length, 'dataset') + ' · ' +
-            total(shown) + ' of ' + plural(total(all), 'benchmark');
+        return total(shown) + ' of ' + plural(total(all), 'benchmark') + ' from ' +
+            shown.length + ' of ' + plural(all.length, 'dataset');
     }
 
     function asButton(doc, link) {

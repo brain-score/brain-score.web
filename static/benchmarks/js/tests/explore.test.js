@@ -180,7 +180,7 @@ test('type pill, species and text search filter the tiles and the counts', () =>
   assert.deepEqual(shown(tiles), ['ds-nsd', 'ds-kar2019']);
   assert.equal(pills[1].attributes['aria-pressed'], 'true');
   assert.equal(pills[0].attributes['aria-pressed'], 'false');
-  assert.equal(controls['[data-explore-counts]'].textContent, '2 of 4 datasets · 9 of 27 benchmarks');
+  assert.equal(controls['[data-explore-counts]'].textContent, '9 of 27 benchmarks from 2 of 4 datasets');
   controls['[data-explore-species]'].value = 'macaque';
   controls['[data-explore-species]'].fire('change');
   assert.deepEqual(shown(tiles), ['ds-kar2019']);
@@ -196,7 +196,7 @@ test('type pill, species and text search filter the tiles and the counts', () =>
   assert.deepEqual(shown(tiles), ['ds-kar2019']);
   controls['[data-explore-search]'].value = '';
   controls['[data-explore-search]'].fire('input');
-  assert.equal(controls['[data-explore-counts]'].textContent, '4 datasets · 27 benchmarks');
+  assert.equal(controls['[data-explore-counts]'].textContent, '27 benchmarks from 4 datasets');
   assert.equal(controls['[data-explore-none]'].hidden, true);
 });
 
@@ -222,7 +222,8 @@ test('order: most benchmarks keeps each panel after its tile', () => {
 
 test('count text uses the singular for one', () => {
   const { lib } = setup();
-  assert.equal(lib.countText([{ n: 1 }], [{ n: 1 }]), '1 dataset · 1 benchmark');
+  assert.equal(lib.countText([{ n: 1 }], [{ n: 1 }]), '1 benchmark from 1 dataset');
+  assert.equal(lib.countText([{ n: 1 }], [{ n: 1 }, { n: 2 }]), '1 of 3 benchmarks from 1 of 2 datasets');
 });
 
 test('no explore root: nothing happens', () => {
