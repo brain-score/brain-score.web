@@ -126,10 +126,16 @@
         return field === 'training_data' ? trainingDataCategories(value).join(' + ') : value;
     }
 
+    // resolveCohort parses the same score timestamps on every call (the stability
+    // series calls it once per snapshot date), so keep each string's result.
+    var parsedTimestamps = new Map();
     function parseTimestamp(value) {
         if (!value) return null;
+        if (typeof value === 'string' && parsedTimestamps.has(value)) return parsedTimestamps.get(value);
         var timestamp = new Date(value).getTime();
-        return Number.isFinite(timestamp) ? timestamp : null;
+        var parsed = Number.isFinite(timestamp) ? timestamp : null;
+        if (typeof value === 'string') parsedTimestamps.set(value, parsed);
+        return parsed;
     }
 
     function endOfUtcDay(value) {
@@ -868,6 +874,7 @@
         modelUrlMaxChars: MODEL_URL_MAX_CHARS,
         topRankedModelIds: topRankedModelIds,
         numericScore: numericScore,
+        parseTimestamp: parseTimestamp,
         resolveCohort: resolveCohort,
         createDashboard: createDashboard,
         initializeDashboardUi: initializeDashboardUi,

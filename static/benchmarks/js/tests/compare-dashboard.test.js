@@ -493,3 +493,18 @@ test('changing dashboard completedness changes the fitted PCA sample', () => {
     controller.setMinimumCompleteness(100);
     assert.deepEqual(samples, [5, 4]);
 });
+
+test('parseTimestamp gives the same result for a repeated string as a new Date', () => {
+    const values = ['2020-03-01T00:00:00Z', '2026-10-05T14:57:14.271547', '2024-06-30', 'not a date', ''];
+    values.forEach(value => {
+        const fresh = value ? new Date(value).getTime() : NaN;
+        const expected = Number.isFinite(fresh) ? fresh : null;
+        assert.equal(dashboard.parseTimestamp(value), expected);
+        // The second call reads the kept result; it must not differ.
+        assert.equal(dashboard.parseTimestamp(value), expected);
+    });
+    assert.equal(dashboard.parseTimestamp(null), null);
+    assert.equal(dashboard.parseTimestamp(undefined), null);
+    const unix = Date.UTC(2021, 4, 2);
+    assert.equal(dashboard.parseTimestamp(unix), unix);
+});
