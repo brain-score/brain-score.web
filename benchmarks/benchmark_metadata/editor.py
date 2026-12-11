@@ -21,7 +21,7 @@ from benchmarks.model_metadata.editor import (
     normalized,
 )
 from benchmarks.model_metadata.kinds import BENCHMARK
-from .labels import path_label, section_label
+from .labels import is_proposal_source, path_label, section_label, source_label
 
 PARTS = ("value", "description", "unit", "tags")
 SUFFIX_ORDER = ("description", "unit", "tags", "brainscore")
@@ -168,6 +168,16 @@ def add_benchmark_evidence(updated, changed, value_changed, cleaned_data):
             existing["status"] = "probable"
 
 
+def review_source_label(ref, source):
+    """A kept source on the review page: its key, or host and URL for a website proposal source."""
+    if not is_proposal_source(ref):
+        return ref
+    source = source or {}
+    url = source.get("url")
+    label = source_label(dict(source, name=ref))
+    return f"{label} ({url})" if isinstance(url, str) and url else label
+
+
 def describe_benchmark_changes(entry, updated, paths):
     """The change list of the review page, with the evidence of each changed path."""
     template = entry["common"]["benchmark_type"]
@@ -182,7 +192,11 @@ def describe_benchmark_changes(entry, updated, paths):
             "status_before": status_of(entry, path) or "none",
             "status_after": status_of(updated, path) or "none",
             "kept_sources": list(before.get("sources", [])),
-            "added_sources": [dict(updated["sources"][ref], name=ref) for ref in added],
+            "kept_labels": [review_source_label(ref, entry.get("sources", {}).get(ref))
+                            for ref in before.get("sources", [])],
+            "added_sources": [dict(updated["sources"][ref], name=ref,
+                                   label=source_label(dict(updated["sources"][ref], name=ref)))
+                              for ref in added],
             "note": note,
             "note_short": note if len(note) <= 160 else note[:160].rstrip() + "...",
         }

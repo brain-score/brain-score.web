@@ -1,4 +1,6 @@
 """Display labels for benchmark metadata tokens, paths and sections (design 7.1, 7.2)."""
+import re
+from urllib.parse import urlsplit
 
 # Tokens that need more than a capital letter. A new vocabulary word needs a
 # line here only when the rule of ``display_label`` gives the wrong text.
@@ -97,3 +99,33 @@ def section_label(slug):
 def access_label(value):
     """``not_stated`` is shown as ``not stated``."""
     return value.replace('_', ' ') if value else None
+
+
+# The source key that the website editor makes (``model_metadata.editor.cite_source``):
+# ``proposal_`` + 16 hex digits of the URL hash + ``_`` + kind, with zero or more ``_new``.
+PROPOSAL_SOURCE_KEY = re.compile(r'proposal_[0-9a-f]{16}_[a-z]+(?:_new)*')
+PROPOSAL_SOURCE_FALLBACK = 'Website proposal'
+
+
+def is_proposal_source(name):
+    """True for a source key that the website editor made; a curated key never matches."""
+    return isinstance(name, str) and PROPOSAL_SOURCE_KEY.fullmatch(name) is not None
+
+
+def proposal_source_label(url):
+    """The host of a website proposal source without ``www.``; never the hash of its key."""
+    try:
+        host = urlsplit(url).hostname if isinstance(url, str) else None
+    except ValueError:
+        host = None
+    if host and host.startswith('www.'):
+        host = host[len('www.'):]
+    return host or PROPOSAL_SOURCE_FALLBACK
+
+
+def source_label(source):
+    """The label of one card source: the host for a website proposal, else ``display_label``."""
+    name = source.get('name') or source.get('kind')
+    if is_proposal_source(source.get('name')):
+        return proposal_source_label(source.get('url'))
+    return display_label(name)

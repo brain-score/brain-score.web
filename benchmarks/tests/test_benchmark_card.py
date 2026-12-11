@@ -28,7 +28,8 @@ from benchmarks.benchmark_metadata import card as card_module
 from benchmarks.benchmark_metadata.filters import (REGION_ORDER, SPECIES_ORDER, filter_entry,
                                                    model_page_meta, options, public_data_value)
 from benchmarks.benchmark_metadata import paths as website_paths
-from benchmarks.benchmark_metadata.labels import TOKEN_LABELS, display_label
+from benchmarks.benchmark_metadata.labels import (TOKEN_LABELS, display_label, is_proposal_source,
+                                                  proposal_source_label)
 from benchmarks.model_metadata.github import metadata_available
 from benchmarks.models import (BenchmarkInstance, BenchmarkMetadataPublication, BenchmarkMetadataRecord,
                                BenchmarkType, FinalBenchmarkContext, Model, Score, User)
@@ -232,6 +233,40 @@ class LabelAndFilterValueTests(SimpleTestCase):
         self.assertEqual(card_module.safe_url('https://doi.org/x'), 'https://doi.org/x')
         for url in ('http://doi.org/x', 'javascript:alert(1)', None, ''):
             self.assertIsNone(card_module.safe_url(url))
+
+
+class ProposalSourceLabelTests(SimpleTestCase):
+    def test_only_the_editor_key_form_is_a_proposal_source(self):
+        for name in ('proposal_c6d6c59cf51b354a_other', 'proposal_0123456789abcdef_paper',
+                     'proposal_0123456789abcdef_huggingface_new',
+                     'proposal_0123456789abcdef_other_new_new'):
+            with self.subTest(name=name):
+                self.assertTrue(is_proposal_source(name))
+        for name in ('proposal', 'proposal_paper', 'proposal_document', 'proposal_c6d6c59cf51b354a',
+                     'proposal_c6d6c59cf51b354_other', 'proposal_c6d6c59cf51b354ab_other',
+                     'proposal_C6D6C59CF51B354A_other', 'proposal_c6d6c59cf51b354a_other_old',
+                     'proposal_c6d6c59cf51b354a_other\n', 'xproposal_c6d6c59cf51b354a_other',
+                     'dataset_paper', '', None):
+            with self.subTest(name=name):
+                self.assertFalse(is_proposal_source(name))
+
+    def test_label_is_the_host_without_www_and_never_the_hash(self):
+        self.assertEqual(proposal_source_label('https://www.mschrimpf.com/paper.pdf'), 'mschrimpf.com')
+        self.assertEqual(proposal_source_label('https://huggingface.co/x/y'), 'huggingface.co')
+        self.assertEqual(proposal_source_label('https://WWW.Example.org:8443/a'), 'example.org')
+        for url in (None, '', 'not a url', 'https://', 'https://[bad/'):
+            with self.subTest(url=url):
+                self.assertEqual(proposal_source_label(url), 'Website proposal')
+
+    def test_card_source_label_and_dot_text(self):
+        proposal = {'name': 'proposal_c6d6c59cf51b354a_other', 'kind': 'other',
+                    'url': 'https://www.mschrimpf.com/'}
+        curated = {'name': 'proposal_document', 'kind': 'paper'}
+        sources = card_module._card_sources(['/common/dataset'], {'/common/dataset': {
+            'sources': [proposal, curated]}})
+        self.assertEqual([(s['label'], s['proposal']) for s in sources],
+                         [('Proposal document', False), ('mschrimpf.com', True)])
+        self.assertEqual(card_module._source_names([proposal, curated]), 'mschrimpf.com; proposal document')
 
 
 class LeaderboardTemplateTests(SimpleTestCase):
@@ -730,6 +765,65 @@ class BenchmarkCardPageTests(TestCase):
                 html = self.page(identifier)
                 self.assertNotIn('data-card-sources', html)
                 self.assertNotIn('id="details-sources"', html)
+
+    def test_proposal_sources_are_in_their_own_subsection_after_the_curated_sources(self):
+        benchmark = instance('W2CardSources2026.V1-pls')
+
+        def render():
+            response = benchmark_view.view(RequestFactory().get('/'), id=benchmark.id, domain='vision')
+            self.assertEqual(response.status_code, 200)
+            html = response.content.decode()
+            start = html.index('data-card-sources')
+            return html, html[start:html.index('id="bmc-details-dialog"', start)]
+
+        _, before = render()
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardSources2026.V1-pls')
+        proposal = {'name': 'proposal_c6d6c59cf51b354a_other', 'kind': 'other',
+                    'url': 'https://www.mschrimpf.com/w2card'}
+        no_url = {'name': 'proposal_0123456789abcdef_paper_new', 'kind': 'paper'}
+        record.fields['/recording/brain_region']['sources'].insert(0, proposal)
+        record.fields['/subjects/species']['sources'].append(no_url)
+        record.save()
+        html, section = render()
+        self.assertNotIn('c6d6c59cf51b354a', html.replace('data-source="proposal_c6d6c59cf51b354a_other"', ''))
+        self.assertNotIn('0123456789abcdef', html.replace('data-source="proposal_0123456789abcdef_paper_new"', ''))
+        self.assertNotIn('Proposal c6d6', html)
+        self.assertIn('6 sources</span>', section)
+        curated, proposed = section.split('data-proposal-sources-title', 1)
+        # The curated list keeps its content and order.
+        names = re.findall(r'data-source="([^"]+)"', before)
+        self.assertEqual(sorted(names), sorted(['dataset_paper', 'dataset_documentation', 'benchmark_code',
+                                                'curation_workbook']))
+        self.assertEqual(re.findall(r'data-source="([^"]+)"', curated), names)
+        self.assertEqual(self.source_item(curated, names[0]), self.source_item(before, names[0]))
+        self.assertEqual(proposed.count('Proposed through the website</h4>'), 1)
+        self.assertEqual(re.findall(r'data-source="([^"]+)"', proposed),
+                         ['proposal_c6d6c59cf51b354a_other', 'proposal_0123456789abcdef_paper_new'])
+        item = self.source_item(proposed, 'proposal_c6d6c59cf51b354a_other')
+        self.assertIn('<a href="https://www.mschrimpf.com/w2card" target="_blank" '
+                      'rel="noopener noreferrer">mschrimpf.com</a>', item)
+        self.assertIn('data-source-kind>Other', item)
+        self.assertIn('Cited by: Recording</p>', item)
+        bare = self.source_item(proposed, 'proposal_0123456789abcdef_paper_new')
+        self.assertIn('Website proposal', bare)
+        self.assertNotIn('<a href', bare)
+        self.assertIn('data-source-kind>Paper', bare)
+
+    def test_proposal_source_url_that_is_not_https_is_not_a_link(self):
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardSources2026.V1-pls')
+        record.fields['/recording/brain_region']['sources'] = [
+            {'name': 'proposal_c6d6c59cf51b354a_other', 'kind': 'other', 'url': 'http://example.org/x'}]
+        record.save()
+        html = self.page('W2CardSources2026.V1-pls')
+        item = self.source_item(html[html.index('data-proposal-sources'):], 'proposal_c6d6c59cf51b354a_other')
+        self.assertIn('example.org', item)
+        self.assertNotIn('<a href', item)
+
+    def test_no_proposal_subsection_without_proposal_sources(self):
+        html = self.page('W2CardSources2026.V1-pls')
+        self.assertIn('data-card-sources', html)
+        self.assertNotIn('Proposed through the website', html)
+        self.assertNotIn('data-proposal-sources', html)
 
     @staticmethod
     def sources_section(html):
