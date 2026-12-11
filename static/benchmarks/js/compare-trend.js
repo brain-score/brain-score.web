@@ -269,6 +269,29 @@
         }
     }
 
+    // The trend is in the Compare Models tab: fetch it while the tab is open, and
+    // when the tab opens for a pair chosen while it was closed.
+    var _visiblePair = null;
+    var _trendGate = null;
+    function _requestPair(midA, midB) {
+        _visiblePair = [midA, midB];
+        if (!_trendGate) {
+            var panel = document.getElementById('panel-models');
+            var core = window.CompareDashboardCore;
+            if (panel && core && core.createVisibilityGate) {
+                _trendGate = core.createVisibilityGate(panel, function () {
+                    if (_visiblePair) _fetchAndRender(_visiblePair[0], _visiblePair[1]);
+                }, window);
+            }
+        }
+        if (_trendGate) _trendGate.request();
+        else _fetchAndRender(midA, midB);
+    }
+    function _clearPair() {
+        _visiblePair = null;
+        if (_trendGate) _trendGate.markDone();
+    }
+
     var _pendingAbort = null;
     function _fetchAndRender(midA, midB) {
         if (!endpoint) return;
@@ -301,14 +324,16 @@
         var midA = _selectedId('model-x-select');
         var midB = _selectedId('model-y-select');
         if (!midA || !midB) {
+            _clearPair();
             _renderEmpty('Select two different models to see how their average_vision score and rank have evolved over time.');
             return;
         }
         if (midA === midB) {
+            _clearPair();
             _renderEmpty('Pick two different models to compare their trends.');
             return;
         }
-        _fetchAndRender(midA, midB);
+        _requestPair(midA, midB);
     }
 
     function _wireTabs() {

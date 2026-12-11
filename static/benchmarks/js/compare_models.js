@@ -799,8 +799,21 @@ function initializeModelComparison() {
         document.dispatchEvent(new CustomEvent('compare-models:change', {detail: detail}));
     }
 
+    // The Compare Models tab is hidden by default. Its charts are drawn while the
+    // tab is open; a load, model change or resize while it is closed waits for it.
+    var modelsPanel = document.getElementById('panel-models');
+    var chartsGate = modelsPanel && window.CompareDashboardCore && window.CompareDashboardCore.createVisibilityGate
+        ? window.CompareDashboardCore.createVisibilityGate(modelsPanel, function () { updateAllCharts(); }, window)
+        : null;
+
+    function requestAllCharts() {
+        if (chartsGate) chartsGate.request();
+        else updateAllCharts();
+    }
+
     // ---- Main orchestrator ----
     function updateAllCharts() {
+        if (chartsGate) chartsGate.markDone();
         var modelIdA = $('#model-x-select').val();
         var modelIdB = $('#model-y-select').val();
         var nameA = modelName(modelIdA);
@@ -935,7 +948,7 @@ function initializeModelComparison() {
 
         initDropdowns(models, selectedA, selectedB);
         firstInitialization = false;
-        updateAllCharts();
+        requestAllCharts();
     }
 
     $('#model-x-select, #model-y-select').on('change', function () {
@@ -960,7 +973,7 @@ function initializeModelComparison() {
                 REF_WIDTH = parseInt(rs.getAttribute('width')) || REF_WIDTH;
                 REF_HEIGHT = parseInt(rs.getAttribute('height')) || REF_HEIGHT;
             }
-            updateAllCharts();
+            requestAllCharts();
         }, 220);
     });
 }

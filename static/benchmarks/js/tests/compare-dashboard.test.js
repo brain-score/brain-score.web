@@ -493,3 +493,201 @@ test('changing dashboard completedness changes the fitted PCA sample', () => {
     controller.setMinimumCompleteness(100);
     assert.deepEqual(samples, [5, 4]);
 });
+
+test('parseTimestamp gives the same result for a repeated string as a new Date', () => {
+    const values = ['2020-03-01T00:00:00Z', '2026-10-05T14:57:14.271547', '2024-06-30', 'not a date', ''];
+    values.forEach(value => {
+        const fresh = value ? new Date(value).getTime() : NaN;
+        const expected = Number.isFinite(fresh) ? fresh : null;
+        assert.equal(dashboard.parseTimestamp(value), expected);
+        // The second call reads the kept result; it must not differ.
+        assert.equal(dashboard.parseTimestamp(value), expected);
+    });
+    assert.equal(dashboard.parseTimestamp(null), null);
+    assert.equal(dashboard.parseTimestamp(undefined), null);
+    const unix = Date.UTC(2021, 4, 2);
+    assert.equal(dashboard.parseTimestamp(unix), unix);
+});
+
+function initRoot(search) {
+    const root = {
+        location: {href: 'http://localhost/vision/compare/' + search, search},
+        URL,
+        URLSearchParams,
+        history: {replaceState() {}}
+    };
+    return root;
+}
+
+test('a dashboard created with the comparison pair equals one that gets the pair later', () => {
+    ['', '?as_of=2021-06-01', '?models=1.2&model_mode=include'].forEach(search => {
+        const later = dashboard.createDashboard(payload(), initRoot(search));
+        let notified = 0;
+        later.subscribe(() => { notified += 1; });
+        later.setComparisonBenchmarks('neural-leaf_v1', 'behavior-leaf_v0');
+        assert.equal(notified, 2, 'the later pair needs a second notify');
+        const initial = dashboard.createDashboard(payload(), initRoot(search), {
+            comparisonBenchmarkIds: ['neural-leaf_v1', 'behavior-leaf_v0']
+        });
+        assert.deepEqual(initial.getResolved(), later.getResolved());
+        assert.deepEqual(initial.getLatestComparisonData(), later.getLatestComparisonData());
+        assert.deepEqual(initial.getState(), later.getState());
+        let initialNotified = 0;
+        initial.subscribe(() => { initialNotified += 1; });
+        initial.setComparisonBenchmarks('neural-leaf_v1', 'behavior-leaf_v0');
+        assert.equal(initialNotified, 1, 'the same pair again does not notify');
+    });
+});
+
+function fakeSelect(values, selected) {
+    return {options: values.map(value => ({value})), value: selected};
+}
+
+test('initialComparisonBenchmarkIds makes the choice of compare.js and sets the selects', () => {
+    const data = payload();
+    data.benchmarks.push({id: 'neural_vision_v9', type_id: 'neural_vision', parent_id: null, is_leaf: false, versions: []});
+    function documentWith(x, y) {
+        return {getElementById: id => (id === 'xlabel' ? x : id === 'ylabel' ? y : null)};
+    }
+    // Defaults: domain types map to the first benchmark of that type.
+    let x = fakeSelect(['neural_vision_v0', 'behavior_vision_v0', 'neural-leaf_v1'], 'neural-leaf_v1');
+    let y = fakeSelect(['neural_vision_v0', 'behavior_vision_v0', 'neural-leaf_v1'], 'neural-leaf_v1');
+    assert.deepEqual(dashboard.initialComparisonBenchmarkIds(data, documentWith(x, y), ''),
+        ['neural_vision_v0', 'behavior_vision_v0']);
+    assert.equal(x.value, 'neural_vision_v0');
+    assert.equal(y.value, 'behavior_vision_v0');
+    // Parameters: an option value is used as it is; a type maps to its benchmark.
+    x = fakeSelect(['neural_vision_v0', 'neural-leaf_v1'], 'neural_vision_v0');
+    y = fakeSelect(['neural_vision_v0', 'neural-leaf_v1', 'behavior-leaf_v0'], 'neural_vision_v0');
+    assert.deepEqual(dashboard.initialComparisonBenchmarkIds(data,
+        documentWith(x, y), '?benchmark_x=neural-leaf_v1&benchmark_y=behavior-leaf'),
+    ['neural-leaf_v1', 'behavior-leaf_v0']);
+    // A same pair gives one id, as setComparisonBenchmarks keeps it.
+    x = fakeSelect(['neural-leaf_v1'], 'neural-leaf_v1');
+    y = fakeSelect(['neural-leaf_v1'], 'neural-leaf_v1');
+    assert.deepEqual(dashboard.initialComparisonBenchmarkIds(data, documentWith(x, y),
+        '?benchmark_x=unknown&benchmark_y=unknown'), ['neural-leaf_v1']);
+    // No selects: no pair.
+    assert.deepEqual(dashboard.initialComparisonBenchmarkIds(data, documentWith(null, null), ''), []);
+});
+
+function fakeObserverRoot() {
+    const root = {observers: [], listeners: {}};
+    root.IntersectionObserver = function (callback, options) {
+        this.callback = callback;
+        this.options = options;
+        this.observe = element => { this.element = element; };
+        root.observers.push(this);
+    };
+    root.addEventListener = (name, handler) => { (root.listeners[name] = root.listeners[name] || []).push(handler); };
+    root.intersect = isIntersecting => root.observers.forEach(o => o.callback([{isIntersecting}]));
+    return root;
+}
+
+test('createVisibilityGate defers work while hidden and runs it once when visible', () => {
+    const root = fakeObserverRoot();
+    let runs = 0;
+    const gate = dashboard.createVisibilityGate({id: 'panel'}, () => { runs += 1; }, root);
+    assert.equal(root.observers[0].options.rootMargin, '400px 0px');
+    gate.request();
+    gate.request();
+    assert.equal(runs, 0, 'nothing runs before the panel is near the view');
+    assert.equal(gate.isDue(), true);
+    root.intersect(true);
+    assert.equal(runs, 1, 'two requests while hidden run once');
+    assert.equal(gate.isDue(), false);
+    gate.request();
+    assert.equal(runs, 2, 'a request while visible runs at once');
+    root.intersect(false);
+    gate.request();
+    assert.equal(runs, 2);
+    root.intersect(false);
+    assert.equal(runs, 2, 'still hidden: still due');
+    assert.equal(gate.flush(), true, 'flush runs due work (export, expand)');
+    assert.equal(runs, 3);
+    assert.equal(gate.flush(), false, 'nothing due: flush does nothing');
+    gate.request();
+    root.listeners.beforeprint.forEach(handler => handler());
+    assert.equal(runs, 4, 'due work runs before printing');
+    gate.request();
+    gate.markDone();
+    root.intersect(true);
+    assert.equal(runs, 4, 'work done by a direct draw is not run again');
+});
+
+test('createVisibilityGate without IntersectionObserver runs every request at once', () => {
+    let runs = 0;
+    const gate = dashboard.createVisibilityGate({id: 'panel'}, () => { runs += 1; }, {});
+    gate.request();
+    gate.request();
+    assert.equal(runs, 2);
+    assert.equal(gate.isVisible(), true);
+    const noElement = dashboard.createVisibilityGate(null, () => { runs += 1; }, fakeObserverRoot());
+    noElement.request();
+    assert.equal(runs, 3);
+});
+
+function loadContext(early, fetchCalls, errors) {
+    const elements = {
+        'compare-dashboard': {style: {}, addEventListener() {}},
+        'compare-dashboard-loading': {style: {}},
+        'compare-dashboard-load-error': {style: {display: 'none'}},
+        'compare-dashboard-empty': {style: {}},
+        'compare-completeness-histogram': {style: {}, innerHTML: ''}
+    };
+    const context = {
+        compare_dashboard_data: null,
+        compare_dashboard_data_url: '/vision/compare/data/',
+        compare_dashboard_request: early,
+        document: {
+            readyState: 'interactive',
+            getElementById(id) { return elements[id] || null; },
+            dispatchEvent() {}
+        },
+        location: {href: 'http://localhost/vision/compare/', search: ''},
+        history: {replaceState() {}},
+        URL,
+        URLSearchParams,
+        CustomEvent: class CustomEvent {
+            constructor(type, options) { this.type = type; this.detail = options.detail; }
+        },
+        console: {error: (...args) => errors.push(args)},
+        fetch(url) {
+            fetchCalls.push(url);
+            return Promise.resolve({ok: true, json: () => Promise.resolve(payload())});
+        },
+        setTimeout,
+        clearTimeout
+    };
+    context.globalThis = context;
+    vm.runInNewContext(fs.readFileSync(require.resolve('../compare-dashboard.js'), 'utf8'), context);
+    return {context, elements};
+}
+
+test('uses the request that the page head started and sends no second one', async () => {
+    const fetchCalls = [];
+    const errors = [];
+    const early = Promise.resolve({ok: true, json: () => Promise.resolve(payload())});
+    const {context} = loadContext(early, fetchCalls, errors);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.ok(context.CompareDashboard);
+    assert.deepEqual(fetchCalls, []);
+    assert.equal(context.compare_dashboard_request, null);
+    assert.deepEqual(errors, []);
+});
+
+test('a failed early request shows the same load error as a failed fetch', async () => {
+    for (const early of [Promise.reject(new Error('offline')), Promise.resolve({ok: false, status: 500})]) {
+        early.catch(() => {});
+        const fetchCalls = [];
+        const errors = [];
+        const {context, elements} = loadContext(early, fetchCalls, errors);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(context.CompareDashboard, undefined);
+        assert.deepEqual(fetchCalls, []);
+        assert.equal(elements['compare-dashboard-load-error'].style.display, '');
+        assert.equal(elements['compare-dashboard-loading'].style.display, 'none');
+        assert.equal(errors.length, 1);
+        assert.equal(errors[0][0], 'Unable to load comparison data');
+    }
+});

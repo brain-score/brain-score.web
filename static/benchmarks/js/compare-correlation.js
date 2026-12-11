@@ -31,6 +31,9 @@
 }(typeof globalThis !== 'undefined' ? globalThis : this, function (dashboard) {
     'use strict';
 
+    // createExplorer's own `dashboard` parameter is the live dashboard; keep the core.
+    var dashboardCore = dashboard;
+
     var SELECT = 'select';
     var HIDE = 'hide';
     var DESELECT = 'deselect';
@@ -1195,7 +1198,7 @@
             var maximumTicks = isExpanded ? 48 : 24;
             var plot = buildPlotlyMatrix(
                 matrix,
-                browserRoot.logo_url || '/static/benchmarks/img/logo.png',
+                browserRoot.logo_url || '/static/benchmarks/img/logo-plot.png',
                 maximumTicks,
                 isExpanded
             );
@@ -1236,11 +1239,18 @@
                 });
         }
 
+        var gate = null;
         function render() {
+            if (gate) gate.markDone();
             renderPresets();
             renderTree();
             renderMatrix();
         }
+        // Cohort changes redraw the tree and matrix only while the explorer is in or
+        // near view; off screen they wait, and the newest state is drawn on return.
+        gate = dashboardCore && dashboardCore.createVisibilityGate
+            ? dashboardCore.createVisibilityGate(explorer || matrixContainer, render, browserRoot)
+            : null;
 
         if (selectAll) selectAll.addEventListener('click', function () {
             activePresetId = null;
@@ -1256,6 +1266,7 @@
             render();
         });
         if (downloadSvg) downloadSvg.addEventListener('click', function () {
+            if (gate) gate.flush();
             if (!plotly || !matrixContainer || !latestMatrix || latestMatrix.axes.length < 2) return;
             plotly.downloadImage(matrixContainer, {
                 format: 'svg',
@@ -1263,6 +1274,7 @@
             });
         });
         if (downloadCsv) downloadCsv.addEventListener('click', function () {
+            if (gate) gate.flush();
             if (!latestMatrix || latestMatrix.axes.length < 2 || !browserRoot.Blob || !browserRoot.URL) return;
             var blob = new browserRoot.Blob([matrixToCsv(latestMatrix)], {type: 'text/csv;charset=utf-8;'});
             var url = browserRoot.URL.createObjectURL(blob);
@@ -1288,7 +1300,8 @@
             expand.setAttribute('aria-pressed', isExpanded ? 'true' : 'false');
             expand.setAttribute('aria-label', expandAction);
             expand.title = expandAction;
-            renderMatrix();
+            if (gate && gate.isDue()) render();
+            else renderMatrix();
         }
         if (expand) expand.addEventListener('click', function () {
             setExpanded(!explorer.classList.contains('is-expanded'));
@@ -1310,7 +1323,8 @@
                     activePresetId, benchmarks, resolved.activeBenchmarkIds
                 );
             }
-            render();
+            if (gate) gate.request();
+            else render();
         });
 
         return {

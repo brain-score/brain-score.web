@@ -112,6 +112,11 @@ class DatasetRuleTests(SimpleTestCase):
         self.assertEqual(out[2]['button'], 'Details')
         self.assertEqual(page_counts(out)['kinds'], {'neural': 0, 'behavioral': 1, 'engineering': 3, 'other': 0})
         self.assertEqual([p['kind'] for p in page_counts(out)['pills']], ['behavioral', 'engineering'])
+        # The pills show benchmark counts, not dataset counts, and add up to the total.
+        counts = page_counts(out)
+        self.assertEqual([p['count'] for p in counts['pills']],
+                         [out[0]['n'], sum(f['n'] for f in out[1:])])
+        self.assertEqual(sum(p['count'] for p in counts['pills']), counts['benchmarks'])
 
     def test_benchmark_with_no_record_outside_engineering(self):
         out = tiles([bench('ExNoRecord2020.IT-pls', 1), bench('ExLoose-x', 2)], {})
@@ -335,9 +340,16 @@ class ExplorePageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return response.content.decode()
 
+    def assert_pills_add_up(self, html, benchmarks):
+        """The All pill shows the benchmark total; the type pills add up to it."""
+        numbers = [int(n) for n in re.findall(r'class="explore-pill"[^>]*>[^<]*<span class="n">(\d+)</span>', html)]
+        self.assertEqual(numbers[0], benchmarks)
+        self.assertEqual(sum(numbers[1:]), benchmarks)
+
     def test_shown_set_is_the_set_of_today(self):
         html = self.get()
-        self.assertIn('3 datasets · 4 benchmarks', html)
+        self.assertIn('4 benchmarks from 3 datasets', html)
+        self.assert_pills_add_up(html, 4)
         for absent in ('ExHidden', 'ExNoType', 'volume', 'ExShown2020.V2-pls', 'ExLang2018'):
             self.assertNotIn(absent, html)
         self.assertIn(f"/benchmark/vision/{self.instances['ExShown2020.V1-pls'].id}", html)  # latest version
@@ -469,7 +481,8 @@ class ExplorePageTests(TestCase):
 
     def test_language_domain(self):
         html = self.get('language')
-        self.assertIn('1 dataset · 1 benchmark', html)
+        self.assertIn('1 benchmark from 1 dataset', html)
+        self.assert_pills_add_up(html, 1)
         self.assertIn('>Language network</span>', html)
         self.assertIn('>Human</span>', html)
         self.assertIn('>fMRI</span>', html)
@@ -483,7 +496,8 @@ class ExplorePageTests(TestCase):
             self.live(f'ExMore{2000 + number}.V1-pls', f'ExMore{2000 + number}', region='v1')
         with CaptureQueriesContext(connection) as large:
             html = self.get()
-        self.assertIn('9 datasets · 10 benchmarks', html)
+        self.assertIn('10 benchmarks from 9 datasets', html)
+        self.assert_pills_add_up(html, 10)
         self.assertEqual(len(small), len(large))
         self.assertEqual(len(large), 6)  # 3 model queries as before, benchmarks, records, type tree
 

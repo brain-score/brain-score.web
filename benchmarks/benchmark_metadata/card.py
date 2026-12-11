@@ -8,20 +8,17 @@ The card reads the record table directly, not the view: the benchmark page has
 no page cache, so a published change shows at once.
 """
 
+import re
+
 from django.db.models.functions import Coalesce, Lower
 
+from benchmarks.metadata_display import confidence_dot, overall_confidence
 from benchmarks.model_metadata.repository import SCHEMA_VERSION
 from benchmarks.models import BenchmarkMetadataPublication, BenchmarkMetadataRecord
 from .labels import ACCESS_LABELS, access_label, display_label, path_label, section_label
 from .labels import key_fact_label
-from .paths import DETAILS, KEY_FACTS, PATH_SETS as DISPLAY_ORDER, TOKEN_PATHS
+from .paths import DETAILS, HEADER_PATHS, KEY_FACTS, PATH_SETS as DISPLAY_ORDER, TOKEN_PATHS
 
-STATUS_LABELS = {
-    'verified': 'Verified',
-    'probable': 'Probable',
-    'uncertain': 'Uncertain',
-    'undocumented': 'Undocumented',
-}
 MISSING_TEXT = {
     'not_stated': 'Not stated',
     'not_applicable': 'Not applicable',
@@ -36,6 +33,11 @@ UNITS = {
     '/stimulus_presentation/visual_degrees': 'degrees',
     '/stimulus_presentation/presentation_duration': 'ms',
 }
+# A description that starts with one of these phrases says only that the value is missing,
+# unless it is long (``INFORMATIVE_LENGTH``) or has a second sentence.
+MISSING_PHRASES = tuple(text.lower() for text in MISSING_TEXT.values()) + (
+    'n/a', 'not available', 'unknown', 'none')
+INFORMATIVE_LENGTH = 80
 # The model card counts these statuses; anything else counts as undocumented.
 COUNTED_STATUSES = ('verified', 'probable', 'uncertain')
 
@@ -79,12 +81,41 @@ def _display(path, field):
     return str(value)
 
 
-def _sentence_list(words):
-    """``['description', 'sources']`` -> ``Description and sources``."""
-    if not words:
-        return ''
-    text = words[0] if len(words) == 1 else ', '.join(words[:-1]) + ' and ' + words[-1]
-    return text[:1].upper() + text[1:]
+def _fold(text):
+    return ' '.join(str(text).split()).casefold() if text is not None else ''
+
+
+def _bare(text):
+    """``text`` without punctuation and spaces: what is left when a repeat is taken out."""
+    return re.sub(r'[\W_]+', '', text)
+
+
+def description_adds_nothing(description, value, na_text=None):
+    """True when a row description gives no information beyond the row itself.
+
+    After trim and case-fold, a description adds nothing when
+    (a) it is a missing-value text: it starts with a phrase of ``MISSING_PHRASES``
+        (``Not stated (computed at runtime)``, ``N/A (electrophysiology, not MRI)``),
+        is at most ``INFORMATIVE_LENGTH`` characters long, has no second sentence and
+        is not the phrase, then ``:`` and more text (``None: no shared images between
+        train and test`` states a fact); or
+    (b) it repeats the shown value or the not-applicable text: it equals it, is contained
+        in it, or is nothing but it plus punctuation.
+    The card then shows no fold-out for it; the published entry keeps the description.
+    """
+    text = _fold(description)
+    if not _bare(text):
+        return True
+    for shown in (_fold(value), _fold(na_text)):
+        if shown and (text in shown or not _bare(text.replace(shown, ''))):
+            return True
+    for phrase in MISSING_PHRASES:
+        if text.startswith(phrase) and not _bare(text[len(phrase):len(phrase) + 1]):
+            short = len(text) <= INFORMATIVE_LENGTH
+            one_sentence = not re.search(r'[.;!?]\s+\S', text)
+            colon_fact = re.match(r'\s*:', text[len(phrase):]) and _bare(text[len(phrase):])
+            return short and one_sentence and not colon_fact
+    return False
 
 
 def _source_names(sources):
@@ -94,10 +125,8 @@ def _source_names(sources):
 
 
 def _dot(status, sources):
-    """The model card confidence dot: only probable and uncertain values have one."""
-    if status not in ('probable', 'uncertain'):
-        return None
-    return {'status': status, 'source': _source_names(sources or [])}
+    """The confidence dot of a benchmark card field (``metadata_display.confidence_dot``)."""
+    return confidence_dot(status, _source_names(sources or []))
 
 
 def doi_url(value):
@@ -120,8 +149,8 @@ def count_status(field):
 
 def _row(path, field, label=None):
     row = {'path': path, 'label': label or path_label(path), 'description': None, 'brainscore': None,
-           'tags': [], 'sources': [], 'note': None, 'access': None, 'status': None,
-           'status_label': None, 'dot': None, 'link': None, 'na_text': None}
+           'tags': [], 'access': None, 'status': None,
+           'dot': None, 'link': None, 'na_text': None}
     if field is None:
         # An absent key is not stated; no assertion of its own, so no status.
         row.update(missing='not_stated', value=MISSING_TEXT['not_stated'], has_detail=False)
@@ -141,34 +170,71 @@ def _row(path, field, label=None):
     status = field.get('status')
     if status:
         row['status'] = status
-        row['status_label'] = STATUS_LABELS.get(status, display_label(status))
     row['dot'] = _dot(status, field.get('sources'))
     row['brainscore'] = field.get('brainscore')
     row['tags'] = list(field.get('tags') or [])
-    row['note'] = field.get('note')
-    row['sources'] = [{
-        'name': source.get('name'),
-        'kind': source.get('kind'),
-        'citation': source.get('citation'),
-        'url': safe_url(source.get('url')),
-        'unreviewed': source.get('kind') == 'unreviewed',
-    } for source in field.get('sources') or []]
     if path == '/common/data_public' and field.get('access'):
         access = field['access']
         access_status = field.get('access_status')
         row['access'] = {
             'status': access_status,
-            'status_label': STATUS_LABELS.get(access_status, display_label(access_status)),
             'dot': _dot(access_status, field.get('sources')),
             'parts': [{'label': label, 'value': access_label(access.get(key))}
                       for key, label in ACCESS_LABELS],
         }
-    parts = [name for name, present in (('description', row['description']),
-                                         ('curation note', row['note']),
-                                         ('sources', row['sources'])) if present]
-    row['has_detail'] = bool(parts)
-    row['detail_label'] = _sentence_list(parts)
+    if row['description'] and description_adds_nothing(row['description'], row['value'], row['na_text']):
+        row['description'] = None
+    # The sources are in the Sources section of the details dialog, and the curation note
+    # stays in the published entry: the card shows the confidence dots, not the notes.
+    row['has_detail'] = bool(row['description'])
+    row['detail_label'] = 'Description' if row['description'] else ''
     return row
+
+
+# A citation longer than this folds in the Sources section.
+LONG_CITATION = 240
+
+
+def _card_sources(paths, fields):
+    """Each source of the card once, in the order of ``paths``, with the sections that cite it.
+
+    A field with no assertion of its own takes the sources of its section assertion,
+    so the same source repeats on many fields; this list names it one time.
+    """
+    sources = {}
+    for path in paths:
+        field = fields.get(path)
+        if field is None:
+            continue
+        section = section_label(path.strip('/').split('/')[0])
+        for source in field.get('sources') or []:
+            name = source.get('name') or source.get('kind')
+            if not name:
+                continue
+            entry = sources.get(name)
+            if entry is None:
+                citation = source.get('citation')
+                if isinstance(citation, str) and citation.strip().lower() == display_label(name).lower():
+                    citation = None  # e.g. ``metric_code`` with the citation "Metric code"
+                entry = sources[name] = {
+                    'name': name,
+                    'label': display_label(name),
+                    'kind': display_label(source.get('kind')),
+                    'citation': citation,
+                    'long_citation': isinstance(citation, str) and len(citation) > LONG_CITATION,
+                    'url': safe_url(source.get('url')),
+                    'unreviewed': source.get('kind') == 'unreviewed',
+                    'cited_by': [],
+                }
+            if section not in entry['cited_by']:
+                entry['cited_by'].append(section)
+    # Sections in the order in which ``paths`` names them first, present or not.
+    rank = {}
+    for path in paths:
+        rank.setdefault(section_label(path.strip('/').split('/')[0]), len(rank))
+    for entry in sources.values():
+        entry['cited_by'].sort(key=rank.get)
+    return list(sources.values())
 
 
 def _sections(paths, fields):
@@ -228,15 +294,16 @@ def build_card(record, instance_version=None):
     total = sum(counts.values())
     verification = dict(counts, total=total, documented=total - counts['undocumented'])
 
-    confidence_field = fields.get('/common/overall_confidence') or {}
-    confidence = None
-    if record.overall_confidence:
-        confidence = {'status': record.overall_confidence,
-                      'label': display_label(record.overall_confidence),
-                      'note': confidence_field.get('note'),
-                      'dot': _dot(confidence_field.get('status'), confidence_field.get('sources'))}
+    # The badge is computed from the documented fields (Rule C), without the overall confidence
+    # field itself; the curated ``record.overall_confidence`` stays in the data only.
+    rule_counts = dict(counts)
+    rule_counts[count_status(fields.get('/common/overall_confidence'))] -= 1
+    confidence = overall_confidence(rule_counts['verified'], rule_counts['probable'],
+                                    rule_counts['uncertain'])
 
     sections = _sections(detail_paths, fields)
+    # Detail paths first, so that "Cited by" has the section order of the dialog.
+    sources = _card_sources(detail_paths + HEADER_PATHS + key_paths, fields)
     notice = None
     if record.card_version is not None and instance_version is not None \
             and record.card_version != instance_version:
@@ -253,6 +320,7 @@ def build_card(record, instance_version=None):
         'version_notice': notice,
         'key_facts': key_facts,
         'sections': sections,
+        'sources': sources,
         'details_documented': sum(section['documented'] for section in sections),
         'details_total': sum(section['total'] for section in sections),
     }

@@ -482,10 +482,14 @@ def build_families(domain, benchmarks, records, parents):
 
 
 def page_counts(families):
-    """Header and pill counts: datasets of each kind, and benchmarks."""
+    """Header and pill counts: datasets of each kind, and benchmarks.
+
+    A pill shows the benchmark count of its type; the pills add up to ``benchmarks``.
+    """
     kinds = {kind: sum(1 for f in families if f['kind'] == kind) for kind in KIND_ORDER}
     # a type pill shows only when the domain has a dataset of that type
-    pills = [{'kind': kind, 'label': KIND_LABELS[kind], 'count': kinds[kind]}
+    pills = [{'kind': kind, 'label': KIND_LABELS[kind],
+              'count': sum(f['n'] for f in families if f['kind'] == kind)}
              for kind in KIND_ORDER if kinds[kind]]
     return {'datasets': len(families), 'benchmarks': sum(f['n'] for f in families),
             'kinds': kinds, 'pills': pills}

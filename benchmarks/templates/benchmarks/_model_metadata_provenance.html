@@ -4,11 +4,10 @@
         <p class="subtitle is-5 model-sidebar-title">Metadata provenance</p>
         {% if model_metadata.overall_confidence %}
             {% with confidence=model_metadata.overall_confidence %}
-            <div class="mc-overall-confidence" data-overall-confidence="{{ confidence.status }}">
+            <div class="mc-overall-confidence" data-overall-confidence="{{ confidence.status }}" title="Computed from {{ confidence.documented }} documented fields">
                 Overall confidence
-                <span class="mc-badge is-confidence-{{ confidence.status }}">{{ confidence.label }}</span>{% include "benchmarks/_mc_field_dot.html" with source=confidence.dot %}
+                <span class="mc-badge is-confidence-{{ confidence.status }}">{{ confidence.label }}</span>
             </div>
-            {% if confidence.note %}<p class="mc-sidebar-note">{{ confidence.note }}</p>{% endif %}
             {% endwith %}
         {% endif %}
         {% if model_metadata.verification.total %}

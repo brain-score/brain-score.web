@@ -31,6 +31,36 @@ from the summary and from the fragments #details and #details-<section>.
                 {% endfor %}
             </details>
         {% endfor %}
+        {% if card.sources %}
+            {# Each source of the card once (card-sources); a field row has no source list. #}
+            <details class="mc-panel bmc-section bmc-sources-section" id="details-sources" data-section="sources" data-card-sources open>
+                <summary class="bmc-section-title">
+                    <span class="title is-5 mc-panel-title">Sources</span>
+                    <span class="mc-empty-summary">{{ card.sources|length }} source{{ card.sources|length|pluralize }}</span>
+                </summary>
+                <ul class="bmc-source-list">
+                    {% for source in card.sources %}
+                        <li class="bmc-source" data-source="{{ source.name }}">
+                            <p class="bmc-source-name">
+                                {% if source.url %}<a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.label }}</a>{% else %}{{ source.label }}{% endif %}
+                                {% if source.unreviewed %}<span class="mc-tag" data-source-unreviewed>unreviewed</span>{% elif source.kind %}<span class="mc-tag" data-source-kind>{{ source.kind }}</span>{% endif %}
+                            </p>
+                            {% if source.citation %}
+                                {% if source.long_citation %}
+                                    <details class="bmc-detail bmc-source-citation" data-citation-long>
+                                        <summary>{{ source.citation|truncatechars:160 }}</summary>
+                                        <p data-citation>{{ source.citation }}</p>
+                                    </details>
+                                {% else %}
+                                    <p class="bmc-source-citation" data-citation>{{ source.citation }}</p>
+                                {% endif %}
+                            {% endif %}
+                            {% if source.cited_by %}<p class="bmc-source-cited" data-cited-by>Cited by: {{ source.cited_by|join:", " }}</p>{% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            </details>
+        {% endif %}
     </div>
 </details>
 

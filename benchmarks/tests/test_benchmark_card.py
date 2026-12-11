@@ -12,6 +12,7 @@ outside the test transaction. The test that refreshes the materialized view
 skips there, as the other view tests do.
 """
 import copy
+import re
 import sys
 from contextlib import contextmanager
 from unittest import skipIf, skipUnless
@@ -87,6 +88,34 @@ def neural_entry(**changes):
     }
     for key, value in changes.items():
         entry[key] = value
+    return entry
+
+
+LONG_CITATION = 'docs.rst (w2card.example/docs.html); ' * 12  # ~430 characters, as the laion_fmri list
+
+
+def sources_entry():
+    """Many sources that repeat over the sections, as a real ``laion_fmri`` entry has."""
+    entry = neural_entry()
+    entry['common'] = {**entry['common'], 'dataset': 'W2CardSources2026'}
+    entry['sources'] = {
+        'dataset_paper': PAPER,
+        'dataset_documentation': {'kind': 'other', 'citation': LONG_CITATION},
+        'benchmark_code': {'kind': 'other', 'url': 'https://github.com/w2card/benchmark',
+                           'citation': 'Benchmark plugin code'},
+        'curation_workbook': {'kind': 'unreviewed', 'citation': 'W2 curation workbook'},
+    }
+    shared = ['dataset_paper', 'dataset_documentation', 'benchmark_code']
+    entry['assertions'] = [
+        {'path': '/common', 'status': 'verified', 'sources': shared},
+        {'path': '/common/dataset', 'status': 'probable', 'sources': ['curation_workbook']},
+        {'path': '/subjects', 'status': 'verified', 'sources': shared},
+        {'path': '/recording', 'status': 'verified', 'sources': shared},
+        {'path': '/recording/modality', 'status': 'probable', 'sources': ['dataset_paper'],
+         'note': 'Dissent: 2/3 say Utah array.'},
+        {'path': '/response_processing', 'status': 'verified', 'sources': ['benchmark_code']},
+        {'path': '/stimulus_presentation', 'status': 'verified', 'sources': ['dataset_paper']},
+    ]
     return entry
 
 
@@ -222,6 +251,7 @@ class BenchmarkCardPageTests(TestCase):
     def setUpTestData(cls):
         write_records('vision', {
             'W2CardNeural2026.V1-pls': neural_entry(),
+            'W2CardSources2026.V1-pls': sources_entry(),
             'W2CardBehavior2026-i2n': behavioral_entry(),
             'W2CardMinimum2026-cv': minimum_entry(),
             'W2CardAlias2026public.V1-pls': neural_entry(score_identifier='W2CardAlias2026.V1.public-pls'),
@@ -319,9 +349,10 @@ class BenchmarkCardPageTests(TestCase):
         self.assertIn('<dt>Recorded data:</dt><dd>public</dd>', row)
         self.assertIn('<dt>Stimulus set:</dt><dd>restricted</dd>', row)
         self.assertIn('<dt>Brain-Score copy:</dt><dd>private</dd>', row)
-        # The access status has its own dot and its own word, apart from the public-data status.
+        # The uncertain access status has its own dot; no status word (round 5).
         self.assertIn('class="mc-field-dot is-uncertain"', row)
-        self.assertIn('data-access-status-word="uncertain">Access: Uncertain', row)
+        self.assertNotIn('data-access-status-word', row)
+        self.assertNotIn('Access: Uncertain', row)
 
     def test_not_applicable_field_of_the_own_type_shows_text_and_description(self):
         row = self.row(self.page('W2CardNeural2026.V1-pls'), '/recording/field_strength')
@@ -350,15 +381,20 @@ class BenchmarkCardPageTests(TestCase):
         html = self.page('W2CardNeural2026.V1-pls')
         modality = self.row(html, '/recording/modality')
         self.assertIn('data-status="probable"', modality)
-        self.assertIn('data-status-word="probable">Probable', modality)
-        self.assertIn('class="mc-field-dot"', modality)  # the model card dot of a probable value
-        self.assertIn('Probable — dataset paper', modality)
-        self.assertIn('Dissent: 2/3 say Utah array.', modality)
-        self.assertIn('href="https://doi.org/10.1000/w2card"', modality)
-        self.assertIn('&lt;b&gt;A paper&lt;/b&gt;', modality)
+        # A probable value has no dot and no word on the benchmark card (round 5).
+        self.assertNotIn('mc-field-dot', modality)
+        self.assertNotIn('data-status-word', modality)
+        # The curation note stays in the published entry; the card shows the dot (round 3).
+        self.assertNotIn('Dissent: 2/3 say Utah array.', modality)
+        # The sources are in the Sources section of the dialog, not in the row.
+        self.assertNotIn('data-source=', modality)
+        self.assertNotIn('href="https://doi.org/10.1000/w2card"', modality)
         region = self.row(html, '/recording/brain_region')
-        self.assertIn('data-status-word="verified">Verified', region)
-        self.assertNotIn('mc-field-dot', region)  # verified values have no dot, as on the model card
+        # Its only detail was its sources, so it has no fold-out; no status word, no dot.
+        self.assertNotIn('class="bmc-detail"', region)
+        self.assertIn('data-status="verified"', region)
+        self.assertNotIn('data-status-word', region)
+        self.assertNotIn('mc-field-dot', region)
         self.assertIn('Brain-Score differs from the paper',
                       self.row(html, '/response_processing/time_window'))
         task = self.row(html, '/subjects/task_during_recording')
@@ -453,6 +489,40 @@ class BenchmarkCardPageTests(TestCase):
         record.save()
         self.assertNotIn('javascript:', citation())
 
+    def test_badge_is_computed_from_documented_fields_not_the_curated_value(self):
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardNeural2026.V1-pls')
+        record.overall_confidence = 'low'  # the curated value stays in the data only
+        record.fields['/common/overall_confidence']['note'] = 'Computed: 1 High of 9 fields.'
+        record.save()
+        card = card_module.build_card(record)
+        counts = dict(card['verification'])
+        counts[card_module.count_status(record.fields['/common/overall_confidence'])] -= 1
+        d = counts['verified'] + counts['probable'] + counts['uncertain']
+        self.assertGreaterEqual(d, 10)
+        score = (counts['verified'] + 0.5 * counts['probable']) / d
+        expected = 'high' if score >= 0.75 else 'medium' if score >= 0.5 else 'low'
+        self.assertEqual(card['overall_confidence']['status'], expected)
+        self.assertEqual(card['overall_confidence']['documented'], d)
+        box = self.provenance(self.page('W2CardNeural2026.V1-pls'))
+        self.assertIn(f'data-overall-confidence="{expected}" title="Computed from {d} documented fields"', box)
+        self.assertNotIn('mc-field-dot', box)  # the computed badge has no dot of its own
+        self.assertNotIn('Computed: 1 High', box)
+        self.assertIn('undocumented</dd>', box)  # the counts box keeps the undocumented count
+
+    def test_no_badge_below_ten_documented_fields(self):
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardBehavior2026-i2n')
+        card = card_module.build_card(record)
+        documented = card['verification']['documented']
+        self.assertLess(documented - 1, 10)
+        self.assertIsNone(card['overall_confidence'])
+        html = self.page('W2CardBehavior2026-i2n')
+        self.assertNotIn('data-overall-confidence', html)
+
+    @staticmethod
+    def provenance(html):
+        start = html.index('model-metadata-provenance')
+        return html[start:html.index('</div>\n</div>', start)]
+
     def test_provenance_box_has_counts_and_overall_confidence(self):
         html = self.page('W2CardNeural2026.V1-pls')
         start = html.index('model-metadata-provenance')
@@ -519,10 +589,157 @@ class BenchmarkCardPageTests(TestCase):
 
     def test_source_url_that_is_not_https_is_not_a_link(self):
         record = BenchmarkMetadataRecord.objects.get(identifier='W2CardNeural2026.V1-pls')
-        record.fields['/recording/modality']['sources'][0]['url'] = 'javascript:alert(1)'
+        for field in record.fields.values():
+            for source in field.get('sources') or []:
+                source['url'] = 'javascript:alert(1)'
         record.save()
-        row = self.row(self.page('W2CardNeural2026.V1-pls'), '/recording/modality')
-        self.assertNotIn('javascript:', row)
+        html = self.page('W2CardNeural2026.V1-pls')
+        self.assertNotIn('javascript:', html)
+        section = self.sources_section(html)
+        self.assertIn('data-source="dataset_paper"', section)
+        self.assertNotIn('<a href', section)
+
+    def test_row_fold_out_has_no_sources_and_its_label_follows_its_content(self):
+        html = self.page('W2CardSources2026.V1-pls')
+        self.assertNotIn('class="bmc-sources"', html)
+        self.assertNotIn('and sources</summary>', html)
+        self.assertNotIn('uration note', html)
+        # Its only detail is a curation note, which the card leaves out: no fold-out.
+        self.assertNotIn('class="bmc-detail"', self.row(html, '/recording/modality'))
+        for path, label in (('/recording/field_strength', 'Description'),
+                            ('/common/data_public', 'Description')):
+            with self.subTest(path=path):
+                row = self.row(html, path)
+                self.assertIn(f'<summary>{label}</summary>', row)
+                self.assertNotIn('data-source=', row)
+        # A row whose only detail was its sources has no fold-out.
+        self.assertNotIn('class="bmc-detail"', self.row(html, '/recording/brain_region'))
+        self.assertNotIn('class="bmc-detail"', self.row(html, '/common/benchmark_type'))
+        # The hint: a dot marks an uncertain value; the Sources section lists the sources.
+        self.assertIn('A dot marks an uncertain value; the Sources section of All benchmark details '
+                      'lists the sources.', html)
+        self.assertNotIn('probable or uncertain', html)
+        self.assertNotIn('open it for its sources', html)
+
+    def test_rows_show_no_status_words_and_a_dot_only_for_uncertain(self):
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardSources2026.V1-pls')
+        record.fields['/recording/brain_region']['status'] = 'uncertain'
+        record.save()
+        html = self.page('W2CardSources2026.V1-pls')
+        card = html[html.index('data-benchmark-card'):]
+        card = card[:card.index('</dialog>')]
+        self.assertIn('data-card-sources', card)  # the dialog is in the checked part
+        for marker in ('data-status-word', 'data-row-status', 'data-access-status-word',
+                       'bmc-detail-status', 'bmc-row-status', 'mc-tag is-'):
+            self.assertNotIn(marker, card)
+        rows = [self.row(html, path) for path in
+                website_paths.KEY_FACTS['neural'] + website_paths.DETAILS['neural']
+                if f'data-path="{path}"' in html]
+        self.assertTrue(any('data-status="verified"' in row for row in rows))  # the attribute stays
+        for row in rows:
+            for word in ('Verified', 'Probable', 'Uncertain', 'Undocumented'):
+                self.assertNotIn(f'>{word}<', row)
+        # A dot only for an uncertain value; a probable one has none.
+        self.assertIn('class="mc-field-dot is-uncertain"', self.row(html, '/recording/brain_region'))
+        for path in ('/recording/modality', '/common/dataset'):  # probable
+            self.assertIn('data-status="probable"', self.row(html, path))
+            self.assertNotIn('mc-field-dot', self.row(html, path))
+        self.assertEqual(card.count('class="mc-field-dot'), card.count('class="mc-field-dot is-uncertain"'))
+
+    def test_curation_notes_are_not_on_the_card_or_in_the_dialog(self):
+        note = ('Capped at Medium: no dataset paper exists; value comes from Brain-Score '
+                'plugin code and the curation workbook.')
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardSources2026.V1-pls')
+        for path in ('/recording/modality', '/recording/brain_region', '/common/overall_confidence',
+                     '/common/data_public'):
+            record.fields[path]['note'] = note
+        record.save()
+        html = self.page('W2CardSources2026.V1-pls')
+        card = html[html.index('data-benchmark-card'):]
+        card = card[:card.index('</dialog>')]
+        self.assertIn('data-card-sources', card)  # the dialog is in the checked part
+        start = html.index('model-metadata-provenance')
+        for part in (card, html[start:html.index('</div>\n</div>', start)]):
+            self.assertNotIn('Capped at Medium', part)
+            self.assertNotIn('uration note', part)
+        # The rows keep their status attribute; the card shows confidence by dots only.
+        for path, status in (('/recording/modality', 'probable'), ('/recording/brain_region', 'verified')):
+            with self.subTest(path=path):
+                self.assertIn(f'data-status="{status}"', self.row(html, path))
+
+    def test_missing_value_description_has_no_fold_out(self):
+        # The owner's example: a runtime-only ceiling whose description only says it is missing.
+        record = BenchmarkMetadataRecord.objects.get(identifier='W2CardSources2026.V1-pls')
+        record.fields['/reliability/ceiling/ceiling_value'] = {
+            'value': None, 'missing': 'runtime_only', 'status': 'uncertain',
+            'description': 'Not stated (computed at runtime)', 'brainscore': None, 'unit': None,
+            'tags': [], 'note': None, 'sources': [{'name': 'dataset_paper', **PAPER}]}
+        record.save()
+        html = self.page('W2CardSources2026.V1-pls')
+        row = self.row(html, '/reliability/ceiling/ceiling_value')
+        self.assertIn('Runtime only', row)
+        self.assertNotIn('class="bmc-detail"', row)
+        self.assertNotIn('computed at runtime', row)
+        self.assertIn('class="mc-field-dot is-uncertain"', row)
+        # Label, dot and value only.
+        dd = row[row.index('<dd>'):row.index('</dd>')]
+        self.assertEqual(re.sub(r'<[^>]+>|\s+', ' ', dd).split(), ['Runtime', 'only'])
+        self.assertIn('<dt>Ceiling', row)
+        self.assertNotIn('Uncertain<', row)
+        # An informative description stays in its fold-out.
+        field_strength = self.row(html, '/recording/field_strength')
+        self.assertIn('<summary>Description</summary>', field_strength)
+        self.assertIn('No magnet is used in electrophysiology.', field_strength)
+
+    def test_sources_section_lists_each_source_once_after_the_fields(self):
+        html = self.page('W2CardSources2026.V1-pls')
+        section = self.sources_section(html)
+        body = html[html.index('data-benchmark-details-body'):html.index('id="bmc-details-dialog"')]
+        # One section, inside the dialog body, after the last field section.
+        self.assertEqual(html.count('data-card-sources'), 1)
+        self.assertIn('id="details-sources" data-section="sources"', body)
+        self.assertLess(body.index('id="details-stimulus_presentation"'), body.index('id="details-sources"'))
+        self.assertNotIn('data-card-sources', html[:html.index('data-benchmark-details-body')])
+        # Each source once, in card order, deduplicated by name.
+        names = ['dataset_paper', 'dataset_documentation', 'benchmark_code', 'curation_workbook']
+        for name in names:
+            self.assertEqual(section.count(f'data-source="{name}"'), 1, name)
+        self.assertEqual(section.count('data-source="'), len(names))
+        self.assertIn('4 sources</span>', section)
+        paper = self.source_item(section, 'dataset_paper')
+        self.assertIn('<a href="https://doi.org/10.1000/w2card" target="_blank" rel="noopener noreferrer">Dataset paper</a>', paper)
+        self.assertIn('data-source-kind>Paper', paper)
+        self.assertIn('W2 Card et al. (2026). &lt;b&gt;A paper&lt;/b&gt;.', paper)  # escaped
+        self.assertIn('Cited by: Subjects, Recording, Stimulus presentation, Data and metric</p>', paper)
+        code = self.source_item(section, 'benchmark_code')
+        self.assertIn('href="https://github.com/w2card/benchmark"', code)
+        self.assertIn('Cited by: Subjects, Recording, Response processing, Data and metric</p>', code)
+        workbook = self.source_item(section, 'curation_workbook')
+        self.assertIn('data-source-unreviewed>unreviewed', workbook)
+        self.assertNotIn('<a href', workbook)
+        self.assertIn('Cited by: Data and metric</p>', workbook)
+        # A very long citation folds: a short summary, the full text inside.
+        documentation = self.source_item(section, 'dataset_documentation')
+        self.assertIn('data-citation-long', documentation)
+        self.assertIn(LONG_CITATION.strip(), documentation)
+        self.assertNotIn('data-citation-long', paper)
+
+    def test_no_sources_section_without_sources(self):
+        for identifier in ('W2CardBehavior2026-i2n', 'W2CardMinimum2026-cv'):
+            with self.subTest(identifier=identifier):
+                html = self.page(identifier)
+                self.assertNotIn('data-card-sources', html)
+                self.assertNotIn('id="details-sources"', html)
+
+    @staticmethod
+    def sources_section(html):
+        start = html.index('data-card-sources')
+        return html[start:html.index('</ul>', start)]
+
+    @staticmethod
+    def source_item(section, name):
+        start = section.index(f'data-source="{name}"')
+        return section[start:section.index('</li>', start)]
 
     @staticmethod
     def row(html, path):
@@ -599,6 +816,116 @@ class BenchmarkContextViewTests(TestCase):
         regions = json.loads(context['filter_options'])['benchmark_regions']
         self.assertIn({'value': 'v1', 'label': 'V1'}, regions)
         cache.clear()
+
+
+class OverallConfidenceRuleTests(SimpleTestCase):
+    """``metadata_display.overall_confidence`` (Rule C), without a database or core."""
+
+    def level(self, verified, probable, uncertain):
+        from benchmarks.metadata_display import overall_confidence
+        badge = overall_confidence(verified, probable, uncertain)
+        return badge and badge['status']
+
+    def test_boundaries(self):
+        self.assertEqual(self.level(5, 5, 0), 'high')     # score 0.75
+        self.assertEqual(self.level(5, 4, 1), 'medium')   # 0.70
+        self.assertEqual(self.level(0, 10, 0), 'medium')  # 0.50
+        self.assertEqual(self.level(0, 9, 1), 'low')      # 0.45
+        self.assertEqual(self.level(10, 0, 0), 'high')
+        self.assertEqual(self.level(0, 0, 10), 'low')
+
+    def test_minimum_documented_fields(self):
+        self.assertIsNone(self.level(9, 0, 0))  # d = 9: no badge
+        self.assertEqual(self.level(10, 0, 0), 'high')  # d = 10
+        self.assertIsNone(self.level(0, 0, 0))  # d = 0
+
+    def test_real_cards(self):
+        from benchmarks.metadata_display import overall_confidence
+        # The owner's example (tong.Coggan2024_fMRI, 27 undocumented fields are not counted).
+        owner = overall_confidence(22, 12, 1)
+        self.assertEqual((owner['status'], owner['score'], owner['documented']), ('high', 0.8, 35))
+        bmd = overall_confidence(18, 29, 2)  # BMD2024
+        self.assertEqual((bmd['status'], bmd['score']), ('medium', 0.66))
+
+
+class DescriptionRuleTests(SimpleTestCase):
+    """``description_adds_nothing`` and the row fold-out, without a database or core."""
+
+    def test_description_equal_to_the_value_has_no_fold_out(self):
+        row = card_module._row('/recording/modality', stored_field('Utah array', description='Utah array.'))
+        self.assertEqual(row['value'], 'Utah array')
+        self.assertIsNone(row['description'])
+        self.assertFalse(row['has_detail'])
+        self.assertEqual(row['status'], 'verified')
+        self.assertIsNone(row['dot'])  # a dot only for an uncertain value
+
+    def test_informative_description_stays(self):
+        # Real descriptions of vision master.
+        row = card_module._row('/recording/brain_region',
+                               stored_field('v1', description='V1 (retinotopy V1v + V1d), bilateral'))
+        self.assertTrue(row['has_detail'])
+        self.assertEqual(row['detail_label'], 'Description')
+        long_none = ('None: train and test images are disjoint within each split (same sites in both; '
+                     'stratified so all objects appear in train and test)')
+        self.assertFalse(card_module.description_adds_nothing(long_none, 'None'))
+        self.assertFalse(card_module.description_adds_nothing(
+            'Not stated (computed at runtime). Smoke-test notebook output shows 0.5586.', 'Runtime only'))
+        self.assertFalse(card_module.description_adds_nothing(
+            'No magnet is used in electrophysiology.', 'N/A (electrophysiology)', 'N/A (electrophysiology)'))
+
+    def test_rule_cases(self):
+        hides = card_module.description_adds_nothing
+        self.assertTrue(hides('Not stated (computed at runtime)', 'Runtime only'))
+        self.assertTrue(hides('N/A (electrophysiology, not MRI)', 'N/A (electrophysiology)'))
+        self.assertTrue(hides('  none (no Spearman-Brown)  ', 'None'))
+        self.assertTrue(hides('Unknown', 'Not stated'))
+        self.assertTrue(hides('V1', 'V1 (retinotopy)'))  # contained in the value
+        self.assertTrue(hides('(N/A (electrophysiology))', 'Not applicable', 'N/A (electrophysiology)'))
+        self.assertFalse(hides('Nonetheless the paper reports 4 subjects', 'Not stated'))  # whole words only
+        self.assertTrue(hides('', 'V1'))
+        limit = card_module.INFORMATIVE_LENGTH
+        self.assertTrue(hides('Not stated (' + 'a' * (limit - 13) + ')', 'Not stated'))  # 80 characters
+        self.assertFalse(hides('Not stated (' + 'a' * (limit - 12) + ')', 'Not stated'))  # 81 characters
+
+    def test_missing_text_with_a_colon_stays(self):
+        hides = card_module.description_adds_nothing
+        self.assertFalse(hides('None: no shared images or concepts between train and test', 'None'))
+        self.assertTrue(hides('None:', 'Not stated'))  # nothing after the colon
+
+    def test_short_parenthesis_form_is_hidden(self):
+        hides = card_module.description_adds_nothing
+        self.assertTrue(hides('Not stated (computed at runtime)', 'Runtime only'))  # the owner's example
+        self.assertTrue(hides('Not stated (computed at runtime with the linear metric)', 'Runtime only'))
+        self.assertTrue(hides('Not stated (no confidence ratings reported)', 'Not stated'))
+        self.assertTrue(hides('N/A (EEG, not MRI)', 'N/A (EEG)'))
+
+
+@skipUnless(metadata_available(), 'Install core with metadata support')
+class CardSourcesTests(SimpleTestCase):
+    """``_card_sources`` without a database: dedup, order, link safety and the cited-by list."""
+
+    def test_dedup_order_links_and_cited_by(self):
+        paper = {'name': 'paper', 'kind': 'paper', 'citation': 'P', 'url': 'https://doi.org/10.1/x'}
+        bad = {'name': 'bad', 'kind': 'other', 'citation': 'Bad', 'url': 'http://example.org'}
+        fields = {
+            '/common/dataset': {'sources': [paper]},
+            '/subjects/species': {'sources': [paper, bad]},
+            '/recording/modality': {'sources': [dict(paper, citation='other text')]},
+            '/other/path': {'sources': [{'name': 'outside', 'kind': 'other'}]},
+        }
+        sources = card_module._card_sources(
+            ('/common/dataset', '/subjects/species', '/recording/modality', '/subjects/sex'), fields)
+        self.assertEqual([source['name'] for source in sources], ['paper', 'bad'])
+        self.assertEqual(sources[0]['citation'], 'P')  # the first one wins
+        self.assertEqual(sources[0]['url'], 'https://doi.org/10.1/x')
+        self.assertIsNone(sources[1]['url'])  # only https links
+        self.assertIsNone(sources[1]['citation'])  # a citation that only repeats the name
+        self.assertEqual(sources[0]['cited_by'], ['Data and metric', 'Subjects', 'Recording'])
+        self.assertEqual(sources[1]['cited_by'], ['Subjects'])
+
+    def test_no_sources(self):
+        self.assertEqual(card_module._card_sources(('/common/dataset',), {'/common/dataset': {}}), [])
+        self.assertEqual(card_module._card_sources(('/common/dataset',), {}), [])
 
 
 @skipUnless(metadata_available(), 'Install core with metadata support')

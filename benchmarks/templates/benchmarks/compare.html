@@ -1,9 +1,26 @@
 {% extends "benchmarks/components/frame-view.html" %}
 {% load static %}
 
+{% block head_early %}
+    <script>
+        // Start the score data request at once, beside the script downloads;
+        // compare-dashboard.js uses this request and does not send a second one.
+        if (typeof fetch === 'function') {
+            window.compare_dashboard_request = fetch("{{ compare_dashboard_data_url|escapejs }}", {
+                credentials: 'same-origin',
+                headers: {'Accept': 'application/json'}
+            });
+            // compare-dashboard.js reports a failure; this only stops an early "unhandled" log.
+            window.compare_dashboard_request.catch(function () {});
+        }
+    </script>
+{% endblock %}
+
 {% block third_party_viz_libs %}
     <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jstat/1.9.4/jstat.min.js"></script>
-    <script defer src="https://cdn.plot.ly/plotly-3.3.0.min.js" integrity="sha256-bO3dS6yCpk9aK4gUpNELtCiDeSYvGYnK7jFI58NQnHI=" crossorigin="anonymous"></script>
+    {% comment %}The cartesian bundle has every 2D trace type of this page (scatter, bar, heatmap, violin).
+       The 3D PCA dialog loads the gl3d bundle when it opens: see compare-embedding.html.{% endcomment %}
+    <script defer src="https://cdn.plot.ly/plotly-cartesian-3.3.0.min.js" integrity="sha256-rvleGV5wmpyJi3VdpCLpy5LEKYfSPsRJSu6KJPAIgO0=" crossorigin="anonymous"></script>
 {% endblock %}
 
 {% block page_head_scripts %}

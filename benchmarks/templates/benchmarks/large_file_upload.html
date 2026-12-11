@@ -2,6 +2,11 @@
 {% load static %}
 {% load compress %}
 
+{% block upload_scripts %}
+    <script type="module" src="{% static "/benchmarks/js/large_file_upload.js" %}"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+{% endblock %}
+
 {% block main %}
 {% include 'benchmarks/components/nav-bar.html' %}
 <div class="container login" style="background-image: url({% static '/benchmarks/img/login_brain.png' %});">

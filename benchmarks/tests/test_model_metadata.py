@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
-from unittest import skipIf
+from unittest import skipIf, skipUnless
 from django.conf import settings
 
 from bs4 import BeautifulSoup
@@ -17,6 +17,7 @@ from django.db import IntegrityError, transaction
 from django.test import RequestFactory, SimpleTestCase, TestCase
 
 from benchmarks.model_metadata import repository
+from benchmarks.model_metadata.github import metadata_available
 from benchmarks.model_metadata.catalog import TABLES, read_catalog, scalar_fields
 from benchmarks.models import ModelMetadataRecord, ModelMetadataRelationship
 from benchmarks.views.model import build_model_card_metadata, view
@@ -24,6 +25,7 @@ from benchmarks.views.model import build_model_card_metadata, view
 from benchmarks.tests.metadata_fixtures import write_catalog_fixture
 
 
+@skipUnless(metadata_available(), 'Install core with metadata support')
 @skipIf(settings.TEST_RUNNER.endswith('ExistingDatabaseTestRunner'),
         'Run metadata database tests with web.metadata_test_settings on disposable PostgreSQL')
 class MetadataTests(TestCase):
@@ -481,6 +483,7 @@ class PublicLineageTests(TestCase):
         self.assertNotContains(response, 'data-model-metadata')
         self.assertNotContains(response, 'data-model-lineage')
 
+    @skipUnless(metadata_available(), 'Install core with metadata support')
     def test_public_check_reports_unmatched_identifiers_without_writes(self):
         output = StringIO()
         with TemporaryDirectory() as directory:
@@ -552,6 +555,7 @@ class FinalModelContextV2MetadataTests(TestCase):
 
 
 class MetadataEvidenceDisplayTests(SimpleTestCase):
+    @skipUnless(metadata_available(), 'Install core with metadata support')
     def test_input_uncertainty_survives_interface_evidence_in_either_order(self):
         from brainscore_core.metadata.storage import to_tables
 
@@ -588,6 +592,86 @@ class MetadataEvidenceDisplayTests(SimpleTestCase):
                 self.assertIn('Processor config', badges['eval_input_format']['source'])
                 self.assertEqual(badges['eval_output_format']['status'], 'probable')
                 self.assertNotIn('Processor config', badges['eval_output_format']['source'])
+
+
+class ModelCardDotTests(SimpleTestCase):
+    """The model card shows a dot beside a field title only for an uncertain value."""
+
+    def card(self, more=(), curated=''):
+        tables = {name: [] for name in ('model_datasets', 'intended_use', 'contributors',
+                                        'model_relationships')}
+        row = {name.name: '' for name in scalar_fields(TABLES['models'][0])}
+        row.update(domain='vision', identifier='dots', display_name='Dots', architecture_description='CNN',
+                   parameter_count='1000', input_height='224', input_width='224', recurrent='false',
+                   input_format='Images', output_format='Logits', version='1',
+                   curation_confidence=curated)
+        row.update({field: 'x' for field, _ in more})
+        tables['models'] = [row]
+        tables['assertions'] = [
+            dict(domain='vision', identifier='dots', path=path, status=status, source=source)
+            for path, status, source in (('/model/architecture', 'verified', 'Paper'),
+                                         ('/model/parameter_count', 'probable', 'Loader code'),
+                                         ('/model/input_resolution', 'uncertain', 'Processor config'),
+                                         ('/io/output_format', 'probable', 'Loader code'))
+        ] + [dict(domain='vision', identifier='dots', path=path, status='verified', source='Paper')
+             for _, path in more]
+        card = repository._build_catalog(tables)[('vision', 'dots')]
+        card = repository.finalize_card_context(card, 'database')
+        card.setdefault('lineage', {'has_relationships': False})
+        return card
+
+    def test_dots_only_for_uncertain_values(self):
+        card = self.card()
+        self.assertEqual(set(card['field_dots']), {'input_resolution_display'})
+        self.assertEqual(card['field_dots']['input_resolution_display'],
+                         {'status': 'uncertain', 'source': 'Processor config'})
+        # The counts still see every status: 2 probable assertions and 3 documented fields with
+        # no assertion (probable, "Confidence not documented") have no dot.
+        self.assertEqual((card['verification']['verified'], card['verification']['probable'],
+                          card['verification']['uncertain']), (1, 5, 1))
+
+    MORE = (('supervision_description', '/model/supervision'), ('weights_provider', '/provenance/weights_provider'),
+            ('checkpoint_identifier', '/provenance/checkpoint'), ('training_process', '/training/process'),
+            ('license', '/legal/license'))
+
+    def test_no_overall_confidence_badge_while_switched_off(self):
+        from django.template.loader import render_to_string
+        self.assertIs(repository.MODEL_OVERALL_CONFIDENCE_BADGE, False)
+        card = self.card(self.MORE, curated='high')
+        self.assertEqual(card['verification']['documented'], 12)
+        self.assertIsNone(card['overall_confidence'])
+        html = render_to_string('benchmarks/_model_metadata_provenance.html', {'model_metadata': card})
+        self.assertNotIn('data-overall-confidence', html)
+        self.assertNotIn('mc-badge is-confidence', html)
+        self.assertIn('undocumented</dd>', html)  # the counts box stays
+
+    @patch.object(repository, 'MODEL_OVERALL_CONFIDENCE_BADGE', True)
+    def test_overall_confidence_badge_is_computed_when_switched_on(self):
+        # 7 documented fields: no badge.
+        self.assertIsNone(self.card()['overall_confidence'])
+        # 12 documented fields: 6 verified, 5 probable, 1 uncertain -> (6 + 2.5) / 12 = 0.71: medium,
+        # whatever the curated value says.
+        card = self.card(self.MORE, curated='high')
+        self.assertEqual(card['verification']['documented'], 12)
+        self.assertEqual(card['overall_confidence'],
+                         {'status': 'medium', 'label': 'Medium', 'score': 0.71, 'documented': 12})
+        from django.template.loader import render_to_string
+        html = render_to_string('benchmarks/_model_metadata_provenance.html', {'model_metadata': card})
+        self.assertIn('data-overall-confidence="medium" title="Computed from 12 documented fields"', html)
+        self.assertIn('<span class="mc-badge is-confidence-medium">Medium</span>', html)
+        self.assertNotIn('mc-field-dot', html)
+
+    def test_rendered_card_has_one_uncertain_dot_and_no_status_word(self):
+        from django.template.loader import render_to_string
+        card = self.card()
+        html = ''.join(render_to_string(name, {'model_metadata': card}) for name in (
+            'benchmarks/_model_metadata.html', 'benchmarks/_model_metadata_eval_io.html'))
+        self.assertEqual(html.count('class="mc-field-dot'), 1)
+        self.assertIn('class="mc-field-dot is-uncertain" title="Uncertain — Processor config"', html)
+        self.assertNotIn('Loader code', html)
+        self.assertIn('A dot marks an uncertain value', html)
+        for word in ('Verified', 'Probable', 'Undocumented'):
+            self.assertNotIn(f'>{word}<', html)
 
 
 class LicenseLabelTests(SimpleTestCase):

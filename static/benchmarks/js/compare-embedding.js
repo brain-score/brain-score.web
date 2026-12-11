@@ -15,13 +15,64 @@
         var info = root.document.getElementById('compare-pca-info');
         var infoPlot = root.document.getElementById('compare-embedding-3d');
         var infoStatus = root.document.getElementById('compare-embedding-3d-status');
-        var infoRenderer = root.CompareCorrelationCore.createScatterRenderer(root.Plotly, infoPlot);
+        var infoRenderer = null;  // made with the 3D Plotly bundle when the dialog first draws
+        var plotly3D = null;
+        // The Plotly instance for the 3D plot. When the dialog names a 3D bundle, load it once in a
+        // script element and keep it apart: window.Plotly stays the page's bundle for the 2D plots.
+        function load3DPlotly() {
+            var src = info.dataset.plot3dSrc;
+            if (!src) return Promise.resolve(root.Plotly);
+            if (!plotly3D) {
+                plotly3D = new Promise(function (resolve, reject) {
+                    var pagePlotly = root.Plotly;
+                    var script = root.document.createElement('script');
+                    script.src = src;
+                    script.integrity = info.dataset.plot3dIntegrity || '';
+                    script.crossOrigin = 'anonymous';
+                    script.onload = function () {
+                        var loaded = root.Plotly;
+                        root.Plotly = pagePlotly;
+                        if (loaded && loaded !== pagePlotly) resolve(loaded);
+                        else reject(new Error('The 3D plot library did not load.'));
+                    };
+                    script.onerror = function () {
+                        root.Plotly = pagePlotly;
+                        script.remove();
+                        reject(new Error('Could not load the 3D plot library.'));
+                    };
+                    root.document.head.appendChild(script);
+                }).catch(function (error) {
+                    plotly3D = null;  // the next open of the dialog tries again
+                    throw error;
+                });
+            }
+            return plotly3D;
+        }
         var subset = root.document.getElementById('compare-embedding-subset');
         var analysis = root.document.getElementById('compare-embedding-analysis');
         var analysisStatus = root.document.getElementById('compare-embedding-analysis-status');
         var worker, permutationComplete;
+        // The projection runs in a worker when the browser has one (core.createProjector).
+        var projector = core.createProjector({
+            Worker: root.Worker,
+            workerUrl: panel.dataset.projectWorkerUrl,
+            coreUrl: panel.dataset.coreUrl && root.URL ? new root.URL(panel.dataset.coreUrl, root.location.href).href : null,
+            setTimeout: root.setTimeout.bind(root), clearTimeout: root.clearTimeout.bind(root),
+            log: function (message, detail) { root.console.error(message, detail); }
+        });
+        var projectionReady = null, resolveProjectionReady = null;
+        function markProjectionPending() {
+            if (!projectionReady) projectionReady = new Promise(function (resolve) { resolveProjectionReady = resolve; });
+            summary.textContent = 'Preparing PCA…';
+            plotElement.setAttribute('aria-busy', 'true');
+        }
+        function markProjectionReady() {
+            plotElement.removeAttribute('aria-busy');
+            if (resolveProjectionReady) resolveProjectionReady();
+            projectionReady = resolveProjectionReady = null;
+        }
         // The logo of the benchmark scatter; below the data, since PCA points can reach its corner.
-        var logoSource = root.logo_url || '/static/benchmarks/img/logo.png';
+        var logoSource = root.logo_url || '/static/benchmarks/img/logo-plot.png';
         function reportError(error) {
             summary.textContent = 'Could not render benchmark space. ' + (error.message || 'See the browser Console for details.');
             root.console.error('PCA plot failed:', error);
@@ -80,17 +131,41 @@
         // Render only after the dialog is visible so Plotly can measure its container.
         function renderInfo() {
             if (!info.open) return;
+            if (projectionReady) {
+                infoStatus.textContent = 'Preparing PCA…';  // style() draws it when the projection is ready
+                return;
+            }
             var supports3D = result && !result.error && result.components.length >= 3;
-            infoStatus.textContent = supports3D ? 'Drag to rotate or scroll to zoom.' :
+            var status = supports3D ? 'Drag to rotate or scroll to zoom.' :
                 (result && (result.error || result.componentWarning)) || 'PC3 requires three independent dimensions.';
-            infoRenderer.render(supports3D ? core.buildHigherPlot(result, plotTraces, 3,
-                root.CompareCorrelationCore.scatterLogoImages(logoSource, 'below')) : null).catch(function (error) {
-                infoStatus.textContent = 'Could not render the 3D plot.';
+            var plot = supports3D ? core.buildHigherPlot(result, plotTraces, 3,
+                root.CompareCorrelationCore.scatterLogoImages(logoSource, 'below')) : null;
+            if (!plot && !infoRenderer) {
+                infoStatus.textContent = status;
+                return;
+            }
+            infoStatus.textContent = infoRenderer ? status : 'Loading the 3D view…';
+            var loading = true;
+            load3DPlotly().then(function (plotly) {
+                loading = false;
+                if (!infoRenderer) infoRenderer = root.CompareCorrelationCore.createScatterRenderer(plotly, infoPlot);
+                if (!info.open) return;  // closed during the load; the next open draws
+                infoStatus.textContent = status;
+                return infoRenderer.render(plot).then(function (isCurrent) {
+                    // A Plotly bundle without scatter3d draws the traces as 2D scatter; say so.
+                    if (isCurrent && plot && !(infoPlot._fullLayout && infoPlot._fullLayout.scene)) {
+                        throw new Error('The loaded Plotly bundle has no 3D traces.');
+                    }
+                });
+            }).catch(function (error) {
+                infoStatus.textContent = loading
+                    ? 'Could not load the 3D view. Check the network connection, then open the dialog again.'
+                    : 'Could not render the 3D plot.';
                 root.console.error('3D PCA plot failed:', error);
             });
         }
         function runDiagnostics() {
-            if (!result || result.error || worker || permutationComplete) return;
+            if (projectionReady || !result || result.error || worker || permutationComplete) return;
             analysisStatus.textContent = 'Running 99 PCA permutations…';
             try {
                 worker = new root.Worker(analysis.dataset.workerUrl);
@@ -141,7 +216,21 @@
             var benchmarks = core.selectBenchmarks(root.compare_dashboard_data.benchmarks, resolved.activeBenchmarkIds, subset.value);
             var sampleSize = root.CompareSampleSize;
             var guard = sampleSize.check('pca', resolved.rows.length, resolved.rows.length);
-            result = guard.status === 'block' ? {error: guard.message} : core.project(resolved.rows, benchmarks, 0, 3);
+            if (guard.status === 'block') {
+                projector.cancel();  // a running projection is stale now
+                markProjectionReady();
+                return finishRender(resolved, benchmarks, {error: guard.message});
+            }
+            markProjectionPending();
+            projector.start(resolved.rows, benchmarks, function (projection) {
+                markProjectionReady();
+                finishRender(resolved, benchmarks, projection);
+            });
+        }
+        function finishRender(resolved, benchmarks, projection) {
+            var sampleSize = root.CompareSampleSize;
+            var guard;
+            result = projection;
             if (!result.error) {
                 guard = sampleSize.check('pca', result.points.length, resolved.rows.length,
                     result.points.length <= result.benchmarks.length
@@ -192,6 +281,11 @@
         var exporting = false;
         var exportStatus = root.document.getElementById('compare-embedding-export-status');
         async function download(format) {
+            if (!exporting && projectionReady) {
+                exporting = true;
+                exportStatus.textContent = 'Preparing ' + format.toUpperCase() + '…';
+                try { while (projectionReady) await projectionReady; } finally { exporting = false; }
+            }
             if (exporting || !result || result.error) {
                 if (!exporting) exportStatus.textContent = 'No PCA projection available to export.';
                 return;
@@ -223,7 +317,7 @@
         color.addEventListener('change', style);
         subset.addEventListener('change', render);
         info.addEventListener('close', function () {
-            if (!info.open) infoRenderer.render(null).catch(function (error) {
+            if (!info.open && infoRenderer) infoRenderer.render(null).catch(function (error) {
                 root.console.error('Could not clear 3D PCA plot:', error);
             });
         });
@@ -256,7 +350,12 @@
         var number = Number(value);
         return Number.isFinite(number) ? number : null;
     }
-    function dot(a, b) { return a.reduce(function (sum, value, i) { return sum + value * b[i]; }, 0); }
+    // Plain loops: the same additions in the same order as a reduce, without a closure per element.
+    function dot(a, b) {
+        var sum = 0;
+        for (var i = 0; i < a.length; i++) sum = sum + a[i] * b[i];
+        return sum;
+    }
     function selectBenchmarks(benchmarks, activeIds, subset) {
         var byId = new Map(benchmarks.map(function (benchmark) { return [benchmark.id, benchmark]; }));
         var neuralMarkers = new Set(['neural', 'neural_vision', 'neural_language', 'v1', 'v2', 'v4', 'it']);
@@ -324,10 +423,11 @@
         var width = usableBenchmarks.length;
         function multiply(vector) {
             var output = Array(width).fill(0);
-            matrix.forEach(function (row) {
+            for (var r = 0; r < matrix.length; r++) {
+                var row = matrix[r];
                 var projection = dot(row, vector);
-                row.forEach(function (value, i) { output[i] += value * projection / (kept.length - 1); });
-            });
+                for (var i = 0; i < row.length; i++) output[i] += row[i] * projection / (kept.length - 1);
+            }
             return output;
         }
         var components = [], eigenvalues = [];
@@ -450,5 +550,100 @@
             return row.map(function (value) { return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"'; }).join(',');
         }).join('\n');
     }
-    return {project: project, selectBenchmarks: selectBenchmarks, projectionToCsv: projectionToCsv, buildHigherPlot: buildHigherPlot};
+    // Runs project(rows, benchmarks, 0, 3) in a worker and calls done with its result, only for
+    // the newest request: a newer request stops a busy worker, and a result of an older request
+    // is never passed on. Without a worker, after a worker error, or when the worker gives no
+    // answer within timeoutMs, the projection runs on the page as before (and stays there).
+    function createProjector(options) {
+        var WorkerClass = options.Worker;
+        var timeoutMs = options.timeoutMs || 30000;
+        var log = options.log || function () {};
+        var worker = null, busy = false, failed = false, request = 0, timer = null;
+        function stop() {
+            if (timer !== null) options.clearTimeout(timer);
+            timer = null;
+            if (worker) worker.terminate();
+            worker = null;
+            busy = false;
+        }
+        function start(rows, benchmarks, done) {
+            var id = ++request;
+            function onPage() {
+                if (id === request) done(project(rows, benchmarks, 0, 3));
+            }
+            function fail(reason) {
+                log('PCA worker failed; computing on the page:', reason);
+                failed = true;
+                stop();
+                onPage();
+            }
+            if (failed || !WorkerClass || !options.workerUrl || !options.coreUrl) return onPage();
+            try {
+                if (busy) stop();
+                if (!worker) worker = new WorkerClass(options.workerUrl);
+                var active = worker;
+                if (timer !== null) options.clearTimeout(timer);
+                timer = options.setTimeout(function () {
+                    timer = null;
+                    if (active === worker && id === request) fail('no answer in ' + timeoutMs + ' ms');
+                }, timeoutMs);
+                active.onmessage = function (event) {
+                    if (active !== worker || !event.data || event.data.id !== id) return;
+                    if (timer !== null) options.clearTimeout(timer);
+                    timer = null;
+                    busy = false;
+                    if (event.data.failure) return fail(event.data.failure);
+                    if (id === request) done(restoreProjection(event.data, rows, benchmarks));
+                };
+                active.onerror = function (event) {
+                    if (event && event.preventDefault) event.preventDefault();
+                    if (active === worker) fail(event && event.message);
+                };
+                busy = true;
+                active.postMessage(Object.assign({id: id, coreUrl: options.coreUrl}, projectionInput(rows, benchmarks, 0, 3)));
+            } catch (error) {
+                fail(error);
+            }
+        }
+        return {start: start, cancel: function () { request++; stop(); }};
+    }
+    // The worker message of a projection: per row only the scores of the given benchmarks, and the
+    // row's position; per benchmark only its id. project() reads nothing else.
+    function projectionInput(rows, benchmarks, minimumCoverage, componentCount) {
+        var keys = benchmarks.map(function (benchmark) { return benchmark.id + '-score'; });
+        return {
+            rows: rows.map(function (row, index) {
+                var copy = {__row: index};
+                keys.forEach(function (key) { if (key in row) copy[key] = row[key]; });
+                return copy;
+            }),
+            benchmarks: benchmarks.map(function (benchmark, index) { return {id: benchmark.id, __benchmark: index}; }),
+            minimumCoverage: minimumCoverage, componentCount: componentCount
+        };
+    }
+    // In the worker: project() on the message, with points and benchmarks as positions.
+    function projectionMessage(input) {
+        var output = project(input.rows, input.benchmarks, input.minimumCoverage, input.componentCount);
+        if (output.error) return {result: output};
+        return {result: Object.assign({}, output, {
+            points: output.points.map(function (point) {
+                return {row: point.__row, x: point.x, y: point.y, coordinates: point.coordinates};
+            }),
+            benchmarks: output.benchmarks.map(function (benchmark) { return benchmark.__benchmark; })
+        })};
+    }
+    // On the page: the same object as project(rows, benchmarks, ...) from the worker's message.
+    function restoreProjection(message, rows, benchmarks) {
+        var output = message.result;
+        if (output.error) return output;
+        return Object.assign({}, output, {
+            points: output.points.map(function (point) {
+                return Object.assign({}, rows[point.row], {x: point.x, y: point.y, coordinates: point.coordinates});
+            }),
+            benchmarks: output.benchmarks.map(function (index) { return benchmarks[index]; })
+        });
+    }
+    return {project: project, selectBenchmarks: selectBenchmarks, projectionToCsv: projectionToCsv, buildHigherPlot: buildHigherPlot,
+        projectionInput: projectionInput, projectionMessage: projectionMessage, restoreProjection: restoreProjection,
+        createProjector: createProjector};
 }));

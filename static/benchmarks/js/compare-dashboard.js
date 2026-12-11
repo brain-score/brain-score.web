@@ -18,7 +18,13 @@
     function initialize(payload) {
         if (!payload || root.CompareDashboard) return;
         root.compare_dashboard_data = payload;
-        root.CompareDashboard = core.createDashboard(payload, root);
+        // Start with the benchmark pair that compare.js would select, so that the
+        // first cohort already has it and init needs no second notify.
+        root.CompareDashboard = core.createDashboard(payload, root, {
+            comparisonBenchmarkIds: core.initialComparisonBenchmarkIds(
+                payload, root.document, root.location && root.location.search
+            )
+        });
         core.initializeDashboardUi(root);
         setLoadState(null);
         var loading = root.document && root.document.getElementById('compare-dashboard-loading');
@@ -42,10 +48,16 @@
             return;
         }
         setLoadState(null);
-        root.fetch(root.compare_dashboard_data_url, {
-            credentials: 'same-origin',
-            headers: {'Accept': 'application/json'}
-        }).then(function (response) {
+        // The page head can start the same request early (compare.html); use it once.
+        var early = root.compare_dashboard_request;
+        root.compare_dashboard_request = null;
+        var request = early && typeof early.then === 'function'
+            ? early
+            : root.fetch(root.compare_dashboard_data_url, {
+                credentials: 'same-origin',
+                headers: {'Accept': 'application/json'}
+            });
+        request.then(function (response) {
             if (!response.ok) throw new Error('Compare dashboard request failed: ' + response.status);
             return response.json();
         }).then(initialize).catch(function (error) {
@@ -126,10 +138,16 @@
         return field === 'training_data' ? trainingDataCategories(value).join(' + ') : value;
     }
 
+    // resolveCohort parses the same score timestamps on every call (the stability
+    // series calls it once per snapshot date), so keep each string's result.
+    var parsedTimestamps = new Map();
     function parseTimestamp(value) {
         if (!value) return null;
+        if (typeof value === 'string' && parsedTimestamps.has(value)) return parsedTimestamps.get(value);
         var timestamp = new Date(value).getTime();
-        return Number.isFinite(timestamp) ? timestamp : null;
+        var parsed = Number.isFinite(timestamp) ? timestamp : null;
+        if (typeof value === 'string') parsedTimestamps.set(value, parsed);
+        return parsed;
     }
 
     function endOfUtcDay(value) {
@@ -341,6 +359,19 @@
     }
 
     function resolveCohort(payload, state) {
+        var steps = resolveCohortSteps(payload, state);
+        var step = steps.next();
+        while (!step.done) step = steps.next();
+        return step.value;
+    }
+
+    // The models that one step of resolveCohortSteps adds to the cohort.
+    var MODELS_PER_STEP = 25;
+
+    // resolveCohort as steps: the generator yields after each block of models and before the
+    // ranking, and returns the resolved cohort. A caller can spread one cohort over several
+    // tasks (the stability series does); resolveCohort runs all steps at once.
+    function* resolveCohortSteps(payload, state) {
         payload = payload || {benchmarks: [], models: []};
         state = state || {};
         var cutoffMs = endOfUtcDay(state.asOfDate);
@@ -392,7 +423,7 @@
         );
 
         var availableRows = [];
-        (payload.models || []).forEach(function (model) {
+        var addModel = function (model) {
             var submittedAt = parseTimestamp(model.submission_timestamp);
             if (submittedAt !== null && submittedAt > cutoffMs) return;
 
@@ -474,7 +505,13 @@
                 ? Math.round((completed / completenessLeaves.length) * 1000) / 10
                 : 0;
             availableRows.push(row);
-        });
+        };
+        var models = payload.models || [];
+        for (var modelIndex = 0; modelIndex < models.length; modelIndex++) {
+            if (modelIndex && modelIndex % MODELS_PER_STEP === 0) yield;
+            addModel(models[modelIndex]);
+        }
+        yield;
 
         var cohortMetadataRows = availableRows.filter(function (row) {
             return matchesMetadataFilters(row, state.metadataFilters);
@@ -542,7 +579,90 @@
         return dateValue < minimum ? minimum : (dateValue > maximum ? maximum : dateValue);
     }
 
-    function createDashboard(payload, browserRoot) {
+    function uniqueBenchmarkIds(requested) {
+        var seen = {};
+        return (requested || []).filter(function (benchmarkId) {
+            if (!benchmarkId || seen[benchmarkId]) return false;
+            seen[benchmarkId] = true;
+            return true;
+        });
+    }
+
+    function benchmarkIdByTypeId(payload, typeId) {
+        var benchmarks = (payload && payload.benchmarks) || [];
+        for (var i = 0; i < benchmarks.length; i++) {
+            if (benchmarks[i].type_id === typeId) return benchmarks[i].id;
+        }
+        return null;
+    }
+
+    // The same choice as compare.js makes after init: the benchmark_x/benchmark_y
+    // parameters or the domain defaults, as an option value or a benchmark type.
+    // It sets the two selects, which the stability plot reads, and returns their values.
+    function initialComparisonBenchmarkIds(payload, document, search) {
+        var first = document && document.getElementById ? document.getElementById('xlabel') : null;
+        var second = document && document.getElementById ? document.getElementById('ylabel') : null;
+        if (!first || !second || typeof URLSearchParams !== 'function') return [];
+        var params = new URLSearchParams(search || '');
+        var defaults = defaultComparisonBenchmarkTypes(payload && payload.domain);
+        function choose(select, requested) {
+            if (!requested) return;
+            var hasOption = Array.prototype.some.call(select.options || [], function (option) {
+                return option.value === requested;
+            });
+            var benchmarkId = hasOption ? requested : benchmarkIdByTypeId(payload, requested);
+            if (benchmarkId) select.value = benchmarkId;
+        }
+        choose(first, params.get('benchmark_x') || defaults[0]);
+        choose(second, params.get('benchmark_y') || defaults[1]);
+        return uniqueBenchmarkIds([first.value, second.value]);
+    }
+
+    // Runs render() for a panel only when the panel is in or near the viewport.
+    // While it is hidden (another tab) or far off screen, request() only marks the
+    // work as due; the work runs when the panel comes near the viewport, before
+    // printing, or at once with flush() (expand and export call it). Without
+    // IntersectionObserver, request() runs at once, as before.
+    function createVisibilityGate(element, render, browserRoot, options) {
+        browserRoot = browserRoot || {};
+        options = options || {};
+        var Observer = browserRoot.IntersectionObserver;
+        var visible = !element || typeof Observer !== 'function';
+        var due = false;
+        function run() {
+            due = false;
+            render();
+        }
+        if (!visible) {
+            var observer = new Observer(function (entries) {
+                var entry = entries[entries.length - 1];
+                visible = !!(entry && entry.isIntersecting);
+                if (visible && due) run();
+            }, {rootMargin: options.rootMargin || '400px 0px'});
+            observer.observe(element);
+        }
+        if (typeof browserRoot.addEventListener === 'function') {
+            browserRoot.addEventListener('beforeprint', function () {
+                if (due) run();
+            });
+        }
+        return {
+            request: function () {
+                if (visible) run();
+                else due = true;
+            },
+            flush: function () {
+                if (!due) return false;
+                run();
+                return true;
+            },
+            markDone: function () { due = false; },
+            isDue: function () { return due; },
+            isVisible: function () { return visible; }
+        };
+    }
+
+    function createDashboard(payload, browserRoot, options) {
         var range = payload.datetime_range || {};
         var minimumDate = String(range.min || dateFromUnix(range.min_unix)).slice(0, 10);
         var maximumDate = String(range.max || dateFromUnix(range.max_unix)).slice(0, 10);
@@ -552,15 +672,18 @@
             minimumCompleteness: 0,
             metadataFilters: {},
             modelFilter: decodeModelFilter(params.get('models'), params.get('model_mode')),
-            comparisonBenchmarkIds: []
+            comparisonBenchmarkIds: uniqueBenchmarkIds(options && options.comparisonBenchmarkIds)
         };
         var modelUrlOverflow = false;
         var resetCount = 0;
         var resolved = resolveCohort(payload, state);
         // The Compare Models tab reads this; the model filter does not apply to it.
+        // It never had the comparison pair: keep it without the pair.
         var latestResolved = state.asOfDate === maximumDate && state.minimumCompleteness === 0 &&
             !state.modelFilter.ids.length
-            ? resolved
+            ? (state.comparisonBenchmarkIds.length
+                ? resolveCohort(payload, Object.assign({}, state, {comparisonBenchmarkIds: []}))
+                : resolved)
             : resolveCohort(payload, {
                 asOfDate: maximumDate,
                 minimumCompleteness: 0
@@ -687,12 +810,7 @@
                 var requested = Array.isArray(firstBenchmarkId)
                     ? firstBenchmarkId
                     : [firstBenchmarkId, secondBenchmarkId];
-                var seen = {};
-                var next = requested.filter(function (benchmarkId) {
-                    if (!benchmarkId || seen[benchmarkId]) return false;
-                    seen[benchmarkId] = true;
-                    return true;
-                });
+                var next = uniqueBenchmarkIds(requested);
                 var unchanged = next.length === state.comparisonBenchmarkIds.length && next.every(function (benchmarkId, index) {
                     return benchmarkId === state.comparisonBenchmarkIds[index];
                 });
@@ -868,8 +986,12 @@
         modelUrlMaxChars: MODEL_URL_MAX_CHARS,
         topRankedModelIds: topRankedModelIds,
         numericScore: numericScore,
+        parseTimestamp: parseTimestamp,
         resolveCohort: resolveCohort,
+        resolveCohortSteps: resolveCohortSteps,
         createDashboard: createDashboard,
+        createVisibilityGate: createVisibilityGate,
+        initialComparisonBenchmarkIds: initialComparisonBenchmarkIds,
         initializeDashboardUi: initializeDashboardUi,
         utcDayToDate: utcDayToDate
     };
