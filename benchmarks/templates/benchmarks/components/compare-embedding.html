@@ -60,7 +60,10 @@
         <button id="compare-embedding-csv" class="button is-outlined" type="button">Download data as CSV</button>
     </div>
     <p id="compare-embedding-export-status" class="help" role="status" aria-live="polite"></p>
-    <dialog id="compare-pca-info" class="compare-pca-dialog" aria-labelledby="compare-pca-info-title">
+    {# The page loads a Plotly bundle without 3D traces; the dialog loads this one for its 3D plot. #}
+    <dialog id="compare-pca-info" class="compare-pca-dialog" aria-labelledby="compare-pca-info-title"
+            data-plotly-3d-src="https://cdn.plot.ly/plotly-gl3d-3.3.0.min.js"
+            data-plotly-3d-integrity="sha256-lrT1EZ7OogKL0tm4QnE1QFPtPcuLUUVO+Acerp8Kg+4=">
         <div class="compare-analysis-heading">
             <h3 id="compare-pca-info-title" class="subtitle is-5">About PCA</h3>
             <form method="dialog"><button class="button is-small" autofocus>Close</button></form>

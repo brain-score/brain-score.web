@@ -15,7 +15,39 @@
         var info = root.document.getElementById('compare-pca-info');
         var infoPlot = root.document.getElementById('compare-embedding-3d');
         var infoStatus = root.document.getElementById('compare-embedding-3d-status');
-        var infoRenderer = root.CompareCorrelationCore.createScatterRenderer(root.Plotly, infoPlot);
+        var infoRenderer = null;  // made with the 3D Plotly bundle when the dialog first draws
+        var plotly3D = null;
+        // The Plotly instance for the 3D plot. When the dialog names a 3D bundle, load it once in a
+        // script element and keep it apart: window.Plotly stays the page's bundle for the 2D plots.
+        function load3DPlotly() {
+            var src = info.dataset.plotly3dSrc;
+            if (!src) return Promise.resolve(root.Plotly);
+            if (!plotly3D) {
+                plotly3D = new Promise(function (resolve, reject) {
+                    var pagePlotly = root.Plotly;
+                    var script = root.document.createElement('script');
+                    script.src = src;
+                    script.integrity = info.dataset.plotly3dIntegrity || '';
+                    script.crossOrigin = 'anonymous';
+                    script.onload = function () {
+                        var loaded = root.Plotly;
+                        root.Plotly = pagePlotly;
+                        if (loaded && loaded !== pagePlotly) resolve(loaded);
+                        else reject(new Error('The 3D plot library did not load.'));
+                    };
+                    script.onerror = function () {
+                        root.Plotly = pagePlotly;
+                        script.remove();
+                        reject(new Error('Could not load the 3D plot library.'));
+                    };
+                    root.document.head.appendChild(script);
+                }).catch(function (error) {
+                    plotly3D = null;  // the next open of the dialog tries again
+                    throw error;
+                });
+            }
+            return plotly3D;
+        }
         var subset = root.document.getElementById('compare-embedding-subset');
         var analysis = root.document.getElementById('compare-embedding-analysis');
         var analysisStatus = root.document.getElementById('compare-embedding-analysis-status');
@@ -146,11 +178,25 @@
                 return;
             }
             var supports3D = result && !result.error && result.components.length >= 3;
-            infoStatus.textContent = supports3D ? 'Drag to rotate or scroll to zoom.' :
+            var status = supports3D ? 'Drag to rotate or scroll to zoom.' :
                 (result && (result.error || result.componentWarning)) || 'PC3 requires three independent dimensions.';
-            infoRenderer.render(supports3D ? core.buildHigherPlot(result, plotTraces, 3,
-                root.CompareCorrelationCore.scatterLogoImages(logoSource, 'below')) : null).catch(function (error) {
-                infoStatus.textContent = 'Could not render the 3D plot.';
+            var plot = supports3D ? core.buildHigherPlot(result, plotTraces, 3,
+                root.CompareCorrelationCore.scatterLogoImages(logoSource, 'below')) : null;
+            if (!plot && !infoRenderer) {
+                infoStatus.textContent = status;
+                return;
+            }
+            infoStatus.textContent = infoRenderer ? status : 'Loading the 3D view…';
+            var loading = true;
+            load3DPlotly().then(function (plotly) {
+                loading = false;
+                if (!infoRenderer) infoRenderer = root.CompareCorrelationCore.createScatterRenderer(plotly, infoPlot);
+                infoStatus.textContent = status;
+                return infoRenderer.render(plot);
+            }).catch(function (error) {
+                infoStatus.textContent = loading
+                    ? 'Could not load the 3D view. Check the network connection, then open the dialog again.'
+                    : 'Could not render the 3D plot.';
                 root.console.error('3D PCA plot failed:', error);
             });
         }
@@ -308,7 +354,7 @@
         color.addEventListener('change', style);
         subset.addEventListener('change', render);
         info.addEventListener('close', function () {
-            if (!info.open) infoRenderer.render(null).catch(function (error) {
+            if (!info.open && infoRenderer) infoRenderer.render(null).catch(function (error) {
                 root.console.error('Could not clear 3D PCA plot:', error);
             });
         });
