@@ -749,6 +749,11 @@ class BenchmarkEvidenceTests(TestCase):
         self.assertIn("undocumented &rarr; probable", review)
         self.assertIn("dataset_paper, metric_code", review)
         self.assertIn("(other): https://example.org/normalized", review)
+        # The added website proposal source shows its host and its URL, not its hash key.
+        added = review[review.index("data-evidence-added"):]
+        added = added[:added.index("</span>")]
+        self.assertIn("example.org (other): https://example.org/normalized", added)
+        self.assertNotIn("proposal_", added)
         self.assertIn("data-evidence-note", review)
         self.assertIn("<summary>Show the full note</summary>", review)
 
@@ -789,6 +794,71 @@ class BenchmarkEvidenceTests(TestCase):
         evidence = describe_benchmark_changes(entry, updated, [NORMALIZED])[0]["evidence"]
         self.assertEqual((evidence["kept_sources"], evidence["note"], evidence["status_after"]),
                          ([], "", "probable"))
+
+    def test_kept_proposal_source_shows_host_and_url_and_curated_keys_stay(self):
+        from copy import deepcopy
+        from benchmarks.benchmark_metadata.editor import add_benchmark_evidence, describe_benchmark_changes
+
+        entry = deepcopy(self.document["benchmarks"][I2N])
+        first = deepcopy(entry)
+        first["common"]["data_normalized"] = "Yes"
+        add_benchmark_evidence(first, [NORMALIZED], {NORMALIZED},
+                               {"source_kind": "paper", "source_url": "https://www.example.org/first"})
+        second = deepcopy(first)
+        second["common"]["data_normalized"] = "No"
+        add_benchmark_evidence(second, [NORMALIZED], {NORMALIZED},
+                               {"source_kind": "other", "source_url": "https://example.org/second"})
+        evidence = describe_benchmark_changes(first, second, [NORMALIZED])[0]["evidence"]
+        kept = [a for a in first["assertions"] if a["path"] == NORMALIZED][0]["sources"]
+        self.assertEqual(evidence["kept_sources"], kept)  # the keys stay in the data
+        self.assertEqual(evidence["kept_labels"], kept[:-1] + ["example.org (https://www.example.org/first)"])
+        self.assertEqual([(source["label"], source["url"]) for source in evidence["added_sources"]],
+                         [("example.org", "https://example.org/second")])
+        # A curated key is shown as before.
+        curated = describe_benchmark_changes(entry, first, [NORMALIZED])[0]["evidence"]
+        self.assertEqual(curated["kept_labels"], curated["kept_sources"])
+
+
+class ReviewSourceLabelTests(SimpleTestCase):
+    """The review page names a website proposal source by its host and keeps its URL."""
+
+    def test_review_source_label(self):
+        from benchmarks.benchmark_metadata.editor import review_source_label
+
+        key = "proposal_c6d6c59cf51b354a_other"
+        self.assertEqual(review_source_label(key, {"kind": "other", "url": "https://www.mschrimpf.com/a"}),
+                         "mschrimpf.com (https://www.mschrimpf.com/a)")
+        self.assertEqual(review_source_label(key, None), "Website proposal")
+        self.assertEqual(review_source_label(key, {"kind": "other"}), "Website proposal")
+        self.assertEqual(review_source_label("dataset_paper", {"kind": "paper"}), "dataset_paper")
+        self.assertEqual(review_source_label("proposal_document", {"url": "https://x.org"}), "proposal_document")
+
+    def render(self, evidence):
+        from django.template.loader import render_to_string
+
+        change = {"label": "Normalized", "section": "Data", "before": "No", "after": "Yes",
+                  "evidence": dict({"status_before": "none", "status_after": "probable", "note": "",
+                                    "note_short": ""}, **evidence)}
+        return render_to_string("benchmarks/metadata_review.html",
+                                {"draft": {"changes": [change], "reason": "r", "user_id": 1}, "diff": ""})
+
+    def test_template_shows_labels_and_urls(self):
+        key = "proposal_c6d6c59cf51b354a_other"
+        html = self.render({
+            "kept_sources": ["dataset_paper", key],
+            "kept_labels": ["dataset_paper", "mschrimpf.com (https://www.mschrimpf.com/a)"],
+            "added_sources": [{"name": "proposal_0123456789abcdef_paper", "kind": "paper",
+                               "url": "https://huggingface.co/x", "label": "huggingface.co"}]})
+        self.assertIn("dataset_paper, mschrimpf.com (https://www.mschrimpf.com/a)", html)
+        self.assertIn("huggingface.co (paper): https://huggingface.co/x", html)
+        self.assertNotIn("proposal_", html)
+
+    def test_template_of_a_draft_made_before_the_labels_shows_the_keys(self):
+        html = self.render({"kept_sources": ["dataset_paper"],
+                            "added_sources": [{"name": "proposal_0123456789abcdef_paper", "kind": "paper",
+                                               "url": "https://huggingface.co/x"}]})
+        self.assertIn('<span data-evidence-kept>dataset_paper</span>', html)
+        self.assertIn("proposal_0123456789abcdef_paper (paper): https://huggingface.co/x", html)
 
 
 def entry_description(document):
