@@ -8,15 +8,25 @@ Lineage rules (implemented in ``_attach_lineage``):
   a cycle would form. A parent does not need its own catalog record: the
   relationship keeps a human-readable ``base_name`` either way, and shared
   synthetic identifiers (e.g. ``resnet-50``) still group families.
-* **Siblings** — models that share this model's ``base_identifier`` (same
-  parent). Shown under "Related variants".
+* **Siblings** — models of the same domain whose first parent matches this
+  model's first parent. Two ``base_identifier`` values match exactly
+  (case-insensitive). If one or both parents have only a ``base_name``, the
+  parents match on a normalized key (lower case, spaces, hyphens and
+  underscores removed), taken from the identifier when present, else the
+  name. An empty key matches nothing. Shown under "Related variants".
 * **Children** — models whose ``base_identifier`` is this model's identifier
-  (this model *is* their parent). Also shown under "Related variants".
+  (this model *is* their parent). A ``base_name`` never creates a child or an
+  ancestor link. Shown under "Related variants", before siblings.
+* Siblings are ordered by ``difflib`` similarity of their identifier to this
+  model's identifier (highest first), then by display name. This only orders
+  the list; it never adds a model.
 * A model is never its own relative; relationship labels (variant / fine-tuned
   / derived) always describe the related model's link to *its* base.
 """
+import re
 from collections import Counter, defaultdict
 from copy import deepcopy
+from difflib import SequenceMatcher
 
 from benchmarks.metadata_display import confidence_dot, overall_confidence
 
@@ -160,11 +170,21 @@ def _build_metadata(row):
     }
 
 
+def _parent_name_key(value):
+    return re.sub(r'[\s_-]+', '', value.lower())
+
+
 def _attach_lineage(models, relationships, model_keys=None):
     children_by_base = defaultdict(list)
+    # normalized parent key -> [(model key, parent has an identifier)]
+    siblings_by_name = defaultdict(list)
     for model_key, relationship in relationships.items():
-        if relationship['base_identifier']:
-            children_by_base[(model_key[0], relationship['base_identifier'].lower())].append(model_key)
+        base_identifier = relationship['base_identifier']
+        if base_identifier:
+            children_by_base[(model_key[0], base_identifier.lower())].append(model_key)
+        name_key = _parent_name_key(base_identifier or relationship['base_name'] or '')
+        if name_key:
+            siblings_by_name[(model_key[0], name_key)].append((model_key, bool(base_identifier)))
 
     for model_key in models if model_keys is None else model_keys:
         model = models[model_key]
@@ -193,16 +213,28 @@ def _attach_lineage(models, relationships, model_keys=None):
         ancestors.reverse()
 
         # related variants: children (I am their parent) + siblings (same parent)
-        related_keys = set(children_by_base.get((domain, identifier), []))
+        child_keys = set(children_by_base.get((domain, identifier), []))
+        sibling_keys = set()
         own_relationship = relationships.get(model_key)
-        if own_relationship and own_relationship['base_identifier']:
-            related_keys.update(children_by_base[(domain, own_relationship['base_identifier'].lower())])
-        related_keys.discard(model_key)
+        if own_relationship:
+            own_base = own_relationship['base_identifier']
+            if own_base:
+                sibling_keys.update(children_by_base.get((domain, own_base.lower()), []))
+            name_key = _parent_name_key(own_base or own_relationship['base_name'] or '')
+            sibling_keys.update(key for key, has_identifier in siblings_by_name.get((domain, name_key), [])
+                                if not (own_base and has_identifier))
+        child_keys.discard(model_key)
+        sibling_keys -= child_keys | {model_key}
+
+        def by_name(key):
+            return models[key]['display_name'].casefold(), models[key]['identifier']
+
+        def by_similarity(key):
+            ratio = SequenceMatcher(None, identifier, models[key]['identifier'].lower()).ratio()
+            return (-ratio,) + by_name(key)
 
         related = []
-        for related_key in sorted(
-                related_keys,
-                key=lambda key: (models[key]['display_name'].casefold(), models[key]['identifier'])):
+        for related_key in sorted(child_keys, key=by_name) + sorted(sibling_keys, key=by_similarity):
             related_model = models[related_key]
             relationship = relationships[related_key]
             related.append({

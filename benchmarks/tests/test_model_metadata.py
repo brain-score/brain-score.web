@@ -301,6 +301,18 @@ class MetadataTests(TestCase):
         linked = repository.with_model_card_ids(card, {'EXTERNAL': 12, 'test-parent': 13})
         self.assertEqual(linked['lineage']['ancestors'][0]['model_card_id'], 12)
 
+    def test_lineage_name_only_siblings_from_database(self):
+        for name, base_identifier, base_name in [('test-ln-a', None, 'Test-LN Parent'),
+                                                 ('test-ln-b', None, 'test_ln parent'),
+                                                 ('test-ln-c', 'test-ln-parent', 'Parent')]:
+            record = ModelMetadataRecord.objects.create(domain='vision', identifier=name, display_name=name)
+            ModelMetadataRelationship.objects.create(
+                record=record, ordinal=0, base_identifier=base_identifier, base_name=base_name,
+                relationship='variant_of')
+        card = repository.get_model_metadata('vision', 'test-ln-a')
+        related = [row['identifier'] for row in card['lineage']['related_models']]
+        self.assertEqual(sorted(related), ['test-ln-b', 'test-ln-c'])
+
     def test_complete_page_preserves_original_metadata_layout(self):
         model = SimpleNamespace(name='resnet-50-robust', domain='vision', public=True,
                                 model_id=1, id=1, user=None, submitter=None, scores=[],
@@ -701,3 +713,63 @@ class LicenseLabelTests(SimpleTestCase):
         self.assertEqual(labels[0]['scope'], 'Code license')
         self.assertFalse(labels[0]['uncertain'])
         self.assertTrue(license_labels('Submission code: MIT (assumed)')[0]['uncertain'])
+
+
+class LineageSiblingTests(SimpleTestCase):
+    """Sibling grouping by parent identifier, or by normalized parent name."""
+
+    def lineage(self, parents, identifier):
+        models, relationships = {}, {}
+        for name, base_identifier, base_name in parents:
+            key = ('vision', name.lower())
+            models[key] = {'identifier': name, 'display_name': name}
+            if base_identifier is not None or base_name is not None:
+                relationships[key] = {'base_identifier': base_identifier or '',
+                                      'base_name': base_name or '', 'relationship': 'variant_of'}
+        repository._attach_lineage(models, relationships)
+        self.models = models
+        return models[('vision', identifier.lower())]['lineage']
+
+    def related(self, parents, identifier):
+        return [row['identifier'] for row in self.lineage(parents, identifier)['related_models']]
+
+    def test_identifiers_match_exactly_not_by_normalized_form(self):
+        parents = [('a', 'resnet-50', 'ResNet-50'), ('b', 'RESNET-50', 'x'), ('c', 'resnet_50', 'ResNet-50')]
+        self.assertEqual(self.related(parents, 'a'), ['b'])
+        self.assertEqual(self.related(parents, 'c'), [])
+
+    def test_name_only_parents_join_by_normalized_name(self):
+        parents = [('a', None, 'ResNet-50'), ('b', None, 'resnet 50'), ('c', 'resnet-50', 'Other'),
+                   ('d', None, 'ResNet-101'), ('e', None, 'ResNet-50 SimCLR (Chen 2020)'),
+                   ('f', None, 'ShuffleNetV2 x1.0'), ('g', None, 'shufflenet_v2 x10'),
+                   ('h', None, ' - '), ('i', None, '_')]
+        self.assertEqual(sorted(self.related(parents, 'a')), ['b', 'c'])
+        self.assertEqual(sorted(self.related(parents, 'c')), ['a', 'b'])
+        self.assertEqual(self.related(parents, 'd'), [])
+        self.assertEqual(self.related(parents, 'e'), [])
+        self.assertEqual(self.related(parents, 'f'), [])
+        self.assertEqual(self.related(parents, 'h'), [])
+
+    def test_siblings_are_symmetric(self):
+        parents = [('a', None, 'ResNet-50'), ('b', 'resnet-50', ''), ('c', 'RESNET_50', ''),
+                   ('d', None, 'resnet 50'), ('e', 'Resnet-50', '')]
+        for name, *_ in parents:
+            for other in self.related(parents, name):
+                self.assertIn(name, self.related(parents, other), (name, other))
+        self.assertNotIn('c', self.related(parents, 'b'))
+        self.assertIn('c', self.related(parents, 'a'))
+
+    def test_parent_name_creates_no_child_or_ancestor_link(self):
+        parents = [('resnet-50', None, None), ('a', None, 'ResNet-50'), ('b', None, 'resnet-50')]
+        lineage = self.lineage(parents, 'a')
+        self.assertEqual(lineage['ancestors'], [
+            {'identifier': '', 'display_name': 'ResNet-50', 'has_metadata': False}])
+        self.assertEqual(self.models[('vision', 'resnet-50')]['lineage']['related_models'], [])
+        self.assertEqual(self.related(parents, 'a'), ['b'])
+
+    def test_children_first_then_siblings_by_identifier_similarity(self):
+        parents = [('resnet-50-robust', 'resnet-50', ''), ('zz-child', 'resnet-50-robust', ''),
+                   ('aa-child', 'resnet-50-robust', ''), ('alexnet', None, 'ResNet 50'),
+                   ('resnet-50-robust-v2', None, 'ResNet-50'), ('resnet-50-ssl', 'resnet-50', '')]
+        self.assertEqual(self.related(parents, 'resnet-50-robust'), [
+            'aa-child', 'zz-child', 'resnet-50-robust-v2', 'resnet-50-ssl', 'alexnet'])
