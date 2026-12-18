@@ -14,6 +14,7 @@ from django.template.loader import render_to_string
 from django.test import SimpleTestCase, override_settings
 
 from benchmarks import utils
+from benchmarks.tests.home_cache_fakes import FakeHomeCache
 from benchmarks.utils import TESTIMONIAL_QUOTE_LIMIT, load_testimonials
 
 
@@ -251,10 +252,11 @@ class HomepageQuotesTests(TestimonialFileMixin, SimpleTestCase):
     """GET / with the ORM and the cache replaced, as in test_landing.HomepageDataTests."""
 
     def get_home(self, database_error=False):
-        with patch("benchmarks.views.landing.cache") as cache, \
+        with FakeHomeCache() as cache, \
+                patch("benchmarks.views.landing.current_public_models", return_value={}), \
+                patch("benchmarks.views.landing.build_activity", return_value={}), \
                 patch("benchmarks.views.landing.FinalModelContext") as model_context, \
                 patch("benchmarks.views.landing.FinalBenchmarkContext") as benchmark_context:
-            cache.get.return_value = None
             if database_error:
                 model_context.objects.filter.side_effect = DatabaseError("unavailable")
             else:
@@ -262,7 +264,7 @@ class HomepageQuotesTests(TestimonialFileMixin, SimpleTestCase):
                 benchmark_context.objects.filter.return_value.values_list.return_value = []
                 benchmark_context.objects.filter.return_value.count.return_value = 0
             response = self.client.get("/")
-            self.cached = cache.set.call_args[0][1] if cache.set.called else None
+            self.cached = cache.written
         return response
 
     def test_the_empty_file_shows_no_section(self):
@@ -300,9 +302,8 @@ class HomepageQuotesTests(TestimonialFileMixin, SimpleTestCase):
         cached = {"quotes": [{"quote": "Cached sample quote.", "name": "Sample Researcher",
                               "institution": "Example University", "role": None,
                               "photo": None, "link": None, "initials": "SR"}]}
-        with patch("benchmarks.views.landing.cache") as cache, \
+        with FakeHomeCache(cached=cached), \
                 patch("benchmarks.views.landing.load_testimonials") as loader:
-            cache.get.return_value = cached
             response = self.client.get("/")
         loader.assert_not_called()
         self.assertContains(response, "Cached sample quote.")
@@ -412,20 +413,20 @@ class BadContentHomepageTests(TestimonialFileMixin, SimpleTestCase):
     """GET / stays HTTP 200 for any content of testimonials.yaml, cold and from the cache."""
 
     def cold(self):
-        with patch("benchmarks.views.landing.cache") as cache, \
+        with FakeHomeCache() as cache, \
+                patch("benchmarks.views.landing.current_public_models", return_value={}), \
+                patch("benchmarks.views.landing.build_activity", return_value={}), \
                 patch("benchmarks.views.landing.FinalModelContext") as model_context, \
                 patch("benchmarks.views.landing.FinalBenchmarkContext") as benchmark_context:
-            cache.get.return_value = None
             model_context.objects.filter.return_value.order_by.return_value = []
             benchmark_context.objects.filter.return_value.values_list.return_value = []
             benchmark_context.objects.filter.return_value.count.return_value = 0
             response = self.client.get("/")
-            cached = cache.set.call_args[0][1] if cache.set.called else None
+            cached = cache.written
         return response, cached
 
     def from_cache(self, quotes):
-        with patch("benchmarks.views.landing.cache") as cache:
-            cache.get.return_value = {"quotes": quotes}
+        with FakeHomeCache(cached={"quotes": quotes}):
             return self.client.get("/")
 
     def test_lone_surrogates_in_each_field_on_a_cold_request(self):

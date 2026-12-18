@@ -1,5 +1,6 @@
 import math
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -7,6 +8,8 @@ from unittest.mock import patch
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase, override_settings
 
+from benchmarks.public_names import public_display_name
+from benchmarks.tests.home_cache_fakes import FakeHomeCache
 from benchmarks.views.landing import PCA_BENCHMARKS, build_benchmark_space
 
 
@@ -122,13 +125,15 @@ class HomePartialTests(SimpleTestCase):
 
     def test_optional_partials_render_nothing_while_their_keys_are_empty(self):
         for name in OPTIONAL_PARTIALS:
-            for context in ({}, {"new_this_month": [], "quotes": [], "blog_posts": []}):
+            for context in ({}, {"new_this_month": {}, "quotes": [], "blog_posts": []}):
                 with self.subTest(partial=name, context=context):
                     self.assertEqual(render_to_string(f"benchmarks/home/{name}.html", context).strip(), "")
 
     def test_optional_partials_render_their_items(self):
         html = render_to_string("benchmarks/home/_home_new_this_month.html", {
-            "new_this_month": [{"kind": "benchmark", "name": "Example2026", "url": "/b/", "date": None}]})
+            "new_this_month": {"title": "New this month", "models": [], "contributors": [],
+                               "contributors_hidden": 0, "total": 1,
+                               "benchmarks": [{"name": "Example2026", "url": "/b/", "date": None}]}})
         self.assertIn("Example2026", html)
         html = render_to_string("benchmarks/home/_home_quotes.html", {
             "quotes": [{"quote": "Useful.", "name": "A Researcher", "institution": None,
@@ -185,23 +190,31 @@ def _homepage_model(model_id, display_name, email=None, scores=None):
     return SimpleNamespace(
         model_id=model_id, name=f"homepage-model-{model_id}", rank=model_id,
         scores=[{"benchmark_type_id": "average_vision", "score_ceiled": 0.5}] if scores is None else scores,
-        submitter=submitter, timestamp=None,
+        submitter=submitter, timestamp=datetime(2026, 1, 28 - model_id, tzinfo=timezone.utc),  # newest first
     )
+
+
+def _current(models):
+    """The current_public_models map for these rows: all public, the current name passed
+    through public_display_name with the current email, as the real query does."""
+    return {model.model_id: (100 + model.model_id, public_display_name(
+        model.submitter.get("display_name"), model.submitter.get("email"))) for model in models}
 
 
 class HomepageDataTests(SimpleTestCase):
     """The real landing_context() through GET /, with the ORM and the cache replaced."""
 
     def get_home(self, models):
-        with patch("benchmarks.views.landing.cache") as cache, \
+        with FakeHomeCache() as cache, \
+                patch("benchmarks.views.landing.current_public_models", return_value=_current(models)), \
+                patch("benchmarks.views.landing.build_activity", return_value={}), \
                 patch("benchmarks.views.landing.FinalModelContext") as model_context, \
                 patch("benchmarks.views.landing.FinalBenchmarkContext") as benchmark_context:
-            cache.get.return_value = None
             model_context.objects.filter.return_value.order_by.return_value = models
             benchmark_context.objects.filter.return_value.values_list.return_value = []
             benchmark_context.objects.filter.return_value.count.return_value = 0
             response = self.client.get("/")
-            self.cached = cache.set.call_args[0][1] if cache.set.called else None
+            self.cached = cache.written
         return response
 
     @override_settings(DEBUG=False)
@@ -264,15 +277,20 @@ class HomepageDataTests(SimpleTestCase):
         self.assertEqual(self.cached["leaderboard_models"][0]["initials"], "AD")
 
     def test_summaries_use_a_new_cache_key(self):
-        with patch("benchmarks.views.landing.cache") as cache, \
+        from benchmarks.home_cache import payload_key
+        self.assertEqual(payload_key("abc"), "landing_dashboard_data_v10:abc")
+        with patch("benchmarks.views.landing.read_generation", return_value=(True, "abc")), \
+                patch("benchmarks.views.landing.read_payload", return_value=(True, None)) as read, \
+                patch("benchmarks.views.landing.write_payload", return_value=True) as write, \
+                patch("benchmarks.views.landing.current_public_models", return_value={}), \
+                patch("benchmarks.views.landing.build_activity", return_value={}), \
                 patch("benchmarks.views.landing.FinalModelContext") as model_context, \
                 patch("benchmarks.views.landing.FinalBenchmarkContext"):
-            cache.get.return_value = None
             model_context.objects.filter.return_value.order_by.return_value = []
             from benchmarks.views.landing import landing_context
             landing_context()
-        self.assertEqual(cache.get.call_args[0][0], "landing_dashboard_data_v9")
-        self.assertEqual(cache.set.call_args[0][0], "landing_dashboard_data_v9")
+        self.assertEqual(read.call_args[0][0], "abc")
+        self.assertEqual(write.call_args[0][0], "abc")
 
 
 class BenchmarkTotalTests(SimpleTestCase):
@@ -291,9 +309,9 @@ class BenchmarkTotalTests(SimpleTestCase):
     def test_database_fallback_reports_zero(self):
         from django.db import DatabaseError
         from benchmarks.views.landing import landing_context
-        with patch("benchmarks.views.landing.cache") as cache, \
+        with FakeHomeCache(), \
+                patch("benchmarks.views.landing.current_public_models", return_value={}), \
                 patch("benchmarks.views.landing.FinalModelContext") as model_context:
-            cache.get.return_value = None
             model_context.objects.filter.side_effect = DatabaseError("unavailable")
             context = landing_context()
         self.assertEqual(context["benchmark_space"]["benchmark_total"], 0)

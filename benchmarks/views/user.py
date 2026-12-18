@@ -19,6 +19,7 @@ from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.views import View
 from benchmarks.forms import SignupForm, LoginForm, UploadFileForm
+from benchmarks.home_cache import invalidate_landing_cache
 from benchmarks.models import Model, BenchmarkInstance, BenchmarkType, FileUploadTracker
 from benchmarks.ratelimit import DAILY_LIMIT, check_and_record_upload, get_recent_upload_count
 from benchmarks.tokens import account_activation_token
@@ -933,7 +934,8 @@ class PublicAjax(View):
         verify_user_model_access(user=request.user, model=model)
         model.public = public
         model.save(update_fields=['public'])
-        
+        invalidate_landing_cache()
+
         return JsonResponse("success", safe=False)
 
 
