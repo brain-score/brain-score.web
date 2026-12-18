@@ -157,3 +157,8 @@ $site-narrow: 768px
     background: var(--c-white-a90)
     color: var(--c-sky-34)
     font-size: var(--fs-25)
+
+  // a long word (the account address in the profile greeting) breaks instead of making
+  // the page scroll sideways
+  .app-shell-page h3.benefits_heading
+    overflow-wrap: anywhere
