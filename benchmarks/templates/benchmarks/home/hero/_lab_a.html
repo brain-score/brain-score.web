@@ -1,0 +1,10 @@
+{% comment %}Lab hero "a", overlay: the predicted map (blue) starts beside the network, slides onto the recorded map (green)
+on the head, the dots that agree glow, and the ring fills to the agreement. Included by hero/_lab.html.{% endcomment %}
+        <path class="hero-wire" d="M152 180L184 244M152 225L182 250M152 270L184 256"/>
+        <circle class="hero-lens" cx="510" cy="122" r="118"/>
+        <g class="hero-map hero-map--model">{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
+        <g class="hero-map hero-map--brain">{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
+        <g class="hero-map hero-map--match">{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
+        <circle class="hero-ring" cx="510" cy="122" r="118"/>
+        <circle class="hero-ring hero-ring--level" pathLength="100" cx="510" cy="122" r="118" transform="rotate(-90 510 122)"/>
+        <text class="hero-label hero-label--model" x="232" y="304" text-anchor="middle">predicted</text>

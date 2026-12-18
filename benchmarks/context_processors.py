@@ -43,8 +43,9 @@ def benchmark_tutorials(request):
 # [data-design="<name>"] (static/benchmarks/css/_design_tokens.sass) plus an optional
 # layout file (static/benchmarks/css/designs/_<name>.sass) and an optional hero graphic
 # (templates/benchmarks/home/hero/_<name>.html, included by home/_home_hero.html). Add a
-# name here only when its stylesheet exists.
-DESIGNS = ("dashboard", "editorial", "lab")
+# name here only when its stylesheet exists. The direction "lab" has a dark and a light
+# mode: data-mode on <html>, set in the browser (templates/benchmarks/landing_page.html).
+DESIGNS = ("dashboard", "lab")
 # The value of data-design when no direction is active. It is not a direction: no skin
 # selector matches it, so the page is the default look and loads no direction script.
 DEFAULT_DESIGN = "default"
@@ -63,6 +64,22 @@ def design_name(request):
     return DEFAULT_DESIGN
 
 
+# Hero graphics of the direction "lab" (templates/benchmarks/home/hero/_lab_<variant>.html):
+# "a" lays the predicted activity over the recorded activity, "b" sweeps it over as a front.
+HERO_VARIANTS = ("a", "b")
+DEFAULT_HERO = "a"
+
+
+def hero_variant(request, design):
+    """The hero graphic for this request: ``?hero=<variant>`` while the direction "lab" is
+    active (so only with the design switch on); in every other case DEFAULT_HERO."""
+    choice = request.GET.get("hero") if request is not None else None
+    if design == "lab" and choice in HERO_VARIANTS:
+        return choice
+    return DEFAULT_HERO
+
+
 def site_design(request):
     name = design_name(request)
-    return {"site_design": name, "site_design_active": name != DEFAULT_DESIGN}
+    return {"site_design": name, "site_design_active": name != DEFAULT_DESIGN,
+            "site_hero": hero_variant(request, name)}

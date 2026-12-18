@@ -184,12 +184,17 @@ class DesignSwitchTests(SimpleTestCase):
     def test_unknown_name_falls_back_to_the_default(self, _):
         self.assertEqual(self._design("?design=nope"), "default")
         self.assertEqual(self._design("?design=stub"), "default")
+        self.assertEqual(self._design("?design=editorial"), "default")
         self.assertEqual(self._design("?design=default"), "default")
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
     def test_no_parameter_gives_the_default_with_the_switch_on(self, _):
         self.assertEqual(self._design(""), "default")
         self.assertEqual(self._design("?design="), "default")
+
+
+# What the direction "lab" adds for its two modes; no other page may hold one of these.
+MODE_PARTS = ("data-mode", "brainscore-lab-mode", "landing-mode-toggle")
 
 
 @patch("benchmarks.views.landing.landing_context", return_value={})
@@ -201,9 +206,9 @@ class DesignDirectionTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         return response.content.decode()
 
-    def test_three_directions_are_registered(self, _):
+    def test_two_directions_are_registered(self, _):
         from benchmarks.context_processors import DEFAULT_DESIGN, DESIGNS
-        self.assertEqual(DESIGNS, ("dashboard", "editorial", "lab"))
+        self.assertEqual(DESIGNS, ("dashboard", "lab"))
         self.assertEqual(DEFAULT_DESIGN, "default")
         self.assertNotIn(DEFAULT_DESIGN, DESIGNS)
 
@@ -223,8 +228,8 @@ class DesignDirectionTests(SimpleTestCase):
                 self.assertIn(f'@import "designs/{name}"', main)
         self.assertLess(main.index('@import "app-shell"'), main.index('@import "designs/'))
         for path in (TEMPLATES / "hero").glob("*.html"):
-            with self.subTest(graphic=path.name):
-                self.assertIn(path.stem.lstrip("_"), DESIGNS)
+            with self.subTest(graphic=path.name):  # _<direction>.html or _<direction>_<variant>.html
+                self.assertIn(path.stem.lstrip("_").split("_")[0], DESIGNS)
                 self.assertNotIn("style=", path.read_text())
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
@@ -238,6 +243,8 @@ class DesignDirectionTests(SimpleTestCase):
                 self.assertEqual(home.count("home-motion.js"), 1)
                 if name != "dashboard":
                     self.assertIn(f"landing-hero__graphic--{name}", home)
+                else:
+                    self.assertNotIn("landing-hero__graphic", home)
                 shell = self._html(f"/faq/?design={name}")
                 self.assertIn(f'data-design="{name}"', shell)
                 self.assertIn("app-shell-page", shell)
@@ -247,14 +254,16 @@ class DesignDirectionTests(SimpleTestCase):
         self.assertEqual(re.findall(r'data-design="([^"]*)"', html), ["default"])
         self.assertNotIn("home-motion.js", html)
         self.assertNotIn("landing-hero__graphic", html)
+        for part in MODE_PARTS:  # no mode attribute, no mode script, no mode button
+            self.assertNotIn(part, html)
         if homepage:
             self.assertIn("landing-hero__art", html)
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
     def test_unknown_or_absent_name_renders_the_default_look(self, _):
-        for path in ("/", "/?design=nope", "/?design=default"):
+        for path in ("/", "/?design=nope", "/?design=default", "/?design=editorial"):
             self._assert_default_look(path, homepage=True)
-        for path in ("/faq/", "/faq/?design=nope"):
+        for path in ("/faq/", "/faq/?design=nope", "/faq/?design=editorial"):
             self._assert_default_look(path, homepage=False)
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
@@ -264,16 +273,74 @@ class DesignDirectionTests(SimpleTestCase):
         for name in DESIGNS:
             with self.subTest(direction=name):
                 self._assert_default_look(f"/?design={name}", homepage=True)
+                self._assert_default_look(f"/?design={name}&hero=b", homepage=True)
                 self._assert_default_look(f"/faq/?design={name}", homepage=False)
 
     @override_settings(DEBUG=True, HOME_DESIGN_SWITCH=False)
     def test_debug_without_a_name_renders_the_default_look(self, _):
         self._assert_default_look("/", homepage=True)
 
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
+    def test_the_mode_exists_only_on_the_lab_homepage(self, _):
+        home = self._html("/?design=lab")
+        # the browser sets the mode: the server writes no data-mode attribute
+        self.assertEqual(re.findall(r"<html[^>]*>", home), ['<html lang="en" data-design="lab">'])
+        self.assertEqual(home.count("<script>"), home.count("</script>") - home.count("<script "))
+        self.assertEqual(home.count("localStorage.getItem('brainscore-lab-mode')"), 1)
+        self.assertEqual(home.count("setAttribute('data-mode', mode)"), 1)
+        # before the stylesheet, so the first paint has the mode
+        self.assertLess(home.index("brainscore-lab-mode"), home.index("main.sass"))
+        self.assertEqual(len(re.findall(r'<button class="landing-mode-toggle"[^>]* hidden>', home)), 1)
+        for path in ("/?design=dashboard", "/faq/?design=lab", "/?design=nope"):
+            with self.subTest(path=path):
+                html = self._html(path)
+                for part in MODE_PARTS:
+                    self.assertNotIn(part, html)
+
+    def test_the_mode_has_one_storage_key_and_one_stylesheet(self, _):
+        script = (CSS.parent / "js" / "home-motion.js").read_text()
+        self.assertIn("var MODE_KEY = 'brainscore-lab-mode';", script)
+        self.assertIn("'brainscore-lab-mode'", (TEMPLATES.parent / "landing_page.html").read_text())
+        lab = (CSS / "designs" / "_lab.sass").read_text()
+        self.assertIn('[data-design="lab"][data-mode="dark"]', lab)
+        # without script the system setting selects the mode
+        self.assertRegex(lab, r'@media \(prefers-color-scheme: dark\)\n  \[data-design="lab"\]:not\(\[data-mode\]\)')
+        for path in CSS.rglob("*.sass"):
+            if path.name not in ("_lab.sass", "_lab_hero.sass"):
+                with self.subTest(stylesheet=path.name):
+                    self.assertNotIn("data-mode", path.read_text())
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
+    def test_the_hero_parameter_selects_a_lab_graphic(self, _):
+        from benchmarks.context_processors import DEFAULT_HERO, HERO_VARIANTS
+        self.assertEqual((HERO_VARIANTS, DEFAULT_HERO), (("a", "b"), "a"))
+        for query, variant in (("", "a"), ("&hero=a", "a"), ("&hero=b", "b"), ("&hero=c", "a"), ("&hero=", "a")):
+            with self.subTest(query=query):
+                home = self._html("/?design=lab" + query)
+                self.assertEqual(re.findall(r"landing-hero__graphic--lab-(\w+)", home), [variant])
+                self.assertEqual(home.count("<svg viewBox="), 1)
+        self.assertNotIn("landing-hero__graphic", self._html("/?design=dashboard&hero=b"))
+        for variant in HERO_VARIANTS:
+            self.assertTrue((TEMPLATES / "hero" / f"_lab_{variant}.html").is_file())
+
+    def test_each_cell_of_the_lab_graphic_has_its_dots_and_its_levels(self, _):
+        shared = (TEMPLATES / "hero" / "_lab.html").read_text()
+        dots = re.findall(r'<path id="hero-cell-(\w)" d="[^"]+"/>', shared)
+        levels = re.findall(r"@include lab-cell\((\w), ", (CSS / "designs" / "_lab_hero.sass").read_text())
+        self.assertEqual(dots, levels)
+        self.assertGreater(len(dots), 0)
+        for variant in ("a", "b"):
+            layers = re.findall(r'{% for cell in "(\w+)" %}', (TEMPLATES / "hero" / f"_lab_{variant}.html").read_text())
+            self.assertEqual(layers, ["".join(dots)] * 3)
+
     def test_the_pause_rule_is_the_last_animation_rule_of_lab(self, _):
         lab = (CSS / "designs" / "_lab.sass").read_text()
         rules = lab.split("@media (prefers-reduced-motion: reduce)")[0]
         self.assertGreater(rules.index("animation-play-state: paused"), rules.rindex("animation: "))
+        # the hero graphic has its own file: it comes first and holds no play state
+        main = (CSS / "main.sass").read_text()
+        self.assertLess(main.index('@import "designs/lab_hero"'), main.index('@import "designs/lab"'))
+        self.assertNotIn("animation-play-state", (CSS / "designs" / "_lab_hero.sass").read_text())
         script = (CSS.parent / "js" / "home-motion.js").read_text()
         self.assertIn(".landing-dashboard__intro, .landing-opening, .home-quotes", script)
 

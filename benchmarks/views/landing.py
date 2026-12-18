@@ -49,7 +49,7 @@ _home_quotes            optional. quotes: list[dict(quote: str, name: str,
                             when it is false the file is not read and quotes is [].
                             Never in the shared landing cache: read on every request,
                             cache hit or miss, through the per-process memo of
-                            load_testimonials (keyed by file path, mtime and size)
+                            load_testimonials (keyed by a SHA-256 digest of the file content)
 _home_blog              optional. blog_posts: list[dict(title: str, url: str,
                             date: date | None, summary: str | None)]
 _home_participate       none
