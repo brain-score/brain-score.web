@@ -188,6 +188,10 @@ class DesignSwitchTests(SimpleTestCase):
         self.assertEqual(self._design("?design="), "default")
 
 
+# What the direction "lab" adds for its two modes; no other page may hold one of these.
+MODE_PARTS = ("data-mode", "brainscore-lab-mode", "landing-mode-toggle")
+
+
 @patch("benchmarks.views.landing.landing_context", return_value={})
 class DesignDirectionTests(SimpleTestCase):
     """Each registered direction: its files exist, and the homepage and a shell page render."""
@@ -234,6 +238,8 @@ class DesignDirectionTests(SimpleTestCase):
                 self.assertEqual(home.count("home-motion.js"), 1)
                 if name != "dashboard":
                     self.assertIn(f"landing-hero__graphic--{name}", home)
+                else:
+                    self.assertNotIn("landing-hero__graphic", home)
                 shell = self._html(f"/faq/?design={name}")
                 self.assertIn(f'data-design="{name}"', shell)
                 self.assertIn("app-shell-page", shell)
@@ -243,6 +249,8 @@ class DesignDirectionTests(SimpleTestCase):
         self.assertEqual(re.findall(r'data-design="([^"]*)"', html), ["default"])
         self.assertNotIn("home-motion.js", html)
         self.assertNotIn("landing-hero__graphic", html)
+        for part in MODE_PARTS:  # no mode attribute, no mode script, no mode button
+            self.assertNotIn(part, html)
         if homepage:
             self.assertIn("landing-hero__art", html)
 
@@ -265,6 +273,36 @@ class DesignDirectionTests(SimpleTestCase):
     @override_settings(DEBUG=True, HOME_DESIGN_SWITCH=False)
     def test_debug_without_a_name_renders_the_default_look(self, _):
         self._assert_default_look("/", homepage=True)
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
+    def test_the_mode_exists_only_on_the_lab_homepage(self, _):
+        home = self._html("/?design=lab")
+        # the browser sets the mode: the server writes no data-mode attribute
+        self.assertEqual(re.findall(r"<html[^>]*>", home), ['<html lang="en" data-design="lab">'])
+        self.assertEqual(home.count("<script>"), home.count("</script>") - home.count("<script "))
+        self.assertEqual(home.count("localStorage.getItem('brainscore-lab-mode')"), 1)
+        self.assertEqual(home.count("setAttribute('data-mode', mode)"), 1)
+        # before the stylesheet, so the first paint has the mode
+        self.assertLess(home.index("brainscore-lab-mode"), home.index("main.sass"))
+        self.assertEqual(len(re.findall(r'<button class="landing-mode-toggle"[^>]* hidden>', home)), 1)
+        for path in ("/?design=dashboard", "/faq/?design=lab", "/?design=nope"):
+            with self.subTest(path=path):
+                html = self._html(path)
+                for part in MODE_PARTS:
+                    self.assertNotIn(part, html)
+
+    def test_the_mode_has_one_storage_key_and_one_stylesheet(self, _):
+        script = (CSS.parent / "js" / "home-motion.js").read_text()
+        self.assertIn("var MODE_KEY = 'brainscore-lab-mode';", script)
+        self.assertIn("'brainscore-lab-mode'", (TEMPLATES.parent / "landing_page.html").read_text())
+        lab = (CSS / "designs" / "_lab.sass").read_text()
+        self.assertIn('[data-design="lab"][data-mode="dark"]', lab)
+        # without script the system setting selects the mode
+        self.assertRegex(lab, r'@media \(prefers-color-scheme: dark\)\n  \[data-design="lab"\]:not\(\[data-mode\]\)')
+        for path in CSS.rglob("*.sass"):
+            if path.name != "_lab.sass":
+                with self.subTest(stylesheet=path.name):
+                    self.assertNotIn("data-mode", path.read_text())
 
     def test_the_pause_rule_is_the_last_animation_rule_of_lab(self, _):
         lab = (CSS / "designs" / "_lab.sass").read_text()

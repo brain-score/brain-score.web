@@ -27,6 +27,7 @@
   --c-white-a35: rgba(255,255,255,0.35)
   --c-white-a45: rgba(255,255,255,0.45)
   --c-white-a46: rgba(255,255,255,0.46)
+  --c-white-a60: rgba(255,255,255,0.6)
   --c-white-a74: rgba(255,255,255,0.74)
   --c-white-a84: rgba(255,255,255,0.84)
   --c-white-a88: rgba(255,255,255,0.88)
@@ -113,6 +114,7 @@
   --c-teal-11b: #062d32
   --c-teal-13: #073b36
   --c-teal-15: #083b42
+  --c-teal-15-a20: rgba(8,59,66,0.2)
   --c-teal-16: #0a4a48
   --c-teal-19: #0b5254
   --c-teal-19b: #0b4e56
@@ -120,6 +122,9 @@
   --c-teal-67: #9cb8b5
   --c-teal-77: #b9d1ce
   --c-teal-8: #061f21
+  --c-teal-8-a45: rgba(6,31,33,0.45)
+  --c-teal-8-a72: rgba(6,31,33,0.72)
+  --c-teal-8-a88: rgba(6,31,33,0.88)
   --c-teal-83: #b8eaf1
   --c-sky-11-a08: rgba(0,27,54,0.08)
   --c-sky-19: #203442
@@ -162,7 +167,9 @@
   --c-sky-83: #b9dfec
   --c-sky-87-a96: rgba(199,236,247,0.96)
   --c-blue-45: #3f67a7
+  --c-blue-80: #b6cbf2
   --c-violet-43: #75508c
+  --c-violet-82: #dcc6ea
 
   // ---------- type ----------
   --font-sans: "Open Sans", sans-serif
@@ -308,6 +315,12 @@
   --surface-space-legend-scale: linear-gradient(90deg, var(--brand-blue), var(--c-green-56), var(--c-green-32))
   --surface-participate: linear-gradient(125deg, var(--c-teal-13) 0%, var(--c-teal-19) 54%, var(--c-sky-29) 100%)
   --surface-footer: linear-gradient(110deg, var(--c-green-46), var(--c-sky-50b))
+  // parts that a direction with a dark mode restyles: the top bar, its menu on a phone, a
+  // raised control (a pressed switch, an icon button) and the text of a filled button
+  --surface-nav: var(--c-white-a90)
+  --surface-nav-menu: var(--c-white)
+  --surface-raised: var(--c-white)
+  --button-ink: var(--c-white)
   --surface-shell-app-shell-page: radial-gradient(circle at 9% 4%, var(--c-green-52-a08), transparent 26rem), radial-gradient(circle at 92% 25%, var(--c-sky-57-a07), transparent 30rem), var(--c-gray-99)
   --surface-shell-gradient-before: linear-gradient(90deg, var(--brand-blue), var(--brand-green))
   --surface-shell-gradient-after: radial-gradient(circle, var(--c-sky-57-a12), transparent 68%)

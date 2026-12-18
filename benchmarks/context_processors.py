@@ -43,7 +43,8 @@ def benchmark_tutorials(request):
 # [data-design="<name>"] (static/benchmarks/css/_design_tokens.sass) plus an optional
 # layout file (static/benchmarks/css/designs/_<name>.sass) and an optional hero graphic
 # (templates/benchmarks/home/hero/_<name>.html, included by home/_home_hero.html). Add a
-# name here only when its stylesheet exists.
+# name here only when its stylesheet exists. The direction "lab" has a dark and a light
+# mode: data-mode on <html>, set in the browser (templates/benchmarks/landing_page.html).
 DESIGNS = ("dashboard", "lab")
 # The value of data-design when no direction is active. It is not a direction: no skin
 # selector matches it, so the page is the default look and loads no direction script.
