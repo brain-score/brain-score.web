@@ -3,7 +3,7 @@
 // button and the backdrop are not shown on wider screens, so those pages do not change.
 $site-narrow: 768px
 
-.site-topbar, .site-drawer-close, .site-drawer-backdrop
+.site-topbar, .site-drawer-close, .site-drawer-backdrop, .narrow-screen-note
   display: none
 
 @media (max-width: $site-narrow)
@@ -146,3 +146,14 @@ $site-narrow: 768px
   .app-shell-page .social-icons a, .app-shell-page .frame-container > .social-icons a
     width: 44px
     height: 44px
+
+  // a page that keeps its desktop layout on a phone says so (components/narrow-screen-note.html)
+  .narrow-screen-note
+    display: block
+    margin: 0 0 var(--sp-18)
+    padding: var(--sp-11) var(--sp-17)
+    border: 1px solid var(--c-gray-87d)
+    border-radius: var(--radius-5)
+    background: var(--c-white-a90)
+    color: var(--c-sky-34)
+    font-size: var(--fs-25)
