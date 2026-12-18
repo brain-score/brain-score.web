@@ -410,6 +410,9 @@ def refresh_cache(request: HttpRequest, domain: str = "vision") -> JsonResponse:
     
     # Clear cache (now includes user-specific caches by default)
     result = invalidate_domain_cache(domain=domain, preserve_sessions=preserve_sessions)
+    # The homepage entry matches none of the patterns above; it never raises.
+    from benchmarks.home_cache import invalidate_landing_cache
+    invalidate_landing_cache()
     
     if result["status"] != "success":
         return JsonResponse(result, status=500 if result["status"] == "error" else 200)
