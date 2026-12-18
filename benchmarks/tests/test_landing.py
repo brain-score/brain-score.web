@@ -223,3 +223,39 @@ class HomepageDataTests(SimpleTestCase):
         self.assertNotContains(response, "homepage-model-7")
         self.assertIn("model 7", "\n".join(logs.output))
         self.assertNotIn("Secret Person", "\n".join(logs.output))
+
+    @override_settings(DEBUG=False)
+    def test_unsafe_names_reach_neither_list_nor_the_cache(self):
+        unsafe = [
+            _homepage_model(1, "ada@example.org"),
+            _homepage_model(2, "ada \uff20 example . org"),
+            _homepage_model(3, "example.org", email="ada@example.org"),
+            _homepage_model(4, "ada@example.org", email="ada@example.org"),
+            _homepage_model(5, "Anonymous User"),
+        ]
+        response = self.get_home(unsafe)
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertNotIn("example", html)
+        for key in ("recent_models", "leaderboard_models"):
+            for summary in self.cached[key]:
+                with self.subTest(list=key, model=summary["id"]):
+                    self.assertEqual(summary["submitter"], "Brain-Score community")
+                    self.assertEqual(summary["initials"], "BS")
+
+    @override_settings(DEBUG=False)
+    def test_the_local_part_alone_is_shown_in_both_lists(self):
+        self.get_home([_homepage_model(1, "ada", email="ada@example.org")])
+        self.assertEqual(self.cached["recent_models"][0]["submitter"], "ada")
+        self.assertEqual(self.cached["leaderboard_models"][0]["initials"], "AD")
+
+    def test_summaries_use_a_new_cache_key(self):
+        with patch("benchmarks.views.landing.cache") as cache, \
+                patch("benchmarks.views.landing.FinalModelContext") as model_context, \
+                patch("benchmarks.views.landing.FinalBenchmarkContext"):
+            cache.get.return_value = None
+            model_context.objects.filter.return_value.order_by.return_value = []
+            from benchmarks.views.landing import landing_context
+            landing_context()
+        self.assertEqual(cache.get.call_args[0][0], "landing_dashboard_data_v7")
+        self.assertEqual(cache.set.call_args[0][0], "landing_dashboard_data_v7")

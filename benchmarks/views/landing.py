@@ -33,11 +33,12 @@ _home_participate       none
 
 Model summary (``_model_summary``): dict(id: int, name: str, rank: int | None,
 score: float | None, timestamp: datetime | None, submitter: str, initials: str).
-A person is shown by display name only, never by email address or email domain.
+A person is shown by display name only, never by email address or email domain: submitter
+names pass benchmarks.public_names.public_display_name before they enter the cache; a name
+that may not be shown becomes "Brain-Score community" with initials "BS".
 """
 import logging
 import math
-import re
 
 from django.core.cache import cache
 from django.db import DatabaseError
@@ -45,6 +46,7 @@ from django.shortcuts import render
 from django.views import View
 
 from benchmarks.models import FinalBenchmarkContext, FinalModelContext
+from benchmarks.public_names import initials, public_display_name
 from benchmarks.utils import load_news
 
 
@@ -147,40 +149,36 @@ def _orthogonal_vector(dimension, orthogonal_to):
     return _normalize(best) if best is not None else None
 
 
-def _has_word(text):
-    return bool(re.search(r"[^\W_]", text))
-
-
-def _initials(display_name):
-    if not display_name or display_name.lower() == "anonymous user":
-        return "BS"
-    words = [word for word in display_name.replace("_", " ").split() if _has_word(word)]
-    if not words:
-        return "BS"
-    if len(words) > 1:
-        return (words[0][0] + words[-1][0]).upper()
-    return words[0][:2].upper()
+COMMUNITY_NAME = "Brain-Score community"
+COMMUNITY_INITIALS = "BS"
 
 
 def _submitter_name(model):
+    """The public name of the submitter (benchmarks.public_names), or the community label."""
     submitter = model.submitter if isinstance(model.submitter, dict) else {}
-    display_name = submitter.get("display_name")
-    if (not isinstance(display_name, str) or not _has_word(display_name)
-            or display_name.lower() == "anonymous user"):
-        return "Brain-Score community"
-    return display_name
+    email = submitter.get("email")
+    name = public_display_name(submitter.get("display_name"),
+                               email if isinstance(email, str) else None)
+    return name or COMMUNITY_NAME
+
+
+def _submitter_initials(name):
+    if name == COMMUNITY_NAME:
+        return COMMUNITY_INITIALS
+    return initials(name) or COMMUNITY_INITIALS
 
 
 def _model_summary(model):
     scores = _score_lookup(model)
+    submitter = _submitter_name(model)
     return {
         "id": model.model_id,
         "name": model.name,
         "rank": model.rank,
         "score": scores.get("average_vision"),
         "timestamp": model.timestamp,
-        "submitter": _submitter_name(model),
-        "initials": _initials(_submitter_name(model)),
+        "submitter": submitter,
+        "initials": _submitter_initials(submitter),
     }
 
 
@@ -320,7 +318,7 @@ def landing_context():
     }
     cached_data = None
     try:
-        cached_data = cache.get("landing_dashboard_data_v6")
+        cached_data = cache.get("landing_dashboard_data_v7")
     except Exception as exc:
         _logger.warning("Could not read cached landing dashboard data: %s", exc)
     if cached_data:
@@ -356,7 +354,7 @@ def landing_context():
         }
         context.update(dashboard_data)
         try:
-            cache.set("landing_dashboard_data_v6", dashboard_data, 15 * 60)
+            cache.set("landing_dashboard_data_v7", dashboard_data, 15 * 60)
         except Exception as exc:
             _logger.warning("Could not cache landing dashboard data: %s", exc)
     except DatabaseError as exc:
