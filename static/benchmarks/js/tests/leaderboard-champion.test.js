@@ -258,3 +258,78 @@ test('champion submitter never shows text in the form of an email address', () =
   }
   assert.equal(champion.championSubmitterName({ model: { submitter: 'Ada Lab (MIT)' } }), 'Ada Lab (MIT)');
 });
+
+// Real toggle on a displayed copy, as vision renders after computeFilteredScores.
+async function toggleCopy(window, copy, node) {
+  let resolveDone;
+  const done = new Promise(resolve => { resolveDone = resolve; });
+  window.globalGridApi.redrawRows = () => resolveDone();
+  const renderer = new window.LeaderboardRenderers.PublicToggleCellRenderer();
+  renderer.eGui = Object.assign(fakeElement('div'), { querySelector: () => fakeElement('button') });
+  renderer.getCookie = () => '';
+  renderer.handleToggle({ node, data: copy });
+  await done;
+}
+
+function loadWithToggle() {
+  const rows = [
+    { id: 11, rank: 1, public: true, is_owner: true, model: { id: 11, name: 'top', submitter: 'Ada Lab' } },
+    { id: 12, rank: 2, public: true, model: { id: 12, name: 'second', submitter: 'Bo' } },
+  ];
+  const window = {
+    DJANGO_DATA: { domain: 'vision', is_profile_view: true, include_public: true, row_data: rows },
+    originalRowData: rows, activeFilters: defaultFilters(), filterOptions: { datetime_range: { ...RANGE } },
+    currentSearchQuery: null, filteredOutBenchmarks: new Set(),
+    globalGridApi: { getDisplayedRowCount: () => rows.length },
+  };
+  const context = {
+    window, console, setTimeout: () => {},
+    document: { createElement: fakeElement, cookie: '', body: { appendChild() {} } },
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+  };
+  vm.runInNewContext(SOURCE, context);
+  return { window, rows, champion: window.LeaderboardChampion };
+}
+
+// What applyCombinedFilters does on reset: fresh copies of window.originalRowData.
+const rebuild = window => window.originalRowData.map(row => ({ ...row }));
+
+test('toggle on a copy, then rebuild from the original rows: private, then public', async () => {
+  const { window, rows, champion } = loadWithToggle();
+  const copy = rebuild(window)[0];
+  assert.notEqual(copy, rows[0]);
+  await toggleCopy(window, copy, { id: 'n1' });
+  assert.equal(rows[0].public, false);
+  const afterPrivate = rebuild(window)[0];
+  assert.notEqual(afterPrivate, copy);
+  assert.equal(champion.isChampionRow(afterPrivate), false);
+  assert.equal(markOf(renderRank(champion, afterPrivate)), null);
+
+  await toggleCopy(window, afterPrivate, { id: 'n1' });
+  assert.equal(rows[0].public, true);
+  const afterPublic = rebuild(window)[0];
+  assert.equal(champion.isChampionRow(afterPublic), true);
+  assert.ok(markOf(renderRank(champion, afterPublic)));
+  // The server value stays the first one seen, for the Apply button.
+  assert.equal(window.serverVisibilityById.get(11), true);
+});
+
+test('Apply button lists a toggled model against its server value', () => {
+  const rows = [{ id: 11, public: false, model: { name: 'top' } }];  // originalRowData after a toggle
+  const nodes = [{ data: { id: 11, public: false, model: { name: 'top' } } }];
+  let onClick, listed;
+  const button = { addEventListener: (type, fn) => { onClick = fn; } };
+  const window = {
+    originalRowData: rows, serverVisibilityById: new Map([[11, true]]),
+    globalGridApi: { forEachNode: fn => nodes.forEach(fn) },
+  };
+  const document = {
+    readyState: 'complete', getElementById: () => button, addEventListener() {},
+    createElement: () => { throw Error('modal'); },
+  };
+  const context = { window, document, console, alert: msg => { listed = msg; }, fetch: () => {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../refresh_leaderboard.js'), 'utf8'), context);
+  assert.ok(onClick, 'Apply handler registered');
+  assert.throws(() => onClick(), /modal/);  // a pending change opens the confirmation modal
+  assert.equal(listed, undefined);          // not "No changes to apply."
+});
