@@ -13,14 +13,14 @@ from django_redis.exceptions import ConnectionInterrupted
 from django.db import DatabaseError, connection
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 
 from benchmarks import home_cache
 from benchmarks.models import (BenchmarkInstance, BenchmarkType, FinalModelContext, Model, Score,
                                Submission, User)
 from benchmarks.views import activity
 from benchmarks.views.activity import (
-    activity_stats, blog_teaser, build_activity, count_institutions, new_this_month,
-    registrable_domain,
+    activity_stats, blog_teaser, build_activity, new_this_month,
 )
 from benchmarks.views.landing import landing_context
 
@@ -50,35 +50,6 @@ def _labels(stats):
     return [f"{stat['value']} {stat['label']}" for stat in stats]
 
 
-class RegistrableDomainTests(SimpleTestCase):
-    def test_reduces_hosts_to_the_registrable_domain(self):
-        cases = {
-            "mit.edu": "mit.edu", "cs.stanford.edu": "stanford.edu", "MAIL.CS.MIT.EDU": "mit.edu",
-            "ethz.ch": "ethz.ch", "student.ethz.ch": "ethz.ch", "ox.ac.uk": "ox.ac.uk",
-            "cs.ox.ac.uk": "ox.ac.uk", "mails.tsinghua.edu.cn": "tsinghua.edu.cn",
-            "unimelb.edu.au": "unimelb.edu.au", "brain.riken.jp": "riken.jp",
-            "lab.example.co.uk": "example.co.uk", "": "", "localhost": "", None: "",
-        }
-        for host, expected in cases.items():
-            with self.subTest(host=host):
-                self.assertEqual(registrable_domain(host), expected)
-
-    def test_counts_distinct_institutions_without_public_mail(self):
-        hosts = [
-            "mit.edu", "cs.mit.edu", "csail.mit.edu",            # one institution
-            "ox.ac.uk", "eng.ox.ac.uk",                          # one institution
-            "tsinghua.edu.cn", "ethz.ch",
-            "gmail.com", "googlemail.com", "yahoo.co.uk", "outlook.de", "hotmail.fr",
-            "web.de", "mail.ru", "qq.com", "163.com", "icloud.com", "me.com", "proton.me",
-            "protonmail.com", "naver.com", "gmx.net", "", "nohost",
-        ]
-        self.assertEqual(count_institutions(hosts), 4)
-
-    def test_public_mail_rule_keeps_institutions_with_a_similar_label(self):
-        # "mail" excludes mail.com, but not a university host whose subdomain is "mail"
-        self.assertEqual(count_institutions(["mail.com", "mail.uni-example.de"]), 1)
-
-
 WEEK_START = NOW - timedelta(days=7)
 WINDOW_START = NOW - timedelta(days=30)
 
@@ -87,38 +58,38 @@ class ActivityStatsTests(SimpleTestCase):
     def test_seven_and_thirty_day_counts_with_singular_and_plural(self):
         models = [_model(1, NOW - timedelta(days=1)), _model(2, NOW - timedelta(days=10)),
                   _model(3, NOW - timedelta(days=29))]
-        self.assertEqual(_labels(activity_stats(models, [], 0, NOW)), [
+        self.assertEqual(_labels(activity_stats(models, [], NOW)), [
             "1 new model in the last 7 days", "3 new models in the last 30 days"])
 
     def test_window_starts_are_inclusive(self):
         models = [_model(1, WEEK_START), _model(2, WEEK_START - timedelta(seconds=1)),
                   _model(3, WINDOW_START), _model(4, WINDOW_START - timedelta(seconds=1))]
-        self.assertEqual(_labels(activity_stats(models, [], 0, NOW)), [
+        self.assertEqual(_labels(activity_stats(models, [], NOW)), [
             "1 new model in the last 7 days", "3 new models in the last 30 days"])
 
     def test_a_month_boundary_does_not_hide_a_count(self):
         # review case: one model on March 2 and one three days earlier
         march2 = datetime(2031, 3, 2, 12, tzinfo=timezone.utc)
         models = [_model(1, march2), _model(2, march2 - timedelta(days=3))]
-        self.assertEqual(_labels(activity_stats(models, [], 0, march2)), [
+        self.assertEqual(_labels(activity_stats(models, [], march2)), [
             "2 new models in the last 7 days"])
         models.append(_model(3, march2 - timedelta(days=20)))
-        self.assertEqual(_labels(activity_stats(models, [], 0, march2)), [
+        self.assertEqual(_labels(activity_stats(models, [], march2)), [
             "2 new models in the last 7 days", "3 new models in the last 30 days"])
 
     def test_later_rows_than_now_do_not_count(self):
         later = [_model(1, NOW + timedelta(seconds=1))]
-        self.assertEqual(activity_stats(later, [_news(date(2031, 3, 19))], 0, NOW), [])
+        self.assertEqual(activity_stats(later, [_news(date(2031, 3, 19))], NOW), [])
         self.assertEqual(new_this_month(later, [_news(date(2031, 3, 19))], {101: NOW}, NOW), {})
 
     def test_thirty_days_are_shown_when_seven_are_zero(self):
-        stats = activity_stats([_model(1, NOW - timedelta(days=12))], [], 0, NOW)
+        stats = activity_stats([_model(1, NOW - timedelta(days=12))], [], NOW)
         self.assertEqual(_labels(stats), ["1 new model in the last 30 days"])
 
     def test_zero_values_are_left_out(self):
         old = _model(1, WINDOW_START - timedelta(days=1))
-        self.assertEqual(activity_stats([old], [], 0, NOW), [])
-        self.assertEqual(activity_stats([], [_news(date(2031, 2, 15))], 0, NOW), [])
+        self.assertEqual(activity_stats([old], [], NOW), [])
+        self.assertEqual(activity_stats([], [_news(date(2031, 2, 15))], NOW), [])
 
     def test_benchmarks_count_news_entries_of_thirty_days(self):
         news = [
@@ -129,15 +100,19 @@ class ActivityStatsTests(SimpleTestCase):
             {"date": None, "text": "Undated benchmarks added", "link": None, "slug": "u",
              "benchmarks": ["U*"]},
         ]
-        stats = activity_stats([], news, 0, NOW)
+        stats = activity_stats([], news, NOW)
         self.assertEqual(_labels(stats), ["2 new benchmarks in the last 30 days"])
         self.assertEqual(stats[0]["link"], "/vision/leaderboard?new=newest")
-        stats = activity_stats([], news[1:2], 0, NOW)
+        stats = activity_stats([], news[1:2], NOW)
         self.assertEqual(_labels(stats), ["1 new benchmark in the last 30 days"])
 
-    def test_institutions(self):
-        self.assertEqual(_labels(activity_stats([], [], 47, NOW)), ["47 institutions participating"])
-        self.assertEqual(_labels(activity_stats([], [], 1, NOW)), ["1 institution participating"])
+    def test_row_holds_only_models_and_benchmarks(self):
+        models = [_model(1, NOW - timedelta(days=1)), _model(2, NOW - timedelta(days=12))]
+        stats = activity_stats(models, [_news(date(2031, 3, 10))], NOW)
+        self.assertEqual(_labels(stats), [
+            "1 new model in the last 7 days", "2 new models in the last 30 days",
+            "1 new benchmark in the last 30 days"])
+        self.assertFalse(any("institution" in stat["label"] for stat in stats))
 
 
 class NewInThirtyDaysTests(SimpleTestCase):
@@ -322,10 +297,9 @@ class ActivityRows(TestCase):
 
 
 class ActivityDatabaseTests(ActivityRows):
-    def test_models_first_submissions_and_institutions(self):
-        baseline = count_institutions(activity.institution_hosts())
+    def test_models_and_first_submissions(self):
         new = _user("New Researcher", f"cs.u{self.tag}.edu")
-        returning = _user("Returning Researcher", f"u{self.tag}.edu")      # same institution
+        returning = _user("Returning Researcher", f"u{self.tag}.edu")      # returning submitter
         hidden = _user("Anonymous User", f"lab{self.tag}.ac.uk")
         public_mail = _user("Mail Person", "gmail.com")
         staff = _user("Team Tester", f"team{self.tag}.org", is_staff=True)
@@ -342,15 +316,19 @@ class ActivityDatabaseTests(ActivityRows):
             self._submission(user, NOW - timedelta(days=1))
         self._refresh()
 
-        self.assertEqual(count_institutions(activity.institution_hosts()), baseline + 2)
-
-        with self.assertNumQueries(4):  # visibility, window models, first submissions, hosts
+        with CaptureQueriesContext(connection) as queries:
             result = build_activity(NOW, [_news(date(2031, 3, 4))])
+        # visibility, window models, first submissions
+        self.assertEqual(len(queries), 3)
+        # only the visibility query reads the email, for the name rule
+        email_queries = [query["sql"] for query in queries if "email" in query["sql"]]
+        self.assertEqual(len(email_queries), 1)
+        self.assertIn('"brainscore_model"."public"', email_queries[0])
         stats = {stat["label"]: stat["value"] for stat in result["activity_stats"]}
         self.assertEqual(stats["new models in the last 7 days"], 2)
         self.assertEqual(stats["new models in the last 30 days"], 3)
         self.assertEqual(stats["new benchmark in the last 30 days"], 1)
-        self.assertEqual(stats["institutions participating"], baseline + 2)
+        self.assertEqual(len(stats), 3)
 
         section = result["new_this_month"]
         self.assertEqual(section["title"], "New in the last 30 days")
@@ -371,9 +349,8 @@ class ActivityDatabaseTests(ActivityRows):
         self._scored_model(user, NOW - timedelta(days=1))
         self._refresh()
         cache.clear()
-        # visibility, view rows, leaf ids, benchmark count, window models, first submissions,
-        # institution hosts
-        with self.assertNumQueries(7):
+        # visibility, view rows, leaf ids, benchmark count, window models, first submissions
+        with self.assertNumQueries(6):
             context = landing_context(NOW)
         cached = _payload()
         self.assertIsNotNone(cached)
@@ -619,7 +596,7 @@ class RedisOutageTests(ActivityRows):
         with _redis_client(fail={"set"}), \
                 self.assertLogs("benchmarks.home_cache", level="WARNING") as logs:
             # accepted limit: the activity queries of this request run
-            with self.assertNumQueries(7):
+            with self.assertNumQueries(6):
                 context = landing_context(NOW)
         self.assertEqual(context["activity_stats"], [])
         self.assertEqual(context["new_this_month"], {})
@@ -630,7 +607,7 @@ class RedisOutageTests(ActivityRows):
     def test_working_backend_caches_the_payload(self):
         self._homepage_with_rows()
         with _redis_client():
-            with self.assertNumQueries(7):
+            with self.assertNumQueries(6):
                 landing_context(NOW)
             with self.assertNumQueries(0):
                 context = landing_context(NOW)
