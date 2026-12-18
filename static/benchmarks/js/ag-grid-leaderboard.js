@@ -478,6 +478,8 @@ function initializeGrid(rowData, columnDefs, benchmarkGroups) {
           { colId: `average_${(window.DJANGO_DATA && window.DJANGO_DATA.domain) || 'vision'}_v0`, hide: false, sort: 'desc' }
         ]
       });
+      // On a phone: narrow pinned rank and model columns (leaderboard/core/mobile-layout.js)
+      window.LeaderboardMobile?.applyPhoneColumns(params.api, window);
 
             // Auto-expand columns for benchmarks linked from a news headline (?new=<slug>)
       if (typeof window.LeaderboardHeaderComponents?.expandNewBenchmarkColumns === 'function') {
@@ -589,6 +591,7 @@ function setInitialColumnState() {
   window.globalGridApi.applyColumnState({
     state: initialColumnState
   });
+  window.LeaderboardMobile?.applyPhoneColumns(window.globalGridApi, window);
 }
 
 // Filters, hierarchy, URL state, citation export and header helpers are owned by the
