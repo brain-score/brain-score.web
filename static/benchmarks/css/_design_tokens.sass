@@ -337,6 +337,22 @@
   --shell-card-shadow: var(--shadow-3)
   --shell-card-filter: none
 
+  // ---------- hero graphic: what the hero graphic of a direction reads ----------
+  // lines and wires, the fill of a network node, the model side (blue), the brain side
+  // (green), a dot where prediction and recording agree and its halo, labels and the
+  // stimulus sign, the disc under the dot map, the filter of the head art, and the opacity
+  // of a dot at rest
+  --hero-line: var(--c-teal-15-a20)
+  --hero-node: var(--c-white)
+  --hero-model: var(--c-sky-39)
+  --hero-brain: var(--c-green-32)
+  --hero-match: var(--c-teal-15)
+  --hero-halo: var(--brand-green)
+  --hero-ink: var(--c-sky-41)
+  --hero-lens: var(--c-white-a60)
+  --hero-art-filter: none
+  --hero-rest: 0.16
+
   // ---------- focus: the ring that a direction draws around a focused link or control ----------
   --focus-ring: var(--c-green-32)
 
@@ -347,10 +363,12 @@
   --motion-4: 160ms
   --motion-5: 180ms
   // graphic motion: an element that enters, one stagger step, a signal
-  // that travels, a slow ambient loop, a number that counts up (0ms: no count)
+  // that travels, one stimulus of the hero graphic, a slow ambient loop, a number that
+  // counts up (0ms: no count)
   --motion-enter: 700ms
   --motion-stagger: 90ms
   --motion-pulse: 4200ms
+  --motion-stimulus: 3600ms
   --motion-ambient: 28s
   --motion-count: 0ms
 
@@ -365,5 +383,6 @@
     --motion-enter: 0ms
     --motion-stagger: 0ms
     --motion-pulse: 0ms
+    --motion-stimulus: 0ms
     --motion-ambient: 0ms
     --motion-count: 0ms

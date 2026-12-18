@@ -5,8 +5,8 @@
 // landing_page.html (stored choice, then the system setting) and changed by the button of the
 // top bar (home-motion.js). The mode covers the homepage, top bar and footer included; the
 // shell pages keep the light look. Without script the system setting selects the mode.
-// Motion: signals travel from the network (models, blue) to the head art (brain, green), and
-// the glow behind the hero shifts slowly. Both stop while the hero is off screen.
+// Motion: the glow behind the hero shifts slowly, and the hero graphic (designs/_lab_hero.sass)
+// plays its loop. Both stop while the hero is off screen.
 // How a direction is built: see designs/_dashboard.sass.
 
 // Part 1 of 3: tokens of the direction. They are also the tokens of the light mode.
@@ -161,7 +161,7 @@
     .landing-nav, .landing-dashboard
       @include lab-dark
 
-// Part 3 of 3: layout, graphic and motion, the same in both modes.
+// Part 3 of 3: layout and motion, the same in both modes. The hero graphic is in designs/_lab_hero.sass.
 [data-design="lab"]
   // ---------- focus ----------
   .landing-dashboard, .landing-nav, .app-shell-page .banner, .app-shell-page .left-sidebar
@@ -277,56 +277,6 @@
     width: 100%
     height: 100%
 
-  // ---------- hero graphic: signals travel from the network to the head ----------
-  .hero-stop--model
-    stop-color: var(--brand-blue)
-
-  .hero-stop--brain
-    stop-color: var(--brand-green)
-
-  .hero-wire
-    fill: none
-    stroke: var(--c-white-a15)
-    stroke-width: 1
-
-  .hero-bridge
-    fill: none
-    stroke: url(#hero-lab-signal)
-    stroke-width: 2
-    opacity: 0.8
-
-  .hero-node--model
-    fill: var(--c-teal-15)
-    stroke: var(--brand-blue)
-    stroke-width: 2.5
-
-  .hero-node--brain
-    fill: var(--c-white)
-    stroke: var(--c-green-32)
-    stroke-width: 3
-    transform-box: fill-box
-    transform-origin: center
-    animation: lab-arrive var(--motion-pulse) ease-out infinite backwards
-
-  .hero-pulse
-    fill: none
-    stroke-width: 5
-    stroke-linecap: round
-    stroke-dasharray: 4 96
-    stroke-dashoffset: 5
-
-    &.hero-pulse--model
-      stroke: var(--c-sky-78)
-      animation: lab-pulse-model var(--motion-pulse) linear infinite backwards
-
-    &.hero-pulse--bridge
-      stroke: url(#hero-lab-signal)
-      animation: lab-pulse-bridge var(--motion-pulse) linear infinite backwards
-
-  @for $i from 0 through 5
-    .hero-step-#{$i}
-      animation-delay: calc(var(--motion-pulse) / 6 * #{$i})
-
   // ---------- glass cards ----------
   .landing-panel, .landing-compare-card
     border-color: var(--shell-card-border)
@@ -424,37 +374,11 @@
 // Reduced motion: no loop.
 @media (prefers-reduced-motion: reduce)
   [data-design="lab"]
-    .landing-dashboard__intro, .hero-node--brain, .hero-pulse
+    .landing-dashboard__intro
       animation: none
-
-    .hero-pulse--model
-      stroke-dashoffset: -60
-
-    .hero-pulse--bridge
-      stroke-dashoffset: -52
 
 @keyframes lab-shift
   from
     background-position: 0% 40%
   to
     background-position: 100% 60%
-
-@keyframes lab-pulse-model
-  0%
-    stroke-dashoffset: 5
-  42%, 100%
-    stroke-dashoffset: -100
-
-@keyframes lab-pulse-bridge
-  0%, 38%
-    stroke-dashoffset: 5
-  92%, 100%
-    stroke-dashoffset: -100
-
-@keyframes lab-arrive
-  0%, 86%
-    transform: scale(1)
-  93%
-    transform: scale(1.7)
-  100%
-    transform: scale(1)
