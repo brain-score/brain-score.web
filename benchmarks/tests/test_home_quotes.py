@@ -472,8 +472,10 @@ class BadContentHomepageTests(TestimonialFileMixin, SimpleTestCase):
     def test_a_render_error_without_quotes_is_not_hidden(self):
         with patch("benchmarks.views.landing.landing_context", return_value={"quotes": []}), \
                 patch("benchmarks.views.landing.render", side_effect=RuntimeError("boom")):
-            with self.assertRaises(RuntimeError):
+            with self.assertLogs("django.request", level="ERROR") as logs, \
+                    self.assertRaises(RuntimeError):
                 self.client.get("/")
+        self.assertIn("Internal Server Error: /", logs.output[0])
 
 
 @override_settings(DEBUG=False)
