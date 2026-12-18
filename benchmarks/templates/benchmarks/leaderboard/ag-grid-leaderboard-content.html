@@ -307,7 +307,8 @@
     benchmark_metadata: {{ benchmark_metadata|safe }},
     benchmark_ids: {{ benchmark_ids|safe }},
     benchmark_bibtex_map: {{ benchmark_bibtex_map|safe }},
-    domain: '{{ domain }}'
+    domain: '{{ domain }}',
+    is_profile_view: {{ is_profile_view|yesno:"true,false" }}
   };
 </script>
 

@@ -1,20 +1,58 @@
-{% comment %}New this month (new_this_month): new models, benchmarks and contributors. Renders nothing while the key is absent or empty. Contract: benchmarks/views/landing.py.{% endcomment %}
+{% comment %}New this month (new_this_month): new public models, benchmark families and first-time submitters. Renders nothing while the key is absent or empty. Contract: benchmarks/views/landing.py; rules: benchmarks/views/activity.py.{% endcomment %}
 {% if new_this_month %}
-<section class="landing-new" aria-labelledby="landing-new-title">
+<section class="home-new" id="home-new" aria-labelledby="home-new-title">
     <div class="landing-section-heading landing-section-heading--wide">
         <div>
             <p class="landing-eyebrow">Community</p>
-            <h2 id="landing-new-title">New this month</h2>
+            <h2 id="home-new-title">{{ new_this_month.title }}</h2>
         </div>
     </div>
-    <ul class="landing-new__list">
-        {% for item in new_this_month %}
-        <li class="landing-new__item landing-new__item--{{ item.kind }}">
-            <span class="landing-tag landing-tag--{{ item.kind }}">{{ item.kind|capfirst }}</span>
-            {% if item.url %}<a href="{{ item.url }}">{{ item.name }}</a>{% else %}<span>{{ item.name }}</span>{% endif %}
-            {% if item.date %}<time datetime="{{ item.date|date:'Y-m-d' }}">{{ item.date|date:"M j" }}</time>{% endif %}
-        </li>
-        {% endfor %}
-    </ul>
+    <div class="home-new__groups">
+        {% if new_this_month.models %}
+        <div class="home-new__group home-new__group--models">
+            <h3 class="home-new__heading">Models</h3>
+            <ul class="home-new__list">
+                {% for model in new_this_month.models %}
+                <li class="home-new__item">
+                    <a class="home-new__name" href="{{ model.url }}">{{ model.name }}</a>
+                    <span class="home-new__meta">
+                        <span class="home-new__domain">{{ model.domain|capfirst }}</span>
+                        {% if model.submitter %}<span class="home-new__person">{{ model.submitter }}</span>{% endif %}
+                        <time class="home-new__date" datetime="{{ model.date|date:'Y-m-d' }}">{{ model.date|date:"M j" }}</time>
+                    </span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+        {% if new_this_month.benchmarks %}
+        <div class="home-new__group home-new__group--benchmarks">
+            <h3 class="home-new__heading">Benchmarks</h3>
+            <ul class="home-new__list">
+                {% for benchmark in new_this_month.benchmarks %}
+                <li class="home-new__item">
+                    {% if benchmark.url %}<a class="home-new__name" href="{{ benchmark.url }}">{{ benchmark.name }}</a>{% else %}<span class="home-new__name">{{ benchmark.name }}</span>{% endif %}
+                    <span class="home-new__meta">
+                        <time class="home-new__date" datetime="{{ benchmark.date|date:'Y-m-d' }}">{{ benchmark.date|date:"M j" }}</time>
+                    </span>
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+        {% if new_this_month.contributors or new_this_month.contributors_hidden %}
+        <div class="home-new__group home-new__group--contributors">
+            <h3 class="home-new__heading">First-time submitters</h3>
+            <ul class="home-new__list">
+                {% for name in new_this_month.contributors %}
+                <li class="home-new__item"><span class="home-new__person">{{ name }}</span></li>
+                {% endfor %}
+                {% if new_this_month.contributors_hidden %}
+                <li class="home-new__item home-new__item--more">{% if new_this_month.contributors %}+{{ new_this_month.contributors_hidden }} more{% else %}{{ new_this_month.contributors_hidden }} new submitter{{ new_this_month.contributors_hidden|pluralize }}{% endif %}</li>
+                {% endif %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
 </section>
 {% endif %}

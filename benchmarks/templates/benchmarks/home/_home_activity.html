@@ -1,4 +1,4 @@
-{% comment %}Latest updates (news_items) and new model submissions (recent_models); activity_stats is an optional numbers row. Contract: benchmarks/views/landing.py.{% endcomment %}
+{% comment %}Latest updates (news_items) and new model submissions (recent_models); activity_stats is an optional numbers row under the heading. Contract: benchmarks/views/landing.py.{% endcomment %}
 <div class="landing-panel landing-panel--bridge landing-activity">
     <div class="landing-section-heading">
         <div>
@@ -8,11 +8,16 @@
         <a href="/blog/">Read the blog <span aria-hidden="true">&rarr;</span></a>
     </div>
     {% if activity_stats %}
-    <dl class="landing-stats">
+    <ul class="home-stats" aria-label="Community activity">
         {% for stat in activity_stats %}
-        <div class="landing-stats__item"><dt>{{ stat.label }}</dt><dd>{{ stat.value }}</dd></div>
+        <li class="home-stats__item">
+            {% if stat.link %}<a class="home-stats__link" href="{{ stat.link }}">{% endif %}
+            <span class="home-stats__value">{{ stat.value }}</span>
+            <span class="home-stats__label">{{ stat.label }}</span>
+            {% if stat.link %}</a>{% endif %}
+        </li>
         {% endfor %}
-    </dl>
+    </ul>
     {% endif %}
 
     <div class="landing-update-grid">

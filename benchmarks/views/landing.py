@@ -12,11 +12,18 @@ Partial                 Context keys and types
 _home_hero              none
 _home_activity          news_items: list[dict(text: str, link: str | None, date: date | None,
                             kind: str)], first 3 shown;
-                        recent_models: list[model summary] (see below);
-                        activity_stats (optional): list[dict(label: str, value: int | str)]
+                        recent_models: list[model summary] (see below), the 4 newest
+                            vision models that are public now, none later than now;
+                        activity_stats (optional, the numbers row at the top):
+                            list[dict(value: int, label: str, link: str | None)]; the label
+                            follows the number ("3" + "new models in the last 7 days")
 _home_onboarding        none (sits beside _home_activity in the opening row)
-_home_new_this_month    optional. new_this_month: list[dict(kind: "model" | "benchmark" |
-                            "contributor", name: str, url: str | None, date: date | None)]
+_home_new_this_month    optional. new_this_month: dict(title: str ("New in the last 30
+                            days"), models: list[dict(id: int,
+                            name: str, domain: str, url: str, submitter: str | None,
+                            date: date)], benchmarks: list[dict(name: str, url: str | None,
+                            date: date)], contributors: list[str], contributors_hidden: int,
+                            total: int), or {} when empty
 _home_map               benchmark_space: dict(points: list[dict], variance: list[float],
                             benchmarks: list[str], benchmark_total: int, 0 when the leaf
                             count is unknown), written as JSON
@@ -26,11 +33,22 @@ _home_leaderboard       leaderboard_models: list[model summary];
                         public_model_count: int | None; benchmark_count: int | None
 _home_compare           none
 _home_quotes            optional. quotes: list[dict(quote: str, name: str,
-                            institution: str | None, photo: static path str | None,
-                            initials: str)]
+                            institution: str, role: str | None,
+                            photo: static path str | None, link: http(s) URL str | None,
+                            initials: str)], from testimonials.yaml
+                            (benchmarks.utils.load_testimonials), file order; 1 to 3 form
+                            a static row, 4 or more rotate
+                            (static/benchmarks/js/home-quotes.js)
 _home_blog              optional. blog_posts: list[dict(title: str, url: str,
                             date: date | None, summary: str | None)]
 _home_participate       none
+
+activity_stats, new_this_month and blog_posts come from benchmarks/views/activity.py
+(build_activity), computed inside the landing cache (benchmarks/home_cache.py); its
+docstrings give the rules (rolling 7- and 30-day windows). Every model in any list or count
+is public now (Model.public), not only in the materialized view. A cache failure leaves the
+activity sections empty; a database failure leaves every data section empty; the blog
+teaser reads files and stays in both cases.
 
 Model summary (``_model_summary``): dict(id: int, name: str, rank: int | None,
 score: float | None, timestamp: datetime | None, submitter: str, initials: str).
@@ -40,15 +58,17 @@ that may not be shown becomes "Brain-Score community" with initials "BS".
 """
 import logging
 import math
+from datetime import datetime, timezone
 
-from django.core.cache import cache
 from django.db import DatabaseError
 from django.shortcuts import render
 from django.views import View
 
 from benchmarks.models import FinalBenchmarkContext, FinalModelContext
 from benchmarks.public_names import initials, public_display_name
-from benchmarks.utils import load_news
+from benchmarks.utils import load_news, load_testimonials
+from benchmarks.home_cache import read_generation, read_payload, write_payload
+from benchmarks.views.activity import blog_teaser, build_activity, current_public_models
 
 
 _logger = logging.getLogger(__name__)
@@ -302,9 +322,24 @@ def _update_kind(item):
     return "Update"
 
 
-def landing_context():
+def _with_current_submitter(model, current):
+    """The view row with the current submitter: id and the name that
+    ``public_display_name`` already passed with the current email (``current_public_models``).
+    The submitter data of the view row (old name, old email) is dropped."""
+    submitter_id, name = current
+    model.submitter = {"id": submitter_id, "display_name": name}
+    return model
+
+
+def landing_context(now=None):
+    """The homepage context. On a cold build every listed or counted model is public now
+    (``activity.current_public_models``) and named by its current display name; the feed
+    has no row later than ``now``. Cache: benchmarks.home_cache (generations, explicit
+    failures, accepted limits)."""
+    now = now or datetime.now(timezone.utc)
+    news = load_news()
     updates = []
-    for item in load_news()[:4]:
+    for item in news[:4]:
         updates.append({**item, "kind": _update_kind(item)})
 
     context = {
@@ -315,31 +350,44 @@ def landing_context():
         "benchmark_space": _empty_space(),
         "public_model_count": None,
         "benchmark_count": None,
-        # filled by later feature jobs; the partials render nothing while these are empty
+        # optional sections: the partials render nothing while these are empty
         "activity_stats": [],
-        "new_this_month": [],
+        "new_this_month": {},
         "quotes": [],
         "blog_posts": [],
     }
+    # The generation is read before any query (benchmarks.home_cache). When it or the payload
+    # cannot be read, the cache is down for this request: build the PR 582 sections, run no
+    # activity query, do not write; the activity sections stay empty, the blog reads files.
+    cache_ok, generation = read_generation()
     cached_data = None
-    try:
-        cached_data = cache.get("landing_dashboard_data_v8")
-    except Exception as exc:
-        _logger.warning("Could not read cached landing dashboard data: %s", exc)
+    if cache_ok:
+        cache_ok, cached_data = read_payload(generation)
     if cached_data:
         context.update(cached_data)
         return context
 
+    # The quotes come from a file, not the database: they are cached with the rest and still
+    # shown when the database query below fails.
     try:
-        public_models = list(
-            FinalModelContext.objects.filter(domain="vision", public=True)
+        quotes = load_testimonials()
+    except Exception as exc:
+        _logger.warning("Could not load homepage quotes: %s", type(exc).__name__)
+        quotes = []
+    context["quotes"] = quotes
+
+    try:
+        current = current_public_models()
+        public_models = [
+            _with_current_submitter(model, current[model.model_id])
+            for model in FinalModelContext.objects.filter(domain="vision", public=True)
             .order_by("rank")
-        )
-        recent_models = list(
-            FinalModelContext.objects.filter(
-                domain="vision", public=True, timestamp__isnull=False
-            ).order_by("-timestamp")[:4]
-        )
+            if model.model_id in current
+        ]
+        recent_models = sorted(
+            (model for model in public_models if model.timestamp and model.timestamp <= now),
+            key=lambda model: model.timestamp, reverse=True,
+        )[:4]
         # average_vision holds only the neural and behavioral branches, so this
         # leaves out the engineering benchmarks.
         leaf_ids = set(
@@ -348,8 +396,10 @@ def landing_context():
                 root_parent="average_vision",
             ).values_list("benchmark_type_id", flat=True)
         )
+        recent_summaries = _model_summaries(recent_models)
         dashboard_data = {
-            "recent_models": _model_summaries(recent_models),
+            "quotes": quotes,
+            "recent_models": recent_summaries,
             "leaderboard_models": _model_summaries(public_models[:5]),
             "benchmark_space": build_benchmark_space(public_models, leaf_ids),
             "public_model_count": len(public_models),
@@ -357,16 +407,32 @@ def landing_context():
                 domain="vision", visible=True
             ).count(),
         }
+        if cache_ok:
+            dashboard_data.update(build_activity(
+                now, news, current, {summary["id"] for summary in recent_summaries}))
+        else:
+            dashboard_data["blog_posts"] = blog_teaser()
         context.update(dashboard_data)
-        try:
-            cache.set("landing_dashboard_data_v8", dashboard_data, 15 * 60)
-        except Exception as exc:
-            _logger.warning("Could not cache landing dashboard data: %s", exc)
+        if cache_ok and not write_payload(generation, dashboard_data):
+            # Accepted limit (benchmarks.home_cache): the activity queries of this request
+            # ran; its page shows no activity sections, so that an outage does not look like
+            # data. The next request fails the generation read and runs no activity query.
+            context.update(activity_stats=[], new_this_month={})
     except DatabaseError as exc:
-        _logger.warning("Could not build landing dashboard data: %s", exc)
+        _logger.warning("Could not build landing dashboard data: %s", type(exc).__name__)
+        context["blog_posts"] = blog_teaser()
     return context
 
 
 class LandingPage(View):
     def get(self, request):
-        return render(request, "benchmarks/landing_page.html", landing_context())
+        context = landing_context()
+        try:
+            return render(request, "benchmarks/landing_page.html", context)
+        except Exception as exc:
+            # last guard: the page must not depend on testimonials.yaml
+            if not context.get("quotes"):
+                raise
+            _logger.warning("Rendered the homepage without quotes: %s", type(exc).__name__)
+            context["quotes"] = []
+            return render(request, "benchmarks/landing_page.html", context)
