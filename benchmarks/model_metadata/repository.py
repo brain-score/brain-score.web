@@ -22,6 +22,11 @@ Lineage rules (implemented in ``_attach_lineage``):
   the list; it never adds a model.
 * A model is never its own relative; relationship labels (variant / fine-tuned
   / derived) always describe the related model's link to *its* base.
+* **Same architecture** (``same_architecture``) — only for a model with no
+  recorded parent: public models of the same domain whose name gives the same
+  architecture key (``name_architecture``), or whose recorded first parent,
+  normalized as for siblings, equals that key. The group comes from the name,
+  not from a recorded relationship. Ordered like siblings, by name.
 """
 import re
 from collections import Counter, defaultdict
@@ -31,6 +36,7 @@ from difflib import SequenceMatcher
 from benchmarks.metadata_display import confidence_dot, overall_confidence
 
 from .licenses import license_labels
+from .name_architecture import architecture_for_name
 
 SCHEMA_VERSION = '2.0'
 INITIAL_RELATED_MODELS = 3
@@ -252,6 +258,46 @@ def _attach_lineage(models, relationships, model_keys=None):
             'hidden_related_count': max(0, len(related) - INITIAL_RELATED_MODELS),
             'has_relationships': bool(ancestors or related),
         }
+
+
+def same_architecture(name, domain, public_models, first_parents):
+    """Public models that share the architecture that ``name`` gives, or ``None``.
+
+    ``public_models`` holds ``(name, model_card_id)`` for the public models of
+    ``domain``; ``first_parents`` maps a lower-case record identifier to its first
+    parent ``(base_identifier, base_name)``. The caller checks that the model has
+    no recorded parent.
+    """
+    architecture = architecture_for_name(name, domain)
+    if architecture is None:
+        return None
+    own = name.lower()
+    members = {}
+    for member_name, model_card_id in public_models:
+        lower = member_name.lower()
+        if lower == own:
+            continue
+        member = architecture_for_name(member_name, domain)
+        base_identifier, base_name = first_parents.get(lower, (None, None))
+        if (member and member.key == architecture.key) or \
+                _parent_name_key(base_identifier or base_name or '') == architecture.key:
+            if lower not in members or model_card_id < members[lower]['model_card_id']:
+                members[lower] = {'display_name': member_name, 'model_card_id': model_card_id}
+    if not members:
+        return None
+
+    def by_similarity(item):
+        lower, member = item
+        return (-SequenceMatcher(None, own, lower).ratio(), member['display_name'].casefold(),
+                member['model_card_id'])
+
+    models = [member for _, member in sorted(members.items(), key=by_similarity)]
+    return {
+        'key': architecture.key,
+        'label': architecture.label,
+        'models': models,
+        'hidden_count': max(0, len(models) - INITIAL_RELATED_MODELS),
+    }
 
 
 def _build_catalog(tables):
