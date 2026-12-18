@@ -283,8 +283,8 @@ class HomepageDataTests(SimpleTestCase):
             model_context.objects.filter.return_value.order_by.return_value = []
             from benchmarks.views.landing import landing_context
             landing_context()
-        self.assertEqual(cache.get.call_args[0][0], "landing_dashboard_data_v9")
-        self.assertEqual(cache.set.call_args[0][0], "landing_dashboard_data_v9")
+        self.assertEqual(cache.get.call_args[0][0], "landing_dashboard_data_v10")
+        self.assertEqual(cache.set.call_args[0][0], "landing_dashboard_data_v10")
 
 
 class BenchmarkTotalTests(SimpleTestCase):

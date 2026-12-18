@@ -12,7 +12,7 @@ from django.core.cache import cache
 
 _logger = logging.getLogger(__name__)
 
-LANDING_CACHE_KEY = "landing_dashboard_data_v9"
+LANDING_CACHE_KEY = "landing_dashboard_data_v10"
 LANDING_CACHE_SECONDS = 15 * 60
 
 
