@@ -267,6 +267,19 @@
     &:hover
       color: #8aebaf
 
+  // Frame pages (_frame.sass) take the banner's spacing, the icon row and the page title
+  // size from the frame; the shell gives only surface, border and colour.
+  .frame-container
+    > .social-icons a
+      margin-left: 0
+
+    > .banner.box.gradient
+      margin: 0 0 var(--frame-gap)
+      padding: var(--frame-pad)
+
+      h1
+        font-size: var(--title-page)
+
   @media (max-width: 1024px)
     .left-sidebar
       > a:not(.brainscore-logo), > .dropdown > a
@@ -283,5 +296,5 @@
         img.menu-icon
           margin-right: 0
 
-    .banner.box.gradient
+    :not(.frame-container) > .banner.box.gradient
       padding: 23px 25px
