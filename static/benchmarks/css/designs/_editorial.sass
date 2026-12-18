@@ -255,7 +255,7 @@
     border-radius: 0
 
   // ---------- the rule of each section draws in on scroll ----------
-  .landing-explore, .landing-compare, .landing-new, .landing-quotes, .landing-blog
+  .landing-explore, .landing-compare, .home-new, .home-blog
     position: relative
     margin-top: calc(2 * var(--frame-section))
     padding-top: var(--frame-section)
@@ -285,8 +285,65 @@
     &.is-inview::after
       animation: editorial-node var(--motion-enter) ease-out backwards
 
-  .landing-explore::after
+  .landing-explore::after, .home-new::after
     background: var(--brand-blue)
+
+  // ---------- quotes: pull quotes under a rule, no cards ----------
+  .home-quotes
+    padding-top: var(--frame-section)
+    padding-bottom: var(--frame-gap)
+
+  .home-quotes__card
+    padding: var(--sp-23) 0 0
+    border: 0
+    border-top: var(--bw-1) solid var(--c-sky-19)
+    background: transparent
+
+  .home-quotes__text p
+    font-family: var(--font-display)
+    font-size: var(--fs-28)
+    line-height: var(--lh-3)
+
+  // ---------- numbers row: figures over a hairline ----------
+  .home-stats
+    gap: var(--sp-27)
+
+    .home-stats__item
+      padding: var(--sp-14) 0 0
+      border: 0
+      border-top: var(--bw-1) solid var(--c-gray-85)
+      background: transparent
+
+    .home-stats__value
+      font-family: var(--font-display)
+      font-weight: var(--fw-semibold)
+
+  // ---------- new items and blog teaser: ruled columns ----------
+  .home-new
+    .home-new__groups
+      gap: calc(2 * var(--frame-gap))
+
+    .home-new__group
+      padding: var(--sp-19) 0 0
+      border-right: 0
+      border-bottom: 0
+      border-left: 0
+      background: transparent
+
+    .home-new__name
+      font-family: var(--font-display)
+      font-size: var(--fs-27)
+      font-weight: var(--fw-semibold)
+
+  .home-blog
+    .home-blog__list
+      gap: calc(2 * var(--frame-gap))
+
+    .home-blog__post
+      padding: var(--sp-19) 0 0
+      border: 0
+      border-top: var(--bw-1) solid var(--c-gray-85)
+      background: transparent
 
   // ---------- shell pages: the banner is a title over a rule, cards are ruled boxes ----------
   .app-shell-page
@@ -320,6 +377,11 @@
       > .landing-opening
         display: contents
 
+      // the opening has no box here, so each part gets its row: quotes under the first
+      // row (hero and updates), then the onboarding strip
+      > .home-quotes
+        grid-row: 2
+
     // the frame sets the first child of a section to margin-top 0; this selector outranks it
     .landing-frame > .landing-opening > .landing-activity
       grid-column: 2
@@ -329,6 +391,7 @@
     .landing-onboarding
       display: grid
       grid-column: 1 / -1
+      grid-row: 3
       grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(210px, auto)
       grid-template-rows: auto auto 1fr
       column-gap: calc(2 * var(--frame-gap))

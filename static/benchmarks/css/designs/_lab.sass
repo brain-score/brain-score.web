@@ -61,7 +61,8 @@
   // ---------- the stage: hero and opening row on one dark surface ----------
   // Inside the stage the text and line tokens take their light values, so every part of
   // the opening (also a part that a content job adds) reads on the dark surface.
-  .landing-dashboard__intro, .landing-opening
+  // The quotes strip, when it has quotes, lies between the two and is part of the stage.
+  .landing-dashboard__intro, .landing-opening, .home-quotes
     --c-ink-gray4: var(--c-white)
     --c-green-32: var(--c-green-70)
     --c-sky-19: var(--c-white)
@@ -102,6 +103,26 @@
 
     &::after
       display: none
+
+  .home-quotes
+    padding: var(--frame-gap) var(--frame-gap) var(--sp-9)
+
+  .home-quotes__card
+    border-right-color: var(--c-white-a15)
+    border-bottom-color: var(--c-white-a15)
+    border-left-color: var(--c-white-a15)
+    background: var(--c-white-a07)
+    box-shadow: none
+    backdrop-filter: blur(12px)
+
+  .home-quotes__button
+    border-color: var(--c-white-a20)
+    background: var(--c-white-a10)
+    box-shadow: none
+
+    &:hover
+      border-color: var(--c-sky-78)
+      color: var(--c-white)
 
   .landing-opening
     margin-bottom: var(--frame-gap)
@@ -204,6 +225,17 @@
     background: var(--c-white-a74)
     backdrop-filter: blur(14px) saturate(1.25)
 
+  // the cards of the new items and of the blog teaser keep their coloured top edge
+  .home-new .home-new__group, .home-blog .home-blog__post
+    border-right-color: var(--c-white-a90)
+    border-bottom-color: var(--c-white-a90)
+    border-left-color: var(--c-white-a90)
+    background: var(--c-white-a74)
+    backdrop-filter: blur(14px) saturate(1.25)
+
+  .home-blog .home-blog__post
+    border-top-color: var(--c-white-a90)
+
   .landing-opening .landing-panel
     border-color: var(--c-white-a15)
     background: var(--c-white-a07)
@@ -225,6 +257,9 @@
     .landing-opening
       padding: var(--sp-14)
       border-radius: 0 0 var(--radius-10) var(--radius-10)
+
+    .home-quotes
+      padding: var(--sp-14) var(--sp-14) 0
 
     .landing-hero__copy
       padding: var(--sp-25) 6% 0
@@ -254,7 +289,7 @@
 // Reduced motion: no loop. The signals rest at the middle of the bridge.
 @media (prefers-reduced-motion: reduce)
   [data-design="lab"]
-    .landing-dashboard__intro, .landing-opening, .hero-node--brain, .hero-pulse
+    .landing-dashboard__intro, .landing-opening, .home-quotes, .hero-node--brain, .hero-pulse
       animation: none
 
     .hero-pulse--model
