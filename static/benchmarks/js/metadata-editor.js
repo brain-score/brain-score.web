@@ -116,21 +116,49 @@ document.addEventListener('DOMContentLoaded', function () {
             updateHeading();
             return;
         }
+        const suggest = event.target.closest('[data-lineage-suggest]');
+        if (suggest) {
+            useParentSuggestion(suggest);
+            return;
+        }
         const add = event.target.closest('[data-add-row]');
         if (!add) return;
-        const group = add.closest('[data-formset]');
+        addRow(add.closest('[data-formset]'));
+    });
+    // A new row from the group's empty-form template, or null at the limit.
+    function addRow(group) {
         const total = group.querySelector('input[name$="-TOTAL_FORMS"]');
         const index = Number(total.value);
-        if (index >= 500) return;
+        if (index >= 500) return null;
         const row = group.querySelector('[data-empty-row]').content.cloneNode(true);
         row.querySelectorAll('[name], [id], [for]').forEach(function (element) {
             ['name', 'id', 'for'].forEach(function (attr) {
                 if (element.hasAttribute(attr)) element.setAttribute(attr, element.getAttribute(attr).replace(/__prefix__/g, String(index)));
             });
         });
+        const added = row.firstElementChild;
         group.querySelector('[data-rows]').appendChild(row);
         total.value = index + 1;
-    });
+        return added;
+    }
+
+    // "Suggested from the model name": fill the name and the relationship of the
+    // first empty row, or of a new row. The script never writes an identifier.
+    function useParentSuggestion(button) {
+        const group = button.closest('[data-formset]');
+        const empty = Array.from(group.querySelectorAll('[data-rows] .metadata-editor-row')).find(function (row) {
+            const remove = row.querySelector('input[name$="-DELETE"]');
+            return !(remove && remove.checked) && Array.from(row.querySelectorAll('input[name$="-name"], input[name$="-identifier"]'))
+                .every(function (input) { return input.value.trim() === ''; });
+        });
+        const row = empty || addRow(group);
+        if (!row) return;
+        const name = row.querySelector('input[name$="-name"]');
+        const relationship = row.querySelector('select[name$="-relationship"]');
+        name.value = button.dataset.lineageSuggestName;
+        if (relationship) relationship.value = button.dataset.lineageSuggestRelationship;
+        name.focus();
+    }
 
     const params = new URLSearchParams(window.location.search);
     const proposal = params.get('metadata_proposal');

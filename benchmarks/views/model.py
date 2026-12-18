@@ -3,8 +3,7 @@ import threading
 from decimal import Decimal, ROUND_HALF_UP
 import numpy as np
 from django.http import Http404
-from django.db.models import Min
-from django.db.models.functions import Lower
+from django.db.models import CharField, F, IntegerField, Value
 from django.shortcuts import render
 from django.template.defaulttags import register
 
@@ -12,8 +11,9 @@ from .index import get_context, display_model, display_submitter, get_visibility
 from .leaderboard import get_ag_grid_context
 from .model_trends import load_and_build_score_trend, load_and_build_rank_trend
 from ..benchmark_metadata.filters import model_page_meta
-from ..models import FinalModelContext
+from ..models import FinalModelContext, ModelMetadataRelationship
 from ..model_metadata import repository as metadata_repository
+from ..model_metadata.name_architecture import architecture_for_name
 from ..utils import cache_page_for_anonymous
 from time import time
 _logger = logging.getLogger(__name__)
@@ -274,31 +274,68 @@ def _format_metadata_count(value):
     return str(value)
 
 
+def _public_models_and_first_parents(domain):
+    """Public models of ``domain`` and the recorded first parents, in one query.
+
+    Returns ``([(name, model_id)], {lower identifier: (base_identifier, base_name)})``.
+    """
+    null_text, null_id = Value(None, output_field=CharField()), Value(None, output_field=IntegerField())
+    public = FinalModelContext.objects.filter(domain=domain, public=True).annotate(
+        row_name=F('name'), row_id=F('model_id'), row_base_identifier=null_text,
+        row_base_name=null_text).values_list('row_name', 'row_id', 'row_base_identifier', 'row_base_name')
+    parents = ModelMetadataRelationship.objects.filter(record__domain__iexact=domain, ordinal=0).annotate(
+        row_name=F('record__identifier'), row_id=null_id, row_base_identifier=F('base_identifier'),
+        row_base_name=F('base_name')).values_list('row_name', 'row_id', 'row_base_identifier', 'row_base_name')
+    public_models, first_parents = [], {}
+    for name, model_id, base_identifier, base_name in public.union(parents, all=True):
+        if model_id is None:
+            first_parents[name.lower()] = (base_identifier, base_name)
+        else:
+            public_models.append((name, model_id))
+    return public_models, first_parents
+
+
+def _same_architecture(name, domain):
+    """Name-derived architecture group for a model without a record, or ``None``.
+
+    One query, only for a name that gives an architecture key.
+    """
+    if architecture_for_name(name, domain) is None:
+        return None
+    try:
+        public_models, first_parents = _public_models_and_first_parents(domain)
+    except Exception:  # the group is optional; the page renders without it
+        _logger.exception("Could not read public models for the same-architecture list")
+        return None
+    return metadata_repository.same_architecture(name, domain, public_models, first_parents)
+
+
 def build_model_card_metadata(model, domain='vision'):
     """Assemble the model-card metadata context.
 
     Curated database records take precedence; models without a record use their
     submission metadata. Database failures must remain visible to monitoring.
+    A model with no recorded parent also gets the "Same architecture" list, from
+    its name: no more query for a model with a record, one for a model without.
     """
-    catalog_entry = metadata_repository.get_model_metadata(
-        domain, getattr(model, 'name', None))
-    if catalog_entry is not None:
-        identifiers = metadata_repository.lineage_identifiers(catalog_entry)
-        model_card_ids = {}
-        if identifiers:
-            try:
-                model_card_ids = dict(
-                    FinalModelContext.objects
-                    .annotate(metadata_name=Lower('name'))
-                    .filter(domain=domain, metadata_name__in=[name.lower() for name in identifiers], public=True)
-                    .values('metadata_name').annotate(card_id=Min('model_id'))
-                    .values_list('metadata_name', 'card_id'))
-            except Exception:  # lineage links degrade to plain text without the DB
-                _logger.exception("Could not resolve model-card ids for lineage links")
-        return metadata_repository.finalize_card_context(
-            metadata_repository.with_model_card_ids(catalog_entry, model_card_ids),
-            'database')
-    return _legacy_model_card_metadata(model)
+    name = getattr(model, 'name', None)
+    result = metadata_repository.get_model_card_metadata(domain, name)
+    if result is None:
+        metadata = _legacy_model_card_metadata(model)
+        metadata['lineage']['same_architecture'] = _same_architecture(name, domain)
+        return metadata
+    catalog_entry, site = result
+    lineage = catalog_entry['lineage']
+    same_architecture = None
+    if site is not None and not site['has_recorded_parent']:  # a hidden private parent still counts
+        same_architecture = metadata_repository.same_architecture(
+            name, domain, site['public_models'], site['first_parents'],
+            exclude={related['identifier'].lower() for related in lineage['related_models']})
+    metadata = metadata_repository.finalize_card_context(
+        metadata_repository.with_model_card_ids(catalog_entry, lineage.pop('model_card_ids')),
+        'database')
+    metadata['lineage']['same_architecture'] = same_architecture
+    return metadata
 
 
 def _legacy_model_card_metadata(model):

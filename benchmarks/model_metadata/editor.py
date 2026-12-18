@@ -153,7 +153,9 @@ def describe_changes(before, after, paths, labels=SECTION_LABELS, label=field_la
     ]
 
 
-def make_editor(entry, data=None):
+def make_editor(entry, data=None, lineage=None):
+    """``lineage`` (``lineage_suggestions.editor_lineage``) adds parent suggestions
+    to the editable lineage rows; it never changes what the form accepts."""
     from brainscore_core.metadata.contract import FIELD_SPECS, LIST_PATHS, get_path, put_path
     from brainscore_core.metadata.policy import evidence
     from .policy import editability
@@ -228,6 +230,11 @@ def make_editor(entry, data=None):
                 max_length=200 if path.startswith("/lineage") else 10000
             ),
         }
+        suggest = path.startswith("/lineage") and editable and lineage is not None
+        if suggest and lineage["options"]:
+            fields["name"].widget.attrs.update(
+                {"list": lineage["datalist_id"], "autocomplete": "off"}
+            )
         if path.startswith("/lineage"):
             fields["relationship"] = forms.ChoiceField(
                 initial="variant_of",
@@ -277,6 +284,7 @@ def make_editor(entry, data=None):
                 "editable": editable,
                 "sources": list(evidence(entry, path)[1].values()),
                 "formset": formset,
+                "lineage": lineage if suggest else None,
             }
         )
 
