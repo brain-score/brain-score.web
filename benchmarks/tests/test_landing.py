@@ -164,8 +164,9 @@ class DesignSwitchTests(SimpleTestCase):
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
     @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "x"))
     def test_parameter_is_ignored_with_the_switch_off(self, _):
-        self.assertEqual(self._design(""), "dashboard")
-        self.assertEqual(self._design("?design=x"), "dashboard")
+        self.assertEqual(self._design(""), "default")
+        self.assertEqual(self._design("?design=x"), "default")
+        self.assertEqual(self._design("?design=dashboard"), "default")
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
     @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "x"))
@@ -179,8 +180,14 @@ class DesignSwitchTests(SimpleTestCase):
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
     def test_unknown_name_falls_back_to_the_default(self, _):
-        self.assertEqual(self._design("?design=nope"), "dashboard")
-        self.assertEqual(self._design("?design=stub"), "dashboard")
+        self.assertEqual(self._design("?design=nope"), "default")
+        self.assertEqual(self._design("?design=stub"), "default")
+        self.assertEqual(self._design("?design=default"), "default")
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
+    def test_no_parameter_gives_the_default_with_the_switch_on(self, _):
+        self.assertEqual(self._design(""), "default")
+        self.assertEqual(self._design("?design="), "default")
 
 
 @patch("benchmarks.views.landing.landing_context", return_value={})
@@ -195,7 +202,15 @@ class DesignDirectionTests(SimpleTestCase):
     def test_three_directions_are_registered(self, _):
         from benchmarks.context_processors import DEFAULT_DESIGN, DESIGNS
         self.assertEqual(DESIGNS, ("dashboard", "editorial", "lab"))
-        self.assertEqual(DEFAULT_DESIGN, "dashboard")
+        self.assertEqual(DEFAULT_DESIGN, "default")
+        self.assertNotIn(DEFAULT_DESIGN, DESIGNS)
+
+    def test_no_stylesheet_selects_the_default_value(self, _):
+        from benchmarks.context_processors import DEFAULT_DESIGN
+        for path in CSS.rglob("*.sass"):
+            with self.subTest(stylesheet=path.name):
+                self.assertNotIn(f'[data-design="{DEFAULT_DESIGN}"]', path.read_text())
+                self.assertNotIn(f"[data-design={DEFAULT_DESIGN}]", path.read_text())
 
     def test_each_direction_has_a_stylesheet_and_each_graphic_a_direction(self, _):
         from benchmarks.context_processors import DESIGNS
@@ -218,24 +233,47 @@ class DesignDirectionTests(SimpleTestCase):
                 home = self._html(f"/?design={name}")
                 self.assertIn(f'data-design="{name}"', home)
                 self.assertIn("landing-hero__art", home)
-                self.assertIn("home-motion.js", home)
+                self.assertEqual(home.count("home-motion.js"), 1)
                 if name != "dashboard":
                     self.assertIn(f"landing-hero__graphic--{name}", home)
                 shell = self._html(f"/faq/?design={name}")
                 self.assertIn(f'data-design="{name}"', shell)
                 self.assertIn("app-shell-page", shell)
 
+    def _assert_default_look(self, path, homepage):
+        html = self._html(path)
+        self.assertEqual(re.findall(r'data-design="([^"]*)"', html), ["default"])
+        self.assertNotIn("home-motion.js", html)
+        self.assertNotIn("landing-hero__graphic", html)
+        if homepage:
+            self.assertIn("landing-hero__art", html)
+
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
-    def test_unknown_name_renders_the_default_graphic(self, _):
-        for path in ("/?design=nope", "/faq/?design=nope"):
-            self.assertIn('data-design="dashboard"', self._html(path))
-        self.assertNotIn("landing-hero__graphic", self._html("/?design=nope"))
+    def test_unknown_or_absent_name_renders_the_default_look(self, _):
+        for path in ("/", "/?design=nope", "/?design=default"):
+            self._assert_default_look(path, homepage=True)
+        for path in ("/faq/", "/faq/?design=nope"):
+            self._assert_default_look(path, homepage=False)
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
-    def test_switch_off_ignores_a_registered_name(self, _):
-        for path in ("/?design=lab", "/faq/?design=editorial"):
-            self.assertIn('data-design="dashboard"', self._html(path))
-        self.assertNotIn("landing-hero__graphic", self._html("/?design=lab"))
+    def test_switch_off_renders_the_default_look_for_each_name(self, _):
+        from benchmarks.context_processors import DESIGNS
+        self._assert_default_look("/", homepage=True)
+        for name in DESIGNS:
+            with self.subTest(direction=name):
+                self._assert_default_look(f"/?design={name}", homepage=True)
+                self._assert_default_look(f"/faq/?design={name}", homepage=False)
+
+    @override_settings(DEBUG=True, HOME_DESIGN_SWITCH=False)
+    def test_debug_without_a_name_renders_the_default_look(self, _):
+        self._assert_default_look("/", homepage=True)
+
+    def test_the_pause_rule_is_the_last_animation_rule_of_lab(self, _):
+        lab = (CSS / "designs" / "_lab.sass").read_text()
+        rules = lab.split("@media (prefers-reduced-motion: reduce)")[0]
+        self.assertGreater(rules.index("animation-play-state: paused"), rules.rindex("animation: "))
+        script = (CSS.parent / "js" / "home-motion.js").read_text()
+        self.assertIn(".landing-dashboard__intro, .landing-opening, .home-quotes", script)
 
 
 def _homepage_model(model_id, display_name, email=None, scores=None):
