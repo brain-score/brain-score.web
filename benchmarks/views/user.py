@@ -18,6 +18,7 @@ from django.shortcuts import render
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.views import View
+from benchmarks.badges import badges_from_facts, facts_for_user, model_progress
 from benchmarks.forms import SignupForm, LoginForm, UploadFileForm
 from benchmarks.home_cache import invalidate_landing_cache
 from benchmarks.models import Model, BenchmarkInstance, BenchmarkType, FileUploadTracker
@@ -742,6 +743,12 @@ class DisplayName(View):
         return HttpResponseRedirect(f'../../profile/')
 
 
+def profile_badge_context(user_id):
+    """Badges and progress to the next model level for the user's own profile."""
+    facts = facts_for_user(user_id)
+    return {'badges': badges_from_facts(facts), 'badge_progress': model_progress(facts)}
+
+
 # intermediary account page: uniform across all Brain-Score domains.
 class ProfileAccount(View):
 
@@ -761,7 +768,8 @@ class ProfileAccount(View):
                 "files_submitted": files_submitted,
                 "total_used_gb": round(total_size_used / 1024**3, 3),
                 'quota_gb': 5.0,
-                "domain": "vision"}  # Default domain for navigation links
+                "domain": "vision",  # Default domain for navigation links
+                **profile_badge_context(request.user.id)}
             return render(request, 'benchmarks/central_profile.html', context)
 
     def post(self, request):
@@ -794,6 +802,7 @@ class ProfileAccount(View):
                 "files_submitted": files_submitted,
                 "total_used_gb": round(total_size_used / 1024 ** 3, 3),
                 'quota_gb': 5.0,
+                **profile_badge_context(user.id),
             }
             return render(request, 'benchmarks/central_profile.html', context)
         else:

@@ -100,6 +100,20 @@ def _top_rows(domain):
     return list(qs)
 
 
+def _top_rows_by_domain(domains):
+    """``(domain, month, model_id, score, submission_time)`` rows of
+    ``_top_rows`` for several domains in one query (a window maximum per domain
+    and month). Same pool and score rules; no names or emails."""
+    qs = (ModelMonthlyAggregate.objects
+          .filter(domain__in=list(domains), model__public=True, model__domain=F('domain'))
+          .filter(score__isnull=False, score__gt=0)
+          .annotate(month_max=Window(Max('score'), partition_by=[F('domain'), F('month')]))
+          .filter(score=F('month_max'))
+          .order_by('domain', 'month', 'model_id')
+          .values_list('domain', 'month', 'model_id', 'score', 'model__submission__timestamp'))
+    return list(qs)
+
+
 def earliest_submission(candidates):
     """The earliest submitted model id of ``{model_id: submission_time}``. If
     any time is missing, or the earliest time is shared, the lowest model id
@@ -210,6 +224,25 @@ def champion_model_ids(domain):
     queries on each call (no cache). A caller that needs it on a busy page,
     or more than once in one request, must memoise it per request."""
     return {reign['model_id'] for reign in champion_history(domain)}
+
+
+def champion_model_ids_by_domain(domains):
+    """``{domain: champion_model_ids(domain)}`` for several domains in one SQL
+    statement, with the same rules (``build_reigns``). Not cached. Empty sets
+    when the aggregate table is unavailable."""
+    tied = {domain: {} for domain in domains}  # domain -> month -> {model_id: score}
+    times = {}  # model_id -> submission time or None
+    try:
+        with _savepoint():
+            rows = _top_rows_by_domain(domains)
+    except DatabaseError:
+        _logger.warning('hall of fame: aggregate table unavailable for %s', list(domains), exc_info=True)
+        rows = []
+    for domain, month, model_id, score, submitted in rows:
+        tied[domain].setdefault(month, {})[model_id] = score
+        times[model_id] = submitted
+    return {domain: {reign['model_id'] for reign in build_reigns(months, times)}
+            for domain, months in tied.items()}
 
 
 def view(request, domain):
