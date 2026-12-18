@@ -2,7 +2,8 @@
 // Currently: the lineage show-more toggles ("Related variants", "Same
 // architecture"), which use `hidden` attributes + aria-expanded rather than
 // collapsible.js's display-based convention. Each button controls only its own
-// list.
+// list. An open list scrolls inside the card (see .mc-lineage-related); when it
+// overflows it takes keyboard focus so that the arrow keys can scroll it.
 document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('[data-lineage-toggle]').forEach(function (button) {
         const list = document.getElementById(button.getAttribute('aria-controls'));
@@ -21,6 +22,12 @@ document.addEventListener('DOMContentLoaded', function () {
             if (chevron) {
                 chevron.classList.toggle('fa-chevron-up', expand);
                 chevron.classList.toggle('fa-chevron-down', !expand);
+            }
+            if (expand && list.scrollHeight > list.clientHeight) {
+                list.setAttribute('tabindex', '0');
+            } else {
+                list.removeAttribute('tabindex');
+                list.scrollTop = 0;
             }
         });
     });

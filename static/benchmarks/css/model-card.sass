@@ -522,6 +522,14 @@ $mc-undocumented: #c3cbd9
   list-style: none
   margin: 0
   padding-left: 0
+  // An open list of many models scrolls inside the card instead of making the page long.
+  max-height: 18rem
+  overflow-y: auto
+  overscroll-behavior: contain
+
+  &:focus-visible
+    outline: 2px solid $brainscore_sky
+    outline-offset: 2px
 
   li
     display: flex
