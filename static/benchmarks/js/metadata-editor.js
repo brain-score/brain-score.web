@@ -55,7 +55,11 @@ document.addEventListener('DOMContentLoaded', function () {
             if (stage.dataset.metadataStage === 'review' && body.querySelector('[data-metadata-stage="edit"]')) {
                 savedEdit = Array.from(body.childNodes);
             }
+            // The edit form again after a submit: the same submission with an error.
+            const carried = form && form.matches('[data-metadata-form]') && stage.dataset.metadataStage === 'edit'
+                ? identifierState(form) : null;
             body.replaceChildren(fragment.content);
+            if (carried) restoreIdentifierState(body, carried);
             loaded = stage.dataset.metadataStage !== 'login';
             status.textContent = '';
             updateHeading();
@@ -152,6 +156,32 @@ document.addEventListener('DOMContentLoaded', function () {
         group.querySelector('[data-rows]').appendChild(row);
         total.value = index + 1;
         return added;
+    }
+
+    // Lineage identifier flags by full field name, to carry them to the form
+    // that the server returns for the same submission.
+    function identifierState(form) {
+        const state = new Map();
+        form.querySelectorAll('input[name$="-identifier"]').forEach(function (input) {
+            if (input.dataset.lineageUser === '1' || input.dataset.lineageFilled !== undefined) {
+                state.set(input.getAttribute('name'), { user: input.dataset.lineageUser === '1', filled: input.dataset.lineageFilled });
+            }
+        });
+        return state;
+    }
+
+    // Values come from the server. A filled value that the server changed
+    // becomes the user's, so the script does not write to it.
+    function restoreIdentifierState(root, state) {
+        root.querySelectorAll('[data-metadata-form] input[name$="-identifier"]').forEach(function (input) {
+            const saved = state.get(input.getAttribute('name'));
+            if (!saved) return;
+            if (saved.user || input.value !== saved.filled) {
+                input.dataset.lineageUser = '1';
+            } else {
+                input.dataset.lineageFilled = saved.filled;
+            }
+        });
     }
 
     // The identifier belongs to the user after any user input on it, or when it

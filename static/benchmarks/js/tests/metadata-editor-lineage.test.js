@@ -18,6 +18,8 @@ function matchesSimple(node, selector) {
   if (rest.startsWith('.')) return (node.attrs.class || '').split(' ').includes(rest.slice(1));
   const suffix = rest.match(/^\[([a-z-]+)\$="([^"]+)"\]$/i);
   if (suffix) return (node.attrs[suffix[1]] || '').endsWith(suffix[2]);
+  const equal = rest.match(/^\[([a-z-]+)="([^"]*)"\]$/i);
+  if (equal) return node.attrs[equal[1]] === equal[2];
   const has = rest.match(/^\[([a-z-]+)\]$/i);
   if (has) return has[1] in node.attrs;
   return rest === '';
@@ -63,7 +65,17 @@ function element(tag, attrs = {}, children = []) {
     addEventListener(type, listener) { (node.listeners[type] = node.listeners[type] || []).push(listener); },
     focus() { node.focused += 1; },
     get firstElementChild() { return node.children[0] || null; },
+    get parentElement() { return node.parent; },
+    get childNodes() { return node.children.slice(); },
+    replaceChildren(...items) {
+      node.children = [];
+      items.forEach(item => node.appendChild(item));
+    },
+    classList: { toggle() {} },
   };
+  Object.keys(attrs).filter(name => name.startsWith('data-')).forEach(function (name) {
+    node.dataset[name.slice(5).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase())] = attrs[name];
+  });
   children.forEach(child => node.appendChild(child));
   return node;
 }
@@ -112,22 +124,60 @@ function setup(rows) {
     child.children.forEach(row => row.querySelectorAll('[data-lineage-name]').forEach(input => { input.list = datalist; }));
     return appendChild(child);
   };
-  const body = element('div', {}, [group]);
+  const form = element('form', { 'data-metadata-form': '', action: '/model/vision/1/metadata/edit/' }, [group]);
+  form.action = form.attrs.action;
+  const retry = element('button', { 'data-metadata-login-retry': '' });
+  const body = element('div', {}, [element('section', { 'data-metadata-stage': 'edit' }, [form]), retry]);
   const dialog = element('dialog', { 'data-metadata-dialog': '' });
   dialog.dataset = {};
   dialog.querySelector = function (selector) {
     return { '[data-metadata-dialog-body]': body, h2: element('h2'), '[data-metadata-status]': element('p') }[selector] || null;
   };
   let ready = null;
+  const requests = [];
+  let response = null;  // the next server response: a list of lineage rows in a new edit form
   const document = {
+    createElement() {
+      const holder = {};
+      Object.defineProperty(holder, 'innerHTML', { set() { holder.content = editResponse(response, datalist); } });
+      return holder;
+    },
     addEventListener(type, listener) { if (type === 'DOMContentLoaded') ready = listener; },
     querySelector(selector) { return selector === '[data-metadata-dialog]' ? dialog : null; },
     querySelectorAll() { return []; },
   };
-  vm.runInNewContext(SCRIPT, { document, window: { location: { search: '' } }, URLSearchParams, console });
+  async function fetch(url, options) {
+    requests.push({ url, method: options.method });
+    return { headers: { get: () => 'text/html; charset=utf-8' }, text: async () => '<section></section>' };
+  }
+  vm.runInNewContext(SCRIPT, {
+    document, window: { location: { search: '' } }, URLSearchParams, console, fetch, FormData: function () {},
+  });
   ready();
-  function fire(type, target) { (body.listeners[type] || []).forEach(listener => listener({ target })); }
-  return { body, group, button, total, fire };
+  function fire(type, target) {
+    (body.listeners[type] || []).forEach(listener => listener({ target, preventDefault() {} }));
+  }
+  // The server answers with this edit form; wait until the script has put it in place.
+  async function answer(rows, action) {
+    response = rows;
+    action();
+    for (let turn = 0; turn < 5; turn += 1) await new Promise(resolve => setImmediate(resolve));
+    return body.querySelectorAll('[data-rows] .metadata-editor-row');
+  }
+  return { body, group, button, total, fire, form, retry, requests, answer };
+}
+
+// The edit form that the server returns: rows with the values that the server sends.
+function editResponse(rows, datalist) {
+  rows.forEach(row => row.querySelectorAll('[data-lineage-name]').forEach(input => { input.list = datalist; }));
+  const form = element('form', { 'data-metadata-form': '', action: '/model/vision/1/metadata/edit/' }, [
+    element('ul', { class: 'errorlist' }),
+    element('fieldset', { 'data-formset': '' }, [element('div', { 'data-rows': '' }, rows)]),
+  ]);
+  form.action = form.attrs.action;
+  const fragment = element('fragment', {}, [element('section', { 'data-metadata-stage': 'edit' }, [form])]);
+  fragment.fragment = true;
+  return fragment;
 }
 
 function field(row, suffix) {
@@ -248,4 +298,48 @@ test('the button does not write an identifier that the user cleared', () => {
   assert.equal(total.value, '1');  // the empty row is used, no new row
   assert.equal(field(row, 'name').value, 'ResNet-50');
   assert.equal(field(row, 'identifier').value, '');
+});
+
+// A validation error: the server returns the edit form of the same submission.
+test('after a form error, a cleared identifier stays empty and a filled one follows the name', async () => {
+  const cleared = lineageRow(0);
+  const automatic = lineageRow(1);
+  const { fire, form, answer, requests } = setup([cleared, automatic]);
+  chooseName(fire, cleared, 'ResNet-50');
+  chooseName(fire, automatic, 'ResNet-50');
+  typeIdentifier(fire, cleared, '');
+  assert.equal(field(automatic, 'identifier').value, 'resnet-50');
+  const rows = await answer([
+    lineageRow(0, { name: 'ResNet-50', identifier: '' }),
+    lineageRow(1, { name: 'ResNet-50', identifier: 'resnet-50' }),
+  ], () => fire('submit', form));
+  assert.deepEqual(requests.map(request => request.method), ['POST']);
+  assert.notEqual(rows[0], cleared);  // new inputs from the response
+  chooseName(fire, rows[0], 'alexnet');
+  chooseName(fire, rows[1], 'alexnet');
+  assert.equal(field(rows[0], 'identifier').value, '');
+  assert.equal(field(rows[1], 'identifier').value, 'alexnet');
+});
+
+test('after a form error, a filled value that the server changed is the user\'s', async () => {
+  const row = lineageRow(0);
+  const { fire, form, answer } = setup([row]);
+  chooseName(fire, row, 'ResNet-50');
+  const rows = await answer([lineageRow(0, { name: 'ResNet-50', identifier: 'server_value' })],
+    () => fire('submit', form));
+  chooseName(fire, rows[0], 'alexnet');
+  assert.equal(field(rows[0], 'identifier').value, 'server_value');
+});
+
+test('a fresh form from the server starts with no carried state', async () => {
+  const row = lineageRow(0);
+  const { fire, retry, answer, requests } = setup([row]);
+  chooseName(fire, row, 'ResNet-50');
+  typeIdentifier(fire, row, '');
+  // a new load of the editor (GET), not the answer to a submit
+  const rows = await answer([lineageRow(0, { name: 'ResNet-50', identifier: '' })], () => fire('click', retry));
+  assert.deepEqual(requests.map(request => request.method), ['GET']);
+  assert.deepEqual({ ...field(rows[0], 'identifier').dataset }, {});
+  chooseName(fire, rows[0], 'alexnet');
+  assert.equal(field(rows[0], 'identifier').value, 'alexnet');
 });
