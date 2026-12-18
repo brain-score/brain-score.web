@@ -38,6 +38,18 @@ _home_map               benchmark_space: dict(points: list[dict], variance: list
 _home_leaderboard       leaderboard_models: list[model summary];
                         public_model_count: int | None; benchmark_count: int | None
 _home_compare           none
+_home_quotes            optional. quotes: list[dict(quote: str, name: str,
+                            institution: str, role: str | None,
+                            photo: static path str | None, link: http(s) URL str | None,
+                            initials: str)], from testimonials.yaml
+                            (benchmarks.utils.load_testimonials), file order; 1 to 3 form
+                            a static row, 4 or more rotate
+                            (static/benchmarks/js/home-quotes.js). Only when the setting
+                            HOME_QUOTES_ENABLED is true (web/settings.py, default False);
+                            when it is false the file is not read and quotes is [].
+                            Never in the shared landing cache: read on every request,
+                            cache hit or miss, through the per-process memo of
+                            load_testimonials (keyed by file path, mtime and size)
 _home_blog              optional. blog_posts: list[dict(title: str, url: str,
                             date: date | None, summary: str | None)]
 _home_participate       none
@@ -59,13 +71,14 @@ import logging
 import math
 from datetime import datetime, timezone
 
+from django.conf import settings
 from django.db import DatabaseError
 from django.shortcuts import render
 from django.views import View
 
 from benchmarks.models import FinalBenchmarkContext, FinalModelContext
 from benchmarks.public_names import initials, public_display_name
-from benchmarks.utils import load_news
+from benchmarks.utils import load_news, load_testimonials
 from benchmarks.home_cache import read_generation, read_payload, write_payload
 from benchmarks.views.activity import blog_teaser, build_activity, current_public_models
 
@@ -352,6 +365,7 @@ def landing_context(now=None):
         # optional sections: the partials render nothing while these are empty
         "activity_stats": [],
         "new_this_month": {},
+        "quotes": [],
         "blog_posts": [],
     }
     # The generation is read before any query (benchmarks.home_cache). When it or the payload
@@ -363,7 +377,10 @@ def landing_context(now=None):
         cache_ok, cached_data = read_payload(generation)
     if cached_data:
         context.update(cached_data)
+        context["quotes"] = _current_quotes()
         return context
+
+    context["quotes"] = _current_quotes()
 
     try:
         current = current_public_models()
@@ -412,6 +429,28 @@ def landing_context(now=None):
     return context
 
 
+def _current_quotes():
+    """The quotes of this request, never from the shared cache: the file and the switch
+    change only with a deploy, and the shared cache outlives a deploy. Switch off: [] and
+    the file is not read. load_testimonials memoises the parsed file inside the process."""
+    if not getattr(settings, "HOME_QUOTES_ENABLED", False):
+        return []
+    try:
+        return load_testimonials()
+    except Exception as exc:
+        _logger.warning("Could not load homepage quotes: %s", type(exc).__name__)
+        return []
+
+
 class LandingPage(View):
     def get(self, request):
-        return render(request, "benchmarks/landing_page.html", landing_context())
+        context = landing_context()
+        try:
+            return render(request, "benchmarks/landing_page.html", context)
+        except Exception as exc:
+            # last guard: the page must not depend on testimonials.yaml
+            if not context.get("quotes"):
+                raise
+            _logger.warning("Rendered the homepage without quotes: %s", type(exc).__name__)
+            context["quotes"] = []
+            return render(request, "benchmarks/landing_page.html", context)

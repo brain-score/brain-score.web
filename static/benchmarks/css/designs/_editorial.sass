@@ -288,6 +288,22 @@
   .landing-explore::after, .home-new::after
     background: var(--brand-blue)
 
+  // ---------- quotes: pull quotes under a rule, no cards ----------
+  .home-quotes
+    padding-top: var(--frame-section)
+    padding-bottom: var(--frame-gap)
+
+  .home-quotes__card
+    padding: var(--sp-23) 0 0
+    border: 0
+    border-top: var(--bw-1) solid var(--c-sky-19)
+    background: transparent
+
+  .home-quotes__text p
+    font-family: var(--font-display)
+    font-size: var(--fs-28)
+    line-height: var(--lh-3)
+
   // ---------- numbers row: figures over a hairline ----------
   .home-stats
     gap: var(--sp-27)
@@ -360,6 +376,11 @@
 
       > .landing-opening
         display: contents
+
+      // the opening has no box here, so each part gets its row: quotes under the first
+      // row (hero and updates), then the onboarding strip
+      > .home-quotes
+        grid-row: 2
 
     // the frame sets the first child of a section to margin-top 0; this selector outranks it
     .landing-frame > .landing-opening > .landing-activity
