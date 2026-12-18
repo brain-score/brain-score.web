@@ -1,5 +1,9 @@
 # Homepage "Who's using Brain-Score" quotes. The section stays hidden while this list is empty.
 #
+# Switch: the section is off by default. To show it, set HOME_QUOTES_ENABLED = True in
+# web/settings.py and deploy. While the setting is False this file is not read, whatever it
+# holds.
+#
 # Add an entry only after the person has agreed in writing that Brain-Score may show their
 # quote, name, institution and photo on the homepage. Record that agreement with
 # `consent: yes`; an entry without it is skipped.

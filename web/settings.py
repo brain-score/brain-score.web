@@ -49,6 +49,9 @@ DEBUG = os.getenv("DEBUG", "False") == "True"
 # ?design=<name> selects a homepage and UI design direction only when DEBUG or this
 # setting is true (benchmarks.context_processors.site_design). Off in production.
 HOME_DESIGN_SWITCH = False
+# The homepage quotes section (testimonials.yaml, benchmarks.views.landing) shows only when
+# this setting is true. Off: testimonials.yaml is not read and the page has no quotes section.
+HOME_QUOTES_ENABLED = False
 
 # AWS fix to add the IP of the AWS Instance to ALLOWED_HOSTS
 hosts_list = os.getenv("DOMAIN", "localhost:brain-score-web-dev.us-east-2.elasticbeanstalk.com").split(":")

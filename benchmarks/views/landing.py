@@ -44,7 +44,10 @@ _home_quotes            optional. quotes: list[dict(quote: str, name: str,
                             initials: str)], from testimonials.yaml
                             (benchmarks.utils.load_testimonials), file order; 1 to 3 form
                             a static row, 4 or more rotate
-                            (static/benchmarks/js/home-quotes.js)
+                            (static/benchmarks/js/home-quotes.js). Only when the setting
+                            HOME_QUOTES_ENABLED is true (web/settings.py, default False);
+                            when it is false the file is not read, quotes is [] and the
+                            cached payload never holds quotes
 _home_blog              optional. blog_posts: list[dict(title: str, url: str,
                             date: date | None, summary: str | None)]
 _home_participate       none
@@ -66,6 +69,7 @@ import logging
 import math
 from datetime import datetime, timezone
 
+from django.conf import settings
 from django.db import DatabaseError
 from django.shortcuts import render
 from django.views import View
@@ -369,17 +373,22 @@ def landing_context(now=None):
     cached_data = None
     if cache_ok:
         cache_ok, cached_data = read_payload(generation)
+    quotes_enabled = getattr(settings, "HOME_QUOTES_ENABLED", False)
     if cached_data:
         context.update(cached_data)
+        if not quotes_enabled:
+            # a payload written while the switch was on must not show quotes now
+            context["quotes"] = []
         return context
 
     # The quotes come from a file, not the database: they are cached with the rest and still
-    # shown when the database query below fails.
-    try:
-        quotes = load_testimonials()
-    except Exception as exc:
-        _logger.warning("Could not load homepage quotes: %s", type(exc).__name__)
-        quotes = []
+    # shown when the database query below fails. Switch off: the file is not read.
+    quotes = []
+    if quotes_enabled:
+        try:
+            quotes = load_testimonials()
+        except Exception as exc:
+            _logger.warning("Could not load homepage quotes: %s", type(exc).__name__)
     context["quotes"] = quotes
 
     try:

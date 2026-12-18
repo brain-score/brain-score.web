@@ -247,7 +247,7 @@ class PartialTests(TestimonialFileMixin, SimpleTestCase):
                       '<span class="home-quotes__institution">Example University</span>', html)
 
 
-@override_settings(DEBUG=False)
+@override_settings(DEBUG=False, HOME_QUOTES_ENABLED=True)
 class HomepageQuotesTests(TestimonialFileMixin, SimpleTestCase):
     """GET / with the ORM and the cache replaced, as in test_landing.HomepageDataTests."""
 
@@ -408,7 +408,7 @@ class BadContentLoaderTests(TestimonialFileMixin, SimpleTestCase):
         self.assertIn("entry 2: photo file not found", output)
 
 
-@override_settings(DEBUG=False)
+@override_settings(DEBUG=False, HOME_QUOTES_ENABLED=True)
 class BadContentHomepageTests(TestimonialFileMixin, SimpleTestCase):
     """GET / stays HTTP 200 for any content of testimonials.yaml, cold and from the cache."""
 
@@ -468,3 +468,61 @@ class BadContentHomepageTests(TestimonialFileMixin, SimpleTestCase):
                 patch("benchmarks.views.landing.render", side_effect=RuntimeError("boom")):
             with self.assertRaises(RuntimeError):
                 self.client.get("/")
+
+
+@override_settings(DEBUG=False)
+class QuotesSwitchTests(TestimonialFileMixin, SimpleTestCase):
+    """HOME_QUOTES_ENABLED (web/settings.py) hides the section; it is off by default."""
+
+    def cold(self):
+        with FakeHomeCache() as cache, \
+                patch("benchmarks.views.landing.current_public_models", return_value={}), \
+                patch("benchmarks.views.landing.build_activity", return_value={}), \
+                patch("benchmarks.views.landing.FinalModelContext") as model_context, \
+                patch("benchmarks.views.landing.FinalBenchmarkContext") as benchmark_context:
+            model_context.objects.filter.return_value.order_by.return_value = []
+            benchmark_context.objects.filter.return_value.values_list.return_value = []
+            benchmark_context.objects.filter.return_value.count.return_value = 0
+            response = self.client.get("/")
+            cached = cache.written
+        return response, cached
+
+    def test_the_switch_is_off_by_default(self):
+        # read the file, not the module: importing web.settings fetches secrets
+        path = os.path.join(os.path.dirname(utils.__file__), os.pardir, "web", "settings.py")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertRegex(text, r"(?m)^HOME_QUOTES_ENABLED = False$")
+        self.assertNotRegex(text, r"(?m)^HOME_QUOTES_ENABLED = .*getenv")
+
+    def test_switch_off_shows_no_section_and_no_script_for_a_valid_file(self):
+        self.write_entries([sample(number) for number in range(1, 7)])
+        with override_settings(HOME_QUOTES_ENABLED=False), \
+                patch("benchmarks.views.landing.load_testimonials",
+                      wraps=load_testimonials) as loader:
+            response, cached = self.cold()
+        self.assertEqual(response.status_code, 200)
+        loader.assert_not_called()
+        self.assertNotContains(response, "home-quotes")
+        self.assertNotContains(response, "Who's using Brain-Score")
+        self.assertNotContains(response, "Sample Researcher")
+        self.assertEqual(cached["quotes"], [])
+
+    def test_switch_off_hides_quotes_of_a_payload_cached_while_it_was_on(self):
+        cached = {"quotes": [{"quote": "Cached sample quote.", "name": "Sample Researcher",
+                              "institution": "Example University", "role": None,
+                              "photo": None, "link": None, "initials": "SR"}]}
+        with override_settings(HOME_QUOTES_ENABLED=False), FakeHomeCache(cached=cached):
+            response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "home-quotes")
+        self.assertNotContains(response, "Cached sample quote.")
+
+    def test_switch_on_shows_the_section_and_the_script(self):
+        self.write_entries([sample(number) for number in range(1, 5)])
+        with override_settings(HOME_QUOTES_ENABLED=True):
+            response, cached = self.cold()
+        self.assertContains(response, "Who's using Brain-Score")
+        self.assertContains(response, "Sample Researcher 4")
+        self.assertContains(response, "benchmarks/js/home-quotes.js")
+        self.assertEqual(len(cached["quotes"]), 4)
