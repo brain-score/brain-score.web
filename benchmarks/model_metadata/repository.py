@@ -22,11 +22,18 @@ Lineage rules (implemented in ``_attach_lineage``):
   the list; it never adds a model.
 * A model is never its own relative; relationship labels (variant / fine-tuned
   / derived) always describe the related model's link to *its* base.
+* **Public pages only** (when site pages are known, as on the model page):
+  children and siblings are listed only if they have a public model page in the
+  domain. An ancestor is shown if it has a public page, or if no site model of
+  that name exists (the recorded parent text, e.g. "ResNet-50"). An ancestor
+  that is only a private site model is hidden, and the chain stops there.
 * **Same architecture** (``same_architecture``) — only for a model with no
   recorded parent: public models of the same domain whose name gives the same
   architecture key (``name_architecture``), or whose recorded first parent,
-  normalized as for siblings, equals that key. The group comes from the name,
-  not from a recorded relationship. Ordered like siblings, by name.
+  normalized as for siblings, equals that key; a model whose own name gives a
+  different key does not enter by its parent. Models already under "Related
+  variants" are not repeated. The group comes from the name, not from a
+  recorded relationship. Ordered like siblings, by name.
 """
 import re
 from collections import Counter, defaultdict
@@ -180,7 +187,9 @@ def _parent_name_key(value):
     return re.sub(r'[\s_-]+', '', value.lower())
 
 
-def _attach_lineage(models, relationships, model_keys=None):
+def _attach_lineage(models, relationships, model_keys=None, site_pages=None):
+    """``site_pages`` (lower-case site model name -> lowest public page id, or
+    ``None`` for a private-only model) limits the lineage to public pages."""
     children_by_base = defaultdict(list)
     # normalized parent key -> [(model key, parent has an identifier)]
     siblings_by_name = defaultdict(list)
@@ -207,6 +216,10 @@ def _attach_lineage(models, relationships, model_keys=None):
             if base_key in visited:
                 break
             base_model = models.get(base_key) if base_key else None
+            if site_pages is not None:
+                site_name = (base_identifier or relationship['base_name'] or '').lower()
+                if site_name in site_pages and site_pages[site_name] is None:
+                    break  # only a private site model: hide it and everything above it
             ancestors.append({
                 'identifier': base_identifier,
                 'display_name': relationship['base_name'],
@@ -231,6 +244,9 @@ def _attach_lineage(models, relationships, model_keys=None):
                                 if not (own_base and has_identifier))
         child_keys.discard(model_key)
         sibling_keys -= child_keys | {model_key}
+        if site_pages is not None:
+            child_keys = {key for key in child_keys if site_pages.get(key[1]) is not None}
+            sibling_keys = {key for key in sibling_keys if site_pages.get(key[1]) is not None}
 
         def by_name(key):
             return models[key]['display_name'].casefold(), models[key]['identifier']
@@ -260,13 +276,14 @@ def _attach_lineage(models, relationships, model_keys=None):
         }
 
 
-def same_architecture(name, domain, public_models, first_parents):
+def same_architecture(name, domain, public_models, first_parents, exclude=()):
     """Public models that share the architecture that ``name`` gives, or ``None``.
 
     ``public_models`` holds ``(name, model_card_id)`` for the public models of
     ``domain``; ``first_parents`` maps a lower-case record identifier to its first
-    parent ``(base_identifier, base_name)``. The caller checks that the model has
-    no recorded parent.
+    parent ``(base_identifier, base_name)``. ``exclude`` holds lower-case names
+    already listed on the card. The caller checks that the model has no recorded
+    parent.
     """
     architecture = architecture_for_name(name, domain)
     if architecture is None:
@@ -275,12 +292,13 @@ def same_architecture(name, domain, public_models, first_parents):
     members = {}
     for member_name, model_card_id in public_models:
         lower = member_name.lower()
-        if lower == own:
+        if lower == own or lower in exclude:
             continue
         member = architecture_for_name(member_name, domain)
         base_identifier, base_name = first_parents.get(lower, (None, None))
-        if (member and member.key == architecture.key) or \
-                _parent_name_key(base_identifier or base_name or '') == architecture.key:
+        by_name = member is not None and member.key == architecture.key
+        by_parent = member is None and _parent_name_key(base_identifier or base_name or '') == architecture.key
+        if by_name or by_parent:
             if lower not in members or model_card_id < members[lower]['model_card_id']:
                 members[lower] = {'display_name': member_name, 'model_card_id': model_card_id}
     if not members:
@@ -401,6 +419,52 @@ def _database_row(record):
 
 def get_model_metadata(domain, identifier):
     """Read current database values; missing records use the submission fallback."""
+    result = _read_model_metadata(domain, identifier, site=False)
+    return result and result[0]
+
+
+def get_model_card_metadata(domain, identifier):
+    """``get_model_metadata`` for the model page: ``(metadata, site)`` or ``None``.
+
+    The lineage lists public model pages only (see the module rules) and carries
+    their page ids in ``lineage['model_card_ids']``. ``site`` holds what the
+    "Same architecture" list needs: ``has_recorded_parent``, ``public_models``
+    (``(name, page id)``) and ``first_parents``. Same number of queries as
+    ``get_model_metadata``.
+    """
+    return _read_model_metadata(domain, identifier, site=True)
+
+
+def _family_and_site_pages(domain):
+    """Records of the domain and, in the same query, its site model pages."""
+    from django.db.models import BooleanField, CharField, F, IntegerField, Value
+    from benchmarks.models import FinalModelContext, ModelMetadataRecord
+
+    columns = ('row_domain', 'row_identifier', 'row_display_name', 'row_page', 'row_public')
+    records = ModelMetadataRecord.objects.filter(domain__iexact=domain).annotate(
+        row_domain=F('domain'), row_identifier=F('identifier'), row_display_name=F('display_name'),
+        row_page=Value(None, output_field=IntegerField()),
+        row_public=Value(None, output_field=BooleanField())).values_list(*columns)
+    pages = FinalModelContext.objects.filter(domain=domain).annotate(
+        row_domain=F('domain'), row_identifier=F('name'),
+        row_display_name=Value(None, output_field=CharField()), row_page=F('model_id'),
+        row_public=F('public')).values_list(*columns)
+    family, site_pages, public_models = {}, {}, []
+    for row_domain, row_identifier, display_name, page, public in records.union(pages, all=True):
+        if page is None:
+            row = {'domain': row_domain, 'identifier': row_identifier, 'display_name': display_name}
+            family[_model_key(row)] = row
+            continue
+        name = row_identifier.lower()
+        site_pages.setdefault(name, None)  # None: only private pages
+        if public:
+            public_models.append((row_identifier, page))
+            if site_pages[name] is None or page < site_pages[name]:
+                site_pages[name] = page
+    return family, site_pages, public_models
+
+
+def _read_model_metadata(domain, identifier, site):
     from benchmarks.models import ModelMetadataRecord, ModelMetadataRelationship
 
     if not identifier:
@@ -419,8 +483,12 @@ def get_model_metadata(domain, identifier):
     key = _model_key(tables['models'][0])
     metadata = _build_catalog(tables)[key]
     # Only identifiers and names are needed for the rest of the lineage graph.
-    family = {_model_key(row): row for row in ModelMetadataRecord.objects.filter(
-        domain__iexact=domain).values('domain', 'identifier', 'display_name')}
+    if site:
+        family, site_pages, public_models = _family_and_site_pages(domain)
+    else:
+        family = {_model_key(row): row for row in ModelMetadataRecord.objects.filter(
+            domain__iexact=domain).values('domain', 'identifier', 'display_name')}
+        site_pages = None
     family[key] = metadata
     relationships = {}
     for row in ModelMetadataRelationship.objects.filter(
@@ -429,8 +497,18 @@ def get_model_metadata(domain, identifier):
         relationships[(row.pop('record__domain').lower(), row.pop('record__identifier').lower())] = row
     for entry in family.values():
         entry['display_name'] = entry['display_name'] or entry['identifier']
-    _attach_lineage(family, relationships, model_keys=[key])
-    return metadata
+    _attach_lineage(family, relationships, model_keys=[key], site_pages=site_pages)
+    if not site:
+        return metadata, None
+    metadata['lineage']['model_card_ids'] = {
+        name.lower(): site_pages[name.lower()] for name in lineage_identifiers(metadata)
+        if site_pages.get(name.lower()) is not None}
+    return metadata, {
+        'has_recorded_parent': key in relationships,
+        'public_models': public_models,
+        'first_parents': {identifier: (row['base_identifier'], row['base_name'])
+                          for (_, identifier), row in relationships.items()},
+    }
 
 
 def with_model_card_ids(metadata, model_ids_by_identifier):

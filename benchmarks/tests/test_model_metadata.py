@@ -483,11 +483,12 @@ class PublicLineageTests(TestCase):
         with connection.cursor() as cursor:
             cursor.execute('SELECT refresh_all_materialized_views()')
 
-    def test_public_external_base_resolves_but_private_sibling_does_not_link(self):
+    def test_public_external_base_resolves_and_private_sibling_is_absent(self):
         card = build_model_card_metadata(self.site_models['child'])
         self.assertEqual(card['lineage']['ancestors'][0]['model_card_id'],
                          self.site_models['External-Base'].pk)
-        self.assertIsNone(card['lineage']['related_models'][0]['model_card_id'])
+        self.assertEqual(card['lineage']['related_models'], [])
+        self.assertEqual(card['lineage']['hidden_related_count'], 0)
 
     def test_private_page_does_not_render_curated_metadata_for_anonymous_users(self):
         response = self.client.get(f'/model/vision/{self.site_models["private-sibling"].pk}')
@@ -790,7 +791,7 @@ class SameArchitectureListTests(SimpleTestCase):
         self.assertEqual(same['key'], 'resnet50')
         self.assertEqual(same['label'], 'ResNet-50')
         self.assertEqual(sorted((row['display_name'], row['model_card_id']) for row in same['models']),
-                         [('CE-Barlow_lmda_01', 4), ('alexnet', 6), ('resnet50_other', 2)])
+                         [('CE-Barlow_lmda_01', 4), ('resnet50_other', 2)])  # alexnet: own key differs
 
     def test_order_by_name_similarity_and_hidden_count(self):
         names = ['resnet50_st_wzc_seed2', 'resnet50_ewcon_wzc', 'resnet50_st_wzc_seed1', 'resnet50_aaa',
@@ -803,6 +804,17 @@ class SameArchitectureListTests(SimpleTestCase):
     def test_no_list_without_key_members_or_vision_domain(self):
         self.assertIsNone(self.members('CE-Barlow_lmda_01', [('resnet50', 1)]))
         self.assertIsNone(self.members('resnet50_a', [('resnet50_a', 1), ('resnet101', 2)]))
+
+    def test_parent_admits_only_a_name_without_a_different_key(self):
+        same = self.members('resnet50_new', [('voneresnet-50', 1), ('CE-Barlow_lmda_01', 2), ('resnet50_b', 3)],
+                            {'voneresnet-50': ('resnet-50', 'ResNet-50'), 'ce-barlow_lmda_01': (None, 'ResNet-50'),
+                             'resnet50_b': (None, 'ResNet-50')})
+        self.assertEqual([row['display_name'] for row in same['models']], ['resnet50_b', 'CE-Barlow_lmda_01'])
+
+    def test_models_listed_as_related_variants_are_not_repeated(self):
+        same = repository.same_architecture('resnet50_new', 'vision', [('resnet50_a', 1), ('ResNet50_B', 2)], {},
+                                            exclude={'resnet50_b'})
+        self.assertEqual([row['display_name'] for row in same['models']], ['resnet50_a'])
         self.assertIsNone(repository.same_architecture('resnet50_a', 'language', [('resnet50_b', 2)], {}))
 
 
@@ -827,7 +839,9 @@ class SameArchitecturePageTests(TestCase):
                              ('zzsa_resnet50_hiddenpriv', False), ('zzsa_resnet101_gamma', True),
                              ('zzsa_barlow_delta', True), ('zzsa_resnet50_child', True),
                              ('zzsa_alexnet_record', True), ('zzsa_alexnet_other', True),
-                             ('zzsa_kid_epsilon', True), ('zzsa_plain_model', True)]:
+                             ('zzsa_kid_epsilon', True), ('zzsa_plain_model', True),
+                             ('zzsa_alexnet_kid2', True), ('zzsa_secret_kid', False),
+                             ('zzsa_public_top', True), ('zzsa_secret_mid', False), ('zzsa_grandkid', True)]:
             model = Model.objects.create(name=name, owner=owner, public=public)
             cls.site[name] = model
             Score.objects.create(model=model, benchmark=benchmark, score_ceiled=0.5,
@@ -835,7 +849,11 @@ class SameArchitecturePageTests(TestCase):
         for name, base_identifier, base_name in [
                 ('zzsa_barlow_delta', None, 'ResNet-50'), ('zzsa_resnet50_child', None, 'ResNet 50'),
                 ('zzsa_alexnet_record', None, None), ('zzsa_kid_epsilon', 'zzsa_alexnet_record', 'x'),
-                ('zzsa_resnet50_hiddenpriv', None, 'ResNet-50')]:
+                ('zzsa_resnet50_hiddenpriv', None, 'ResNet-50'),
+                ('zzsa_alexnet_kid2', 'zzsa_alexnet_record', 'x'),
+                ('zzsa_secret_kid', 'zzsa_resnet50_child', 'zzsa_resnet50_child'),
+                ('zzsa_public_top', None, None), ('zzsa_secret_mid', 'zzsa_public_top', 'zzsa_public_top'),
+                ('zzsa_grandkid', 'zzsa_secret_mid', 'zzsa_secret_mid')]:
             record = ModelMetadataRecord.objects.create(domain='vision', identifier=name, display_name=name)
             if base_name:
                 ModelMetadataRelationship.objects.create(record=record, ordinal=0, base_identifier=base_identifier,
@@ -872,15 +890,10 @@ class SameArchitecturePageTests(TestCase):
         self.assertIsNotNone(card.select_one('#model-lineage-same-architecture .mc-lineage-compare'))
         self.assertIsNone(card.select_one('.mc-lineage-tree'))
 
-    def test_recorded_parent_shows_no_list_and_no_extra_query(self):
-        from django.db import connection
-        from django.test.utils import CaptureQueriesContext
+    def test_recorded_parent_shows_no_list(self):
         html = self.page('zzsa_resnet50_child')
         self.assertNotIn('Same architecture', html)
         self.assertIn('data-model-lineage', html)
-        with CaptureQueriesContext(connection) as queries:
-            build_model_card_metadata(self.site['zzsa_resnet50_child'])
-        self.assertFalse([query for query in queries.captured_queries if 'UNION' in query['sql']])
 
     def test_record_without_parent_shows_children_and_list_together(self):
         soup = BeautifulSoup(self.page('zzsa_alexnet_record'), 'html.parser')
@@ -889,8 +902,9 @@ class SameArchitecturePageTests(TestCase):
             '#model-lineage-related-variants .mc-lineage-related-name')]
         same = [row.get_text(strip=True) for row in card.select(
             '#model-lineage-same-architecture .mc-lineage-related-name')]
-        self.assertEqual(variants, ['zzsa_kid_epsilon'])
+        self.assertEqual(variants, ['zzsa_alexnet_kid2', 'zzsa_kid_epsilon'])
         self.assertIn('zzsa_alexnet_other', same)
+        self.assertNotIn('zzsa_alexnet_kid2', same)  # already under Related variants
         self.assertIn('Same architecture: AlexNet', card.get_text(' ', strip=True))
         self.assertIsNotNone(card.select_one('#model-lineage-related-variants a[href]'))
 
@@ -906,6 +920,46 @@ class SameArchitecturePageTests(TestCase):
                         CaptureQueriesContext(connection) as without:
                     build_model_card_metadata(self.site[name])
                 self.assertLessEqual(len(queries) - len(without), 1)
+
+    def viewers(self):
+        from benchmarks.models import User
+        owner = self.site['zzsa_resnet50_hiddenpriv'].owner
+        other = User.objects.create(email='zzsa-other@example.invalid')
+        admin = User.objects.create(email='zzsa-admin@example.invalid', is_superuser=True, is_staff=True)
+        return [('anonymous', None), ('other account', other), ('owner', owner), ('superuser', admin)]
+
+    def test_private_relatives_are_absent_for_every_viewer(self):
+        for viewer, user in self.viewers():
+            for page, present, absent in [
+                    ('zzsa_resnet50_child', ['ResNet 50', 'zzsa_barlow_delta'],
+                     ['zzsa_resnet50_hiddenpriv', 'zzsa_secret_kid']),
+                    ('zzsa_grandkid', [], ['zzsa_secret_mid', 'zzsa_public_top'])]:
+                with self.subTest(viewer=viewer, page=page):
+                    cache.clear()
+                    self.client.logout()
+                    if user:
+                        self.client.force_login(user)
+                    html = self.page(page)
+                    for name in present:
+                        self.assertIn(name, html)
+                    for name in absent:
+                        self.assertNotIn(name, html)
+                    if page == 'zzsa_grandkid':
+                        self.assertNotIn('data-model-lineage', html)  # only a private parent: no card
+                        self.assertNotIn('Same architecture', html)
+
+    def test_recorded_parent_page_needs_no_more_queries_than_the_metadata_read(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        child = self.site['zzsa_resnet50_child']
+        with CaptureQueriesContext(connection) as metadata_only:
+            repository.get_model_metadata('vision', child.name)
+        with CaptureQueriesContext(connection) as card:
+            built = build_model_card_metadata(child)
+        self.assertEqual(len(card), len(metadata_only))
+        ids = {row['identifier']: row['model_card_id'] for row in built['lineage']['related_models']}
+        self.assertEqual(ids['zzsa_barlow_delta'], self.site['zzsa_barlow_delta'].pk)
+        self.assertTrue(all(ids.values()))  # public pages only
 
     def test_model_with_neither_list_has_no_lineage_card(self):
         self.assertNotIn('data-model-lineage', self.page('zzsa_plain_model'))

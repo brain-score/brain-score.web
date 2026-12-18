@@ -3,8 +3,7 @@ import threading
 from decimal import Decimal, ROUND_HALF_UP
 import numpy as np
 from django.http import Http404
-from django.db.models import CharField, F, IntegerField, Min, Value
-from django.db.models.functions import Lower
+from django.db.models import CharField, F, IntegerField, Value
 from django.shortcuts import render
 from django.template.defaulttags import register
 
@@ -297,15 +296,18 @@ def _public_models_and_first_parents(domain):
 
 
 def _same_architecture(name, domain):
-    """Name-derived architecture group, or ``None``; one query, only for a known name."""
+    """Name-derived architecture group for a model without a record, or ``None``.
+
+    One query, only for a name that gives an architecture key.
+    """
     if architecture_for_name(name, domain) is None:
-        return None, []
+        return None
     try:
         public_models, first_parents = _public_models_and_first_parents(domain)
     except Exception:  # the group is optional; the page renders without it
         _logger.exception("Could not read public models for the same-architecture list")
-        return None, []
-    return metadata_repository.same_architecture(name, domain, public_models, first_parents), public_models
+        return None
+    return metadata_repository.same_architecture(name, domain, public_models, first_parents)
 
 
 def build_model_card_metadata(model, domain='vision'):
@@ -314,36 +316,23 @@ def build_model_card_metadata(model, domain='vision'):
     Curated database records take precedence; models without a record use their
     submission metadata. Database failures must remain visible to monitoring.
     A model with no recorded parent also gets the "Same architecture" list, from
-    its name (at most one more query).
+    its name: no more query for a model with a record, one for a model without.
     """
     name = getattr(model, 'name', None)
-    catalog_entry = metadata_repository.get_model_metadata(domain, name)
-    if catalog_entry is None:
+    result = metadata_repository.get_model_card_metadata(domain, name)
+    if result is None:
         metadata = _legacy_model_card_metadata(model)
-        metadata['lineage']['same_architecture'], _ = _same_architecture(name, domain)
+        metadata['lineage']['same_architecture'] = _same_architecture(name, domain)
         return metadata
-    same_architecture, public_models = (None, []) if catalog_entry['lineage']['ancestors'] \
-        else _same_architecture(name, domain)
-    identifiers = metadata_repository.lineage_identifiers(catalog_entry)
-    model_card_ids = {}
-    if public_models:  # the query above already holds every public page id
-        wanted = {identifier.lower() for identifier in identifiers}
-        for public_name, model_id in public_models:
-            lower = public_name.lower()
-            if lower in wanted and model_id < model_card_ids.get(lower, model_id + 1):
-                model_card_ids[lower] = model_id
-    elif identifiers:
-        try:
-            model_card_ids = dict(
-                FinalModelContext.objects
-                .annotate(metadata_name=Lower('name'))
-                .filter(domain=domain, metadata_name__in=[identifier.lower() for identifier in identifiers], public=True)
-                .values('metadata_name').annotate(card_id=Min('model_id'))
-                .values_list('metadata_name', 'card_id'))
-        except Exception:  # lineage links degrade to plain text without the DB
-            _logger.exception("Could not resolve model-card ids for lineage links")
+    catalog_entry, site = result
+    lineage = catalog_entry['lineage']
+    same_architecture = None
+    if not site['has_recorded_parent']:  # a hidden private parent still counts
+        same_architecture = metadata_repository.same_architecture(
+            name, domain, site['public_models'], site['first_parents'],
+            exclude={related['identifier'].lower() for related in lineage['related_models']})
     metadata = metadata_repository.finalize_card_context(
-        metadata_repository.with_model_card_ids(catalog_entry, model_card_ids),
+        metadata_repository.with_model_card_ids(catalog_entry, lineage.pop('model_card_ids')),
         'database')
     metadata['lineage']['same_architecture'] = same_architecture
     return metadata
