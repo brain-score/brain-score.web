@@ -179,6 +179,7 @@ class DesignSwitchTests(SimpleTestCase):
     def test_unknown_name_falls_back_to_the_default(self, _):
         self.assertEqual(self._design("?design=nope"), "default")
         self.assertEqual(self._design("?design=stub"), "default")
+        self.assertEqual(self._design("?design=editorial"), "default")
         self.assertEqual(self._design("?design=default"), "default")
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
@@ -196,9 +197,9 @@ class DesignDirectionTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         return response.content.decode()
 
-    def test_three_directions_are_registered(self, _):
+    def test_two_directions_are_registered(self, _):
         from benchmarks.context_processors import DEFAULT_DESIGN, DESIGNS
-        self.assertEqual(DESIGNS, ("dashboard", "editorial", "lab"))
+        self.assertEqual(DESIGNS, ("dashboard", "lab"))
         self.assertEqual(DEFAULT_DESIGN, "default")
         self.assertNotIn(DEFAULT_DESIGN, DESIGNS)
 
@@ -247,9 +248,9 @@ class DesignDirectionTests(SimpleTestCase):
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
     def test_unknown_or_absent_name_renders_the_default_look(self, _):
-        for path in ("/", "/?design=nope", "/?design=default"):
+        for path in ("/", "/?design=nope", "/?design=default", "/?design=editorial"):
             self._assert_default_look(path, homepage=True)
-        for path in ("/faq/", "/faq/?design=nope"):
+        for path in ("/faq/", "/faq/?design=nope", "/faq/?design=editorial"):
             self._assert_default_look(path, homepage=False)
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)

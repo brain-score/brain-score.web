@@ -44,7 +44,7 @@ def benchmark_tutorials(request):
 # layout file (static/benchmarks/css/designs/_<name>.sass) and an optional hero graphic
 # (templates/benchmarks/home/hero/_<name>.html, included by home/_home_hero.html). Add a
 # name here only when its stylesheet exists.
-DESIGNS = ("dashboard", "editorial", "lab")
+DESIGNS = ("dashboard", "lab")
 # The value of data-design when no direction is active. It is not a direction: no skin
 # selector matches it, so the page is the default look and loads no direction script.
 DEFAULT_DESIGN = "default"
