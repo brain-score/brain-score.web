@@ -1,0 +1,25 @@
+{% comment %}Hero: wordmark, summary and the model-to-brain bridge. No context keys. Contract: benchmarks/views/landing.py.{% endcomment %}
+{% load static %}
+<header class="landing-dashboard__intro">
+    <div class="landing-hero__copy">
+        <img class="landing-hero__wordmark" src="{% static 'benchmarks/img/logo_name_full.png' %}"
+             alt="Brain-Score">
+        <p class="landing-eyebrow">Integrative benchmarks <span aria-hidden="true">|</span> Models at scale</p>
+        <p class="landing-hero__summary">
+            Brain-Score brings models and neural and behavioral measurements into one
+            transparent, continuously evolving platform.
+        </p>
+        <div class="landing-bridge" aria-label="Brain-Score bridges computational models and brain measurements">
+            <span class="landing-bridge__endpoint landing-bridge__endpoint--models">Models</span>
+            <span class="landing-bridge__line" aria-hidden="true">
+                <img src="{% static 'benchmarks/img/colored_logo.png' %}" alt="">
+            </span>
+            <span class="landing-bridge__endpoint landing-bridge__endpoint--brain">Brain and behavior</span>
+        </div>
+    </div>
+    <picture class="landing-hero__art" aria-hidden="true">
+        <source srcset="{% static 'benchmarks/img/head_art_1.avif' %}" type="image/avif">
+        <source srcset="{% static 'benchmarks/img/head_art_1.webp' %}" type="image/webp">
+        <img src="{% static 'benchmarks/img/head_art_1.png' %}" alt="" decoding="async" fetchpriority="high">
+    </picture>
+</header>

@@ -1,0 +1,20 @@
+{% comment %}New this month (new_this_month): new models, benchmarks and contributors. Renders nothing while the key is absent or empty. Contract: benchmarks/views/landing.py.{% endcomment %}
+{% if new_this_month %}
+<section class="landing-new" aria-labelledby="landing-new-title">
+    <div class="landing-section-heading landing-section-heading--wide">
+        <div>
+            <p class="landing-eyebrow">Community</p>
+            <h2 id="landing-new-title">New this month</h2>
+        </div>
+    </div>
+    <ul class="landing-new__list">
+        {% for item in new_this_month %}
+        <li class="landing-new__item landing-new__item--{{ item.kind }}">
+            <span class="landing-tag landing-tag--{{ item.kind }}">{{ item.kind|capfirst }}</span>
+            {% if item.url %}<a href="{{ item.url }}">{{ item.name }}</a>{% else %}<span>{{ item.name }}</span>{% endif %}
+            {% if item.date %}<time datetime="{{ item.date|date:'Y-m-d' }}">{{ item.date|date:"M j" }}</time>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}

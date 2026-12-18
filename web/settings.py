@@ -46,6 +46,9 @@ except NoCredentialsError:
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv("DEBUG", "False") == "True"
+# ?design=<name> selects a homepage and UI design direction only when DEBUG or this
+# setting is true (benchmarks.context_processors.site_design). Off in production.
+HOME_DESIGN_SWITCH = False
 
 # AWS fix to add the IP of the AWS Instance to ALLOWED_HOSTS
 hosts_list = os.getenv("DOMAIN", "localhost:brain-score-web-dev.us-east-2.elasticbeanstalk.com").split(":")
@@ -114,6 +117,7 @@ TEMPLATES = [
                 'benchmarks.context_processors.common_variables',
                 'benchmarks.context_processors.domain_processor',
                 'benchmarks.context_processors.benchmark_tutorials',
+                'benchmarks.context_processors.site_design',
             ],
         },
     },
