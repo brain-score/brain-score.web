@@ -1,31 +1,34 @@
-"""Homepage community activity: the numbers row, "New this month" and the blog teaser.
+"""Homepage community activity: the numbers row, "New in the last 30 days" and the blog teaser.
 
 ``landing_context()`` calls ``build_activity(now, ...)`` inside the landing cache. The
 functions that turn rows into context take ``now`` (an aware datetime) so tests can fix the
-date. All month and week boundaries are UTC: "this week" is the 7 days before ``now``,
-"this month" starts at 00:00 UTC on the first day of the month of ``now``.
+date. Windows are rolling: the last 7 days and the last 30 days before ``now``, start
+inclusive, rows later than ``now`` left out.
 
 Sources
-- Models: public models of every domain in ``mv_final_model_context``; ``timestamp`` is the
-  submission time. Its ``submitter`` JSON carries the email, so ``public_display_name`` can
-  test the name against it; the email does not leave this module.
+- Visibility and names: ``current_public_models`` reads the current ``Model.public`` and
+  the current submitter display name. Every model listed or counted is public now.
+- Models: rows of ``mv_final_model_context`` in the window (``timestamp`` is the submission
+  time) whose model is public now. The row's ``submitter`` JSON carries the email, so
+  ``public_display_name`` can test the name against it; the email does not leave this module.
 - Benchmarks: ``news.yaml`` entries that list ``benchmarks`` (an announced benchmark
   family), by entry date. No database query.
-- New submitters: submitters of the public models above whose earliest submission
-  (``brainscore_submission``) falls in the period.
+- New submitters: submitters of the models above whose earliest submission
+  (``brainscore_submission``) falls in the window.
 - Institutions: see ``count_institutions``. Only an integer leaves this module.
 - Blog: ``benchmarks.views.blog.load_blog_posts`` (files, no database).
 
-Queries on a cold homepage: at most 3 (models, earliest submissions, institution hosts).
+Queries: 3 here (window models, earliest submissions, institution hosts), plus the
+visibility query that ``landing_context`` shares with the PR 582 lists.
 """
 import logging
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 
 from django.db.models import Exists, Min, OuterRef, Value
 from django.db.models.functions import Lower, StrIndex, Substr
 
-from benchmarks.models import FinalModelContext, Submission, User
+from benchmarks.models import FinalModelContext, Model, Submission, User
 from benchmarks.public_names import public_display_name
 
 
@@ -34,8 +37,9 @@ _logger = logging.getLogger(__name__)
 # The account that runs automatic submissions; it is not a participant.
 SERVICE_ACCOUNT_ID = 2
 NEW_MODELS_SHOWN = 6
-FALLBACK_DAYS = 30
-FALLBACK_MINIMUM = 3
+# Rolling windows: from now - WEEK (or WINDOW), inclusive, to now; later rows do not count.
+WEEK = timedelta(days=7)
+WINDOW = timedelta(days=30)
 BLOG_POSTS_SHOWN = 3
 BLOG_SUMMARY_CHARS = 180
 
@@ -55,10 +59,6 @@ PUBLIC_MAIL_DOMAINS = frozenset({
 # Second-level labels that are a registry suffix under a two-letter country code
 # (ox.ac.uk, tsinghua.edu.cn, unimelb.edu.au).
 COUNTRY_SECOND_LEVELS = frozenset({"ac", "co", "com", "edu", "gov", "net", "org"})
-
-
-def month_start(now):
-    return now.astimezone(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
 def _plural(count, singular, plural):
@@ -113,15 +113,29 @@ def _aware(value):
     return value
 
 
-def recent_public_models(since, until):
-    """Public models of every domain submitted from ``since`` up to ``until``, newest first."""
+def current_public_models():
+    """Current visibility and names: {model id: display name of the submitter or None} for
+    every model whose ``Model.public`` is true now. The materialized view keeps the flag and
+    the submitter data of its last refresh; every homepage list and count is filtered and
+    named through this map, so a model made private, or a renamed submitter, shows at once
+    on the next cold build. One query."""
+    return dict(Model.objects.filter(public=True)
+                .values_list("id", "submission__submitter__display_name"))
+
+
+def recent_public_models(since, until, current):
+    """Models of every domain submitted from ``since`` up to ``until`` (inclusive), newest
+    first, that are public now (``current``, see ``current_public_models``). The name is the
+    current display name, tested against the email of the view row."""
     rows = (
-        FinalModelContext.objects.filter(public=True, timestamp__gte=since, timestamp__lte=until)
+        FinalModelContext.objects.filter(timestamp__gte=since, timestamp__lte=until)
         .order_by("-timestamp")
         .values("model_id", "name", "domain", "timestamp", "submitter")
     )
     models = []
     for row in rows:
+        if row["model_id"] not in current:
+            continue
         submitter = row["submitter"] if isinstance(row["submitter"], dict) else {}
         email = submitter.get("email")
         models.append({
@@ -130,7 +144,7 @@ def recent_public_models(since, until):
             "domain": row["domain"],
             "timestamp": _aware(row["timestamp"]),
             "submitter_id": submitter.get("id"),
-            "submitter": public_display_name(submitter.get("display_name"),
+            "submitter": public_display_name(current[row["model_id"]],
                                              email if isinstance(email, str) else None),
         })
     return models
@@ -149,9 +163,13 @@ def first_submissions(submitter_ids):
 _ADDED = re.compile(r"\s+benchmarks?\s+added\.?$", re.IGNORECASE)
 
 
+def _in_window(timestamp, since, now):
+    return timestamp is not None and since <= timestamp <= now
+
+
 def benchmark_news(news, since, until):
     """``news.yaml`` entries that announce benchmarks, dated from the UTC date of ``since``
-    to the UTC date of ``until``, newest first."""
+    to the UTC date of ``until`` (both inclusive), newest first."""
     first_day = since.astimezone(timezone.utc).date()
     last_day = until.astimezone(timezone.utc).date()
     entries = [
@@ -169,36 +187,44 @@ def _benchmark_item(entry):
 def activity_stats(models, benchmarks, institutions, now):
     """The numbers row: a list of dict(value: int, label: str, link: str | None).
 
-    Models: the 7-day count; the month count as well when it is larger, or alone when the
-    7-day count is 0. Benchmarks: ``news.yaml`` entries of this month. Institutions: the
-    count of ``count_institutions``. An item whose value is 0 is left out.
+    Models: "N new models in the last 7 days" when N > 0, and "M new models in the last
+    30 days" when M is larger than N. Benchmarks: ``news.yaml`` entries of the last 30 days.
+    Institutions: the count of ``count_institutions``. An item whose value is 0 is left out.
     """
-    start = month_start(now)
-    times = [model["timestamp"] for model in models if model["timestamp"] and model["timestamp"] <= now]
-    week = sum(1 for timestamp in times if timestamp >= now - timedelta(days=7))
-    month = sum(1 for timestamp in times if timestamp >= start)
-    month_benchmarks = benchmark_news(benchmarks, start, now)
+    week = sum(1 for model in models if _in_window(model["timestamp"], now - WEEK, now))
+    month = sum(1 for model in models if _in_window(model["timestamp"], now - WINDOW, now))
+    recent_benchmarks = benchmark_news(benchmarks, now - WINDOW, now)
 
     stats = []
     if week:
         stats.append({"value": week, "link": None, "label": _plural(
-            week, "new model submitted this week", "new models submitted this week")})
+            week, "new model in the last 7 days", "new models in the last 7 days")})
     if month > week:
         stats.append({"value": month, "link": None, "label": _plural(
-            month, "new model submitted this month", "new models submitted this month")})
-    if month_benchmarks:
-        count = len(month_benchmarks)
-        stats.append({"value": count, "link": month_benchmarks[0].get("link"), "label": _plural(
-            count, "new benchmark added this month", "new benchmarks added this month")})
+            month, "new model in the last 30 days", "new models in the last 30 days")})
+    if recent_benchmarks:
+        count = len(recent_benchmarks)
+        stats.append({"value": count, "link": recent_benchmarks[0].get("link"), "label": _plural(
+            count, "new benchmark in the last 30 days", "new benchmarks in the last 30 days")})
     if institutions:
         stats.append({"value": institutions, "link": None, "label": _plural(
             institutions, "institution participating", "institutions participating")})
     return stats
 
 
-def _new_items(models, benchmarks, firsts, since, now, feed_ids):
-    models = [model for model in models
-              if model["timestamp"] and since <= model["timestamp"] <= now]
+def new_this_month(models, benchmarks, firsts, now, feed_ids=frozenset()):
+    """The "New in the last 30 days" section (context key ``new_this_month``), or {} when
+    it has nothing to show.
+
+    Items of the window ``now - 30 days`` to ``now``: public models (newest first, at most
+    NEW_MODELS_SHOWN, without the models that the "New model submissions" feed already
+    shows), benchmark families of ``news.yaml`` and first-time submitters (earliest
+    submission inside the window, at least one public model in it, not the service
+    account). A submitter whose name may not be shown counts in ``contributors_hidden``
+    ("+N more").
+    """
+    since = now - WINDOW
+    models = [model for model in models if _in_window(model["timestamp"], since, now)]
     shown_models = [model for model in models if model["id"] not in feed_ids]
     new_benchmarks = [_benchmark_item(entry) for entry in benchmark_news(benchmarks, since, now)]
 
@@ -207,8 +233,7 @@ def _new_items(models, benchmarks, firsts, since, now, feed_ids):
         submitter_id = model["submitter_id"]
         if submitter_id in seen or submitter_id == SERVICE_ACCOUNT_ID:
             continue
-        first = firsts.get(submitter_id)
-        if first is None or not since <= first <= now:
+        if not _in_window(firsts.get(submitter_id), since, now):
             continue
         seen.add(submitter_id)
         if model["submitter"]:
@@ -216,7 +241,11 @@ def _new_items(models, benchmarks, firsts, since, now, feed_ids):
         else:
             hidden += 1
 
+    total = len(shown_models) + len(new_benchmarks) + len(names) + hidden
+    if not total:
+        return {}
     return {
+        "title": f"New in the last {WINDOW.days} days",
         "models": [
             {"id": model["id"], "name": model["name"], "domain": model["domain"],
              "url": f"/model/{model['domain']}/{model['id']}", "submitter": model["submitter"],
@@ -226,35 +255,8 @@ def _new_items(models, benchmarks, firsts, since, now, feed_ids):
         "benchmarks": new_benchmarks,
         "contributors": names,
         "contributors_hidden": hidden,
-        "total": len(shown_models) + len(new_benchmarks) + len(names) + hidden,
+        "total": total,
     }
-
-
-def new_this_month(models, benchmarks, firsts, now, feed_ids=frozenset()):
-    """The "New this month" section, or {} when it has nothing to show.
-
-    Items: public models of the period (newest first, at most NEW_MODELS_SHOWN, without the
-    models that the "New model submissions" feed already shows), benchmark families of
-    ``news.yaml`` and first-time submitters (earliest submission in the period, at least one
-    public model, not the service account). A submitter whose name may not be shown counts
-    in ``contributors_hidden`` ("+N more").
-
-    Fallback: when the calendar month has fewer than FALLBACK_MINIMUM items in total
-    (models, benchmarks and submitters, hidden ones included), the period is the last
-    FALLBACK_DAYS days instead and the title is "New in the last 30 days". This keeps the
-    section from being almost empty in the first days of a month.
-    """
-    section = _new_items(models, benchmarks, firsts, month_start(now), now, feed_ids)
-    title = "New this month"
-    if section["total"] < FALLBACK_MINIMUM:
-        fallback_start = now - timedelta(days=FALLBACK_DAYS)
-        if fallback_start < month_start(now):
-            section = _new_items(models, benchmarks, firsts, fallback_start, now, feed_ids)
-            title = f"New in the last {FALLBACK_DAYS} days"
-    if not section["total"]:
-        return {}
-    section["title"] = title
-    return section
 
 
 def _summary(text):
@@ -286,17 +288,19 @@ def empty_activity():
     return {"activity_stats": [], "new_this_month": {}, "blog_posts": []}
 
 
-def build_activity(now, news, feed_ids=frozenset()):
+def build_activity(now, news, current=None, feed_ids=frozenset()):
     """The context keys activity_stats, new_this_month and blog_posts.
 
-    A database failure gives empty activity sections and leaves the blog teaser; the
-    failure is logged by type only (a message can hold personal data).
+    ``current`` is the map of ``current_public_models`` (read here when None). A database
+    failure gives empty activity sections and leaves the blog teaser; the failure is logged
+    by type only (a message can hold personal data).
     """
     activity = empty_activity()
     activity["blog_posts"] = blog_teaser()
     try:
-        since = min(month_start(now), now - timedelta(days=FALLBACK_DAYS))
-        models = recent_public_models(since, now)
+        if current is None:
+            current = current_public_models()
+        models = recent_public_models(now - WINDOW, now, current)
         firsts = first_submissions(model["submitter_id"] for model in models)
         institutions = count_institutions(institution_hosts())
     except Exception as exc:

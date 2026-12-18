@@ -1,5 +1,6 @@
 import math
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -187,8 +188,13 @@ def _homepage_model(model_id, display_name, email=None, scores=None):
     return SimpleNamespace(
         model_id=model_id, name=f"homepage-model-{model_id}", rank=model_id,
         scores=[{"benchmark_type_id": "average_vision", "score_ceiled": 0.5}] if scores is None else scores,
-        submitter=submitter, timestamp=None,
+        submitter=submitter, timestamp=datetime(2026, 1, 28 - model_id, tzinfo=timezone.utc),  # newest first
     )
+
+
+def _current(models):
+    """The current_public_models map for these rows: all public, names as in the view."""
+    return {model.model_id: model.submitter.get("display_name") for model in models}
 
 
 class HomepageDataTests(SimpleTestCase):
@@ -196,6 +202,8 @@ class HomepageDataTests(SimpleTestCase):
 
     def get_home(self, models):
         with patch("benchmarks.views.landing.cache") as cache, \
+                patch("benchmarks.views.landing.current_public_models", return_value=_current(models)), \
+                patch("benchmarks.views.landing.build_activity", return_value={}), \
                 patch("benchmarks.views.landing.FinalModelContext") as model_context, \
                 patch("benchmarks.views.landing.FinalBenchmarkContext") as benchmark_context:
             cache.get.return_value = None
@@ -267,6 +275,8 @@ class HomepageDataTests(SimpleTestCase):
 
     def test_summaries_use_a_new_cache_key(self):
         with patch("benchmarks.views.landing.cache") as cache, \
+                patch("benchmarks.views.landing.current_public_models", return_value={}), \
+                patch("benchmarks.views.landing.build_activity", return_value={}), \
                 patch("benchmarks.views.landing.FinalModelContext") as model_context, \
                 patch("benchmarks.views.landing.FinalBenchmarkContext"):
             cache.get.return_value = None
@@ -294,6 +304,7 @@ class BenchmarkTotalTests(SimpleTestCase):
         from django.db import DatabaseError
         from benchmarks.views.landing import landing_context
         with patch("benchmarks.views.landing.cache") as cache, \
+                patch("benchmarks.views.landing.current_public_models", return_value={}), \
                 patch("benchmarks.views.landing.FinalModelContext") as model_context:
             cache.get.return_value = None
             model_context.objects.filter.side_effect = DatabaseError("unavailable")

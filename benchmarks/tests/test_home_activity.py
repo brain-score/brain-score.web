@@ -1,6 +1,7 @@
 """Homepage community activity (benchmarks/views/activity.py): numbers row, "New this month",
 blog teaser. Pure rules run with a fixed "now"; the database tests create their own rows with
 unique names and hosts, so they also pass on a populated database."""
+import json
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -11,15 +12,19 @@ from django.db import DatabaseError, connection
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from benchmarks.models import BenchmarkInstance, BenchmarkType, Model, Score, Submission, User
+from benchmarks.home_cache import LANDING_CACHE_KEY as CACHE_KEY
+from benchmarks.models import (BenchmarkInstance, BenchmarkType, FinalModelContext, Model, Score,
+                               Submission, User)
 from benchmarks.views import activity
 from benchmarks.views.activity import (
     activity_stats, blog_teaser, build_activity, count_institutions, new_this_month,
     registrable_domain,
 )
+from benchmarks.views.landing import landing_context
 
 NOW = datetime(2031, 3, 18, 12, 0, tzinfo=timezone.utc)
-MARCH = datetime(2031, 3, 1, tzinfo=timezone.utc)
+LOCAL_CACHE = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                           "LOCATION": "home-activity-tests"}}
 
 
 def _model(model_id, timestamp, submitter_id=None, submitter="Ada Lovelace", domain="vision"):
@@ -66,76 +71,78 @@ class RegistrableDomainTests(SimpleTestCase):
         self.assertEqual(count_institutions(["mail.com", "mail.uni-example.de"]), 1)
 
 
+WEEK_START = NOW - timedelta(days=7)
+WINDOW_START = NOW - timedelta(days=30)
+
+
 class ActivityStatsTests(SimpleTestCase):
-    def test_week_and_month_counts_with_singular_and_plural(self):
-        models = [_model(1, NOW - timedelta(days=1)), _model(2, MARCH + timedelta(hours=1)),
-                  _model(3, MARCH + timedelta(days=2))]
+    def test_seven_and_thirty_day_counts_with_singular_and_plural(self):
+        models = [_model(1, NOW - timedelta(days=1)), _model(2, NOW - timedelta(days=10)),
+                  _model(3, NOW - timedelta(days=29))]
         self.assertEqual(_labels(activity_stats(models, [], 0, NOW)), [
-            "1 new model submitted this week", "3 new models submitted this month"])
+            "1 new model in the last 7 days", "3 new models in the last 30 days"])
 
-    def test_week_boundary_is_seven_days_before_now(self):
-        models = [_model(1, NOW - timedelta(days=7)), _model(2, NOW - timedelta(days=7, seconds=1))]
-        stats = activity_stats(models, [], 0, NOW)
-        self.assertEqual(_labels(stats), ["1 new model submitted this week",
-                                          "2 new models submitted this month"])
+    def test_window_starts_are_inclusive(self):
+        models = [_model(1, WEEK_START), _model(2, WEEK_START - timedelta(seconds=1)),
+                  _model(3, WINDOW_START), _model(4, WINDOW_START - timedelta(seconds=1))]
+        self.assertEqual(_labels(activity_stats(models, [], 0, NOW)), [
+            "1 new model in the last 7 days", "3 new models in the last 30 days"])
 
-    def test_month_boundary_is_utc(self):
-        # 2031-03-01 02:00 UTC is still February in New York (TIME_ZONE): it counts for March.
-        in_march = _model(1, datetime(2031, 3, 1, 2, 0, tzinfo=timezone.utc))
-        in_february = _model(2, datetime(2031, 2, 28, 23, 59, 59, tzinfo=timezone.utc))
-        stats = activity_stats([in_march, in_february], [], 0, NOW)
-        self.assertEqual(_labels(stats), ["1 new model submitted this month"])
+    def test_a_month_boundary_does_not_hide_a_count(self):
+        # review case: one model on March 2 and one three days earlier
+        march2 = datetime(2031, 3, 2, 12, tzinfo=timezone.utc)
+        models = [_model(1, march2), _model(2, march2 - timedelta(days=3))]
+        self.assertEqual(_labels(activity_stats(models, [], 0, march2)), [
+            "2 new models in the last 7 days"])
+        models.append(_model(3, march2 - timedelta(days=20)))
+        self.assertEqual(_labels(activity_stats(models, [], 0, march2)), [
+            "2 new models in the last 7 days", "3 new models in the last 30 days"])
 
     def test_later_rows_than_now_do_not_count(self):
         later = [_model(1, NOW + timedelta(seconds=1))]
         self.assertEqual(activity_stats(later, [_news(date(2031, 3, 19))], 0, NOW), [])
         self.assertEqual(new_this_month(later, [_news(date(2031, 3, 19))], {101: NOW}, NOW), {})
 
-    def test_month_is_shown_when_the_week_is_zero(self):
-        stats = activity_stats([_model(1, MARCH + timedelta(days=1))], [], 0, NOW)
-        self.assertEqual(_labels(stats), ["1 new model submitted this month"])
-
-    def test_month_equal_to_week_shows_the_week_only(self):
-        early = datetime(2031, 3, 5, tzinfo=timezone.utc)
-        stats = activity_stats([_model(1, early - timedelta(days=1)), _model(2, early)], [], 0, early)
-        self.assertEqual(_labels(stats), ["2 new models submitted this week"])
+    def test_thirty_days_are_shown_when_seven_are_zero(self):
+        stats = activity_stats([_model(1, NOW - timedelta(days=12))], [], 0, NOW)
+        self.assertEqual(_labels(stats), ["1 new model in the last 30 days"])
 
     def test_zero_values_are_left_out(self):
-        old = _model(1, MARCH - timedelta(days=1))
+        old = _model(1, WINDOW_START - timedelta(days=1))
         self.assertEqual(activity_stats([old], [], 0, NOW), [])
-        self.assertEqual(activity_stats([], [_news(date(2031, 2, 27))], 0, NOW), [])
+        self.assertEqual(activity_stats([], [_news(date(2031, 2, 15))], 0, NOW), [])
 
-    def test_benchmarks_count_news_entries_of_the_month(self):
+    def test_benchmarks_count_news_entries_of_thirty_days(self):
         news = [
-            _news(date(2031, 3, 10), slug="newest"), _news(date(2031, 3, 1), slug="first-day"),
-            _news(date(2031, 2, 28), slug="february"),
+            _news(date(2031, 3, 10), slug="newest"), _news(date(2031, 2, 16), slug="first-day"),
+            _news(date(2031, 2, 15), slug="too-old"),
             {"date": date(2031, 3, 12), "text": "Blog: a story", "link": "/blog/x/", "slug": None,
              "benchmarks": []},
             {"date": None, "text": "Undated benchmarks added", "link": None, "slug": "u",
              "benchmarks": ["U*"]},
         ]
         stats = activity_stats([], news, 0, NOW)
-        self.assertEqual(_labels(stats), ["2 new benchmarks added this month"])
+        self.assertEqual(_labels(stats), ["2 new benchmarks in the last 30 days"])
         self.assertEqual(stats[0]["link"], "/vision/leaderboard?new=newest")
         stats = activity_stats([], news[1:2], 0, NOW)
-        self.assertEqual(_labels(stats), ["1 new benchmark added this month"])
+        self.assertEqual(_labels(stats), ["1 new benchmark in the last 30 days"])
 
     def test_institutions(self):
         self.assertEqual(_labels(activity_stats([], [], 47, NOW)), ["47 institutions participating"])
         self.assertEqual(_labels(activity_stats([], [], 1, NOW)), ["1 institution participating"])
 
 
-class NewThisMonthTests(SimpleTestCase):
-    def _models(self, count, start=MARCH + timedelta(days=1)):
+class NewInThirtyDaysTests(SimpleTestCase):
+    def _models(self, count, start=NOW - timedelta(days=5)):
         return [_model(index, start + timedelta(hours=index)) for index in range(1, count + 1)]
 
-    def test_current_month_items_newest_first_at_most_six(self):
+    def test_items_newest_first_at_most_six(self):
         models = sorted(self._models(8), key=lambda model: model["timestamp"], reverse=True)
         section = new_this_month(models, [], {}, NOW)
-        self.assertEqual(section["title"], "New this month")
+        self.assertEqual(section["title"], "New in the last 30 days")
         self.assertEqual([model["id"] for model in section["models"]], [8, 7, 6, 5, 4, 3])
         self.assertEqual(section["models"][0]["url"], "/model/vision/8")
-        self.assertEqual(section["models"][0]["date"], (MARCH + timedelta(days=1, hours=8)).date())
+        self.assertEqual(section["models"][0]["date"], (NOW - timedelta(days=5) + timedelta(hours=8)).date())
 
     def test_models_of_the_feed_are_not_repeated(self):
         models = sorted(self._models(4), key=lambda model: model["timestamp"], reverse=True)
@@ -147,25 +154,18 @@ class NewThisMonthTests(SimpleTestCase):
         section = new_this_month(models, [], {}, NOW)
         self.assertEqual(section["models"][0]["url"], "/model/language/1")
 
-    def test_fewer_than_three_items_falls_back_to_thirty_days(self):
+    def test_the_window_is_thirty_days_with_an_inclusive_start(self):
         early = datetime(2031, 3, 3, 12, tzinfo=timezone.utc)
-        models = [_model(1, early - timedelta(days=1)), _model(2, early - timedelta(days=20)),
-                  _model(3, early - timedelta(days=31))]
-        news = [_news(date(2031, 2, 14))]
+        models = [_model(1, early - timedelta(days=1)), _model(2, early - timedelta(days=30)),
+                  _model(3, early - timedelta(days=30, seconds=1))]
+        news = [_news(date(2031, 2, 1)), _news(date(2031, 1, 31), slug="old")]
         section = new_this_month(models, news, {}, early)
         self.assertEqual(section["title"], "New in the last 30 days")
         self.assertEqual([model["id"] for model in section["models"]], [1, 2])
-        self.assertEqual([item["name"] for item in section["benchmarks"]], ["Example2031"])
+        self.assertEqual([item["url"] for item in section["benchmarks"]],
+                         ["/vision/leaderboard?new=example"])
 
-    def test_three_items_keep_the_calendar_month(self):
-        early = datetime(2031, 3, 3, 12, tzinfo=timezone.utc)
-        models = [_model(1, early), _model(2, early - timedelta(days=1)),
-                  _model(3, early - timedelta(days=10))]
-        section = new_this_month(models, [_news(date(2031, 3, 1))], {}, early)
-        self.assertEqual(section["title"], "New this month")
-        self.assertEqual([model["id"] for model in section["models"]], [1, 2])
-
-    def test_empty_period_gives_an_empty_section(self):
+    def test_empty_window_gives_an_empty_section(self):
         self.assertEqual(new_this_month([], [], {}, NOW), {})
         old = [_model(1, NOW - timedelta(days=40))]
         self.assertEqual(new_this_month(old, [], {}, NOW), {})
@@ -178,12 +178,15 @@ class NewThisMonthTests(SimpleTestCase):
             _model(4, NOW, submitter_id=14, submitter=None),            # hidden name
             _model(5, NOW, submitter_id=activity.SERVICE_ACCOUNT_ID, submitter="Service"),
             _model(6, NOW - timedelta(hours=1), submitter_id=11, submitter="New Person"),
+            _model(7, NOW, submitter_id=15, submitter="Edge Person"),   # first exactly at start
+            _model(8, NOW, submitter_id=16, submitter="Before Person"),  # first just before
         ]
-        firsts = {11: MARCH + timedelta(days=2), 12: MARCH - timedelta(days=200),
-                  13: MARCH, 14: MARCH + timedelta(days=1),
-                  activity.SERVICE_ACCOUNT_ID: MARCH + timedelta(days=3)}
+        firsts = {11: NOW - timedelta(days=2), 12: NOW - timedelta(days=200),
+                  13: WINDOW_START, 14: NOW - timedelta(days=1),
+                  activity.SERVICE_ACCOUNT_ID: NOW - timedelta(days=3),
+                  15: WINDOW_START, 16: WINDOW_START - timedelta(seconds=1)}
         section = new_this_month(models, [], firsts, NOW)
-        self.assertEqual(section["contributors"], ["New Person"])
+        self.assertEqual(section["contributors"], ["New Person", "Edge Person"])
         self.assertEqual(section["contributors_hidden"], 2)
 
     def test_a_submitter_without_a_known_first_submission_is_not_new(self):
@@ -235,8 +238,8 @@ class BlogTeaserTests(SimpleTestCase):
 class ActivityPartialTests(SimpleTestCase):
     def test_numbers_row(self):
         html = render_to_string("benchmarks/home/_home_activity.html", {"activity_stats": [
-            {"value": 3, "label": "new models submitted this week", "link": None},
-            {"value": 2, "label": "new benchmarks added this month", "link": "/vision/leaderboard?new=x"},
+            {"value": 3, "label": "new models in the last 7 days", "link": None},
+            {"value": 2, "label": "new benchmarks in the last 30 days", "link": "/vision/leaderboard?new=x"},
         ]})
         self.assertIn('class="home-stats"', html)
         self.assertIn('<span class="home-stats__value">3</span>', html)
@@ -249,7 +252,7 @@ class ActivityPartialTests(SimpleTestCase):
              _model(2, NOW, submitter_id=12, submitter=None)],
             [_news(date(2031, 3, 2))], {11: NOW, 12: NOW}, NOW)
         html = render_to_string("benchmarks/home/_home_new_this_month.html", {"new_this_month": section})
-        self.assertIn("New this month", html)
+        self.assertIn("New in the last 30 days", html)
         self.assertIn('href="/model/vision/1"', html)
         self.assertIn("First-time submitters", html)
         self.assertIn("New Person", html)
@@ -319,28 +322,28 @@ class ActivityDatabaseTests(TestCase):
         inactive = _user("Old Account", f"old{self.tag}.org", is_active=False)
         _user("No Submission", f"none{self.tag}.org")
 
-        self._submission(returning, MARCH - timedelta(days=300))
+        self._submission(returning, NOW - timedelta(days=300))
         new_model = self._scored_model(new, NOW - timedelta(days=2))
         self._scored_model(new, NOW - timedelta(days=3), public=False)
-        returning_model = self._scored_model(returning, MARCH + timedelta(days=1))
+        returning_model = self._scored_model(returning, NOW - timedelta(days=10))
         hidden_model = self._scored_model(hidden, NOW - timedelta(hours=3), domain="vision")
-        self._scored_model(public_mail, MARCH - timedelta(days=60))
+        self._scored_model(public_mail, NOW - timedelta(days=60))
         for user in (staff, inactive, self.service):
             self._submission(user, NOW - timedelta(days=1))
         self._refresh()
 
         self.assertEqual(count_institutions(activity.institution_hosts()), baseline + 2)
 
-        with self.assertNumQueries(3):
+        with self.assertNumQueries(4):  # visibility, window models, first submissions, hosts
             result = build_activity(NOW, [_news(date(2031, 3, 4))])
         stats = {stat["label"]: stat["value"] for stat in result["activity_stats"]}
-        self.assertEqual(stats["new models submitted this week"], 2)
-        self.assertEqual(stats["new models submitted this month"], 3)
-        self.assertEqual(stats["new benchmark added this month"], 1)
+        self.assertEqual(stats["new models in the last 7 days"], 2)
+        self.assertEqual(stats["new models in the last 30 days"], 3)
+        self.assertEqual(stats["new benchmark in the last 30 days"], 1)
         self.assertEqual(stats["institutions participating"], baseline + 2)
 
         section = result["new_this_month"]
-        self.assertEqual(section["title"], "New this month")
+        self.assertEqual(section["title"], "New in the last 30 days")
         self.assertEqual([model["id"] for model in section["models"]],
                          [hidden_model.id, new_model.id, returning_model.id])
         self.assertEqual(section["models"][0]["submitter"], None)
@@ -352,15 +355,16 @@ class ActivityDatabaseTests(TestCase):
         for host in (f"u{self.tag}.edu", f"lab{self.tag}.ac.uk", "gmail", "@", "activity-"):
             self.assertNotIn(host, text.replace(f"activity-{self.tag}", ""))
 
-    @override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-                                           "LOCATION": "home-activity-tests"}})
-    def test_cached_object_holds_no_domain_and_the_page_renders(self):
-        from benchmarks.views.landing import CACHE_KEY, landing_context
+    @override_settings(CACHES=LOCAL_CACHE)
+    def test_cached_object_holds_no_domain_and_a_cold_build_runs_seven_queries(self):
         user = _user("Cache Person", f"cache{self.tag}.edu")
         self._scored_model(user, NOW - timedelta(days=1))
         self._refresh()
         cache.clear()
-        context = landing_context(NOW)
+        # visibility, view rows, leaf ids, benchmark count, window models, first submissions,
+        # institution hosts
+        with self.assertNumQueries(7):
+            context = landing_context(NOW)
         cached = cache.get(CACHE_KEY)
         self.assertIsNotNone(cached)
         for key in ("activity_stats", "new_this_month", "blog_posts"):
@@ -368,7 +372,72 @@ class ActivityDatabaseTests(TestCase):
         self.assertNotIn(f"cache{self.tag}", repr(cached))
         self.assertNotIn("@", repr({key: cached[key] for key in ("activity_stats", "new_this_month")}))
         self.assertEqual(context["new_this_month"]["contributors"], ["Cache Person"])
+        with self.assertNumQueries(0):
+            landing_context(NOW)
         cache.clear()
+
+    @override_settings(CACHES=LOCAL_CACHE)
+    def test_owner_toggle_to_private_hides_the_model_without_a_view_refresh(self):
+        owner = _user("Toggle Person", f"toggle{self.tag}.edu")
+        model = self._scored_model(owner, NOW - timedelta(days=1))
+        self._refresh()
+        cache.clear()
+        before = landing_context(NOW)  # warm entry with the model
+        self.assertIn(model.id, [summary["id"] for summary in before["recent_models"]])
+        self.assertEqual(before["new_this_month"]["contributors"], ["Toggle Person"])
+
+        self.client.force_login(owner)
+        response = self.client.post("/profile/public-ajax/", content_type="application/json",
+                                    data=json.dumps({"id": model.id, "public": False}))
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(cache.get(CACHE_KEY))  # the toggle deleted the entry
+
+        after = landing_context(NOW)  # cold build; the view still says public
+        self.assertTrue(FinalModelContext.objects.get(model_id=model.id).public)
+        for key in ("recent_models", "leaderboard_models"):
+            self.assertNotIn(model.id, [summary["id"] for summary in after[key]])
+        self.assertNotIn(model.id, [point["id"] for point in after["benchmark_space"]["points"]])
+        section = after["new_this_month"] or {}
+        self.assertNotIn(model.id, [item["id"] for item in section.get("models", [])])
+        self.assertNotIn("Toggle Person", repr(after))
+        self.assertNotIn(model.name, repr(after))
+        self.assertNotIn("Toggle Person", self.client.get("/").content.decode())
+        cache.clear()
+
+    @override_settings(CACHES=LOCAL_CACHE)
+    def test_a_renamed_submitter_shows_the_current_name(self):
+        user = _user("Old Name", f"rename{self.tag}.edu")
+        self._scored_model(user, NOW - timedelta(days=1))
+        self._refresh()
+        User.objects.filter(id=user.id).update(display_name="New Name")
+        cache.clear()
+        context = landing_context(NOW)
+        self.assertEqual(context["recent_models"][0]["submitter"], "New Name")
+        self.assertEqual(context["new_this_month"]["contributors"], ["New Name"])
+        self.assertNotIn("Old Name", repr(context))
+        cache.clear()
+
+    @override_settings(CACHES=LOCAL_CACHE)
+    def test_a_failed_cache_delete_keeps_the_toggle(self):
+        owner = _user("Delete Person", f"delete{self.tag}.edu")
+        model = self._scored_model(owner, NOW - timedelta(days=1))
+        self.client.force_login(owner)
+        with patch("benchmarks.home_cache.cache.delete", side_effect=RuntimeError("marker.invalid")), \
+                self.assertLogs("benchmarks.home_cache", level="WARNING") as logs:
+            response = self.client.post("/profile/public-ajax/", content_type="application/json",
+                                        data=json.dumps({"id": model.id, "public": False}))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Model.objects.get(id=model.id).public)
+        self.assertIn("RuntimeError", "\n".join(logs.output))
+        self.assertNotIn("marker.invalid", "\n".join(logs.output))
+
+    @override_settings(CACHES=LOCAL_CACHE)
+    def test_leaderboard_cache_refresh_deletes_the_homepage_entry(self):
+        from django.conf import settings
+        cache.set(CACHE_KEY, {"recent_models": []}, 60)
+        response = self.client.get(f"/refresh_cache/vision/?token={settings.CACHE_REFRESH_TOKEN}")
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(cache.get(CACHE_KEY))
 
     def test_database_failure_gives_empty_sections(self):
         with patch.object(activity.FinalModelContext.objects, "filter",
@@ -381,8 +450,7 @@ class ActivityDatabaseTests(TestCase):
         self.assertNotIn("unavailable", "\n".join(logs.output))
 
 
-@override_settings(CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-                                       "LOCATION": "home-activity-empty"}})
+@override_settings(CACHES=LOCAL_CACHE)
 class EmptyHomepageTests(TestCase):
     def test_homepage_without_activity_renders_no_empty_section(self):
         cache.clear()
@@ -397,13 +465,50 @@ class EmptyHomepageTests(TestCase):
             self.assertNotIn(name, html)
 
     def test_landing_database_failure_keeps_the_blog(self):
-        from benchmarks.views.landing import landing_context
         cache.clear()
         with patch("benchmarks.views.landing.FinalModelContext.objects.filter",
-                   side_effect=DatabaseError("unavailable")), \
-                patch("benchmarks.views.landing.blog_teaser", return_value=[{"title": "T"}]):
+                   side_effect=DatabaseError("marker.invalid")), \
+                patch("benchmarks.views.landing.blog_teaser", return_value=[{"title": "T"}]), \
+                self.assertLogs("benchmarks.views.landing", level="WARNING") as logs:
             context = landing_context(NOW)
         cache.clear()
         self.assertEqual(context["activity_stats"], [])
         self.assertEqual(context["new_this_month"], {})
         self.assertEqual(context["blog_posts"], [{"title": "T"}])
+        self.assertIn("DatabaseError", "\n".join(logs.output))
+        self.assertNotIn("marker.invalid", "\n".join(logs.output))
+
+    def test_cache_read_failure_runs_no_activity_query(self):
+        with patch("benchmarks.views.landing.cache") as broken, \
+                patch("benchmarks.views.landing.build_activity") as build, \
+                patch("benchmarks.views.landing.blog_teaser", return_value=[{"title": "T"}]), \
+                self.assertLogs("benchmarks.views.landing", level="WARNING") as logs:
+            broken.get.side_effect = RuntimeError("marker.invalid")
+            context = landing_context(NOW)
+            response = self.client.get("/")
+        build.assert_not_called()
+        broken.set.assert_not_called()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(context["activity_stats"], [])
+        self.assertEqual(context["new_this_month"], {})
+        self.assertEqual(context["blog_posts"], [{"title": "T"}])
+        self.assertIn("RuntimeError", "\n".join(logs.output))
+        self.assertNotIn("marker.invalid", "\n".join(logs.output))
+
+    def test_cache_write_failure_shows_no_activity(self):
+        filled = {"activity_stats": [{"value": 3, "label": "x", "link": None}],
+                  "new_this_month": {"title": "t", "total": 1}, "blog_posts": [{"title": "T"}]}
+        with patch("benchmarks.views.landing.cache") as broken, \
+                patch("benchmarks.views.landing.build_activity", return_value=filled), \
+                self.assertLogs("benchmarks.views.landing", level="WARNING") as logs:
+            broken.get.return_value = None
+            broken.set.side_effect = RuntimeError("marker.invalid")
+            context = landing_context(NOW)
+            response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("home-stats", response.content.decode())
+        self.assertEqual(context["activity_stats"], [])
+        self.assertEqual(context["new_this_month"], {})
+        self.assertEqual(context["blog_posts"], [{"title": "T"}])
+        self.assertIn("RuntimeError", "\n".join(logs.output))
+        self.assertNotIn("marker.invalid", "\n".join(logs.output))

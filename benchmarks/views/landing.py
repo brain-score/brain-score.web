@@ -12,12 +12,14 @@ Partial                 Context keys and types
 _home_hero              none
 _home_activity          news_items: list[dict(text: str, link: str | None, date: date | None,
                             kind: str)], first 3 shown;
-                        recent_models: list[model summary] (see below);
+                        recent_models: list[model summary] (see below), the 4 newest
+                            vision models that are public now, none later than now;
                         activity_stats (optional, the numbers row at the top):
                             list[dict(value: int, label: str, link: str | None)]; the label
-                            follows the number ("3" + "new models submitted this week")
+                            follows the number ("3" + "new models in the last 7 days")
 _home_onboarding        none (sits beside _home_activity in the opening row)
-_home_new_this_month    optional. new_this_month: dict(title: str, models: list[dict(id: int,
+_home_new_this_month    optional. new_this_month: dict(title: str ("New in the last 30
+                            days"), models: list[dict(id: int,
                             name: str, domain: str, url: str, submitter: str | None,
                             date: date)], benchmarks: list[dict(name: str, url: str | None,
                             date: date)], contributors: list[str], contributors_hidden: int,
@@ -38,7 +40,11 @@ _home_blog              optional. blog_posts: list[dict(title: str, url: str,
 _home_participate       none
 
 activity_stats, new_this_month and blog_posts come from benchmarks/views/activity.py
-(build_activity), computed inside the landing cache; its docstrings give the rules.
+(build_activity), computed inside the landing cache (benchmarks/home_cache.py); its
+docstrings give the rules (rolling 7- and 30-day windows). Every model in any list or count
+is public now (Model.public), not only in the materialized view. A cache failure leaves the
+activity sections empty; a database failure leaves every data section empty; the blog
+teaser reads files and stays in both cases.
 
 Model summary (``_model_summary``): dict(id: int, name: str, rank: int | None,
 score: float | None, timestamp: datetime | None, submitter: str, initials: str).
@@ -58,7 +64,8 @@ from django.views import View
 from benchmarks.models import FinalBenchmarkContext, FinalModelContext
 from benchmarks.public_names import initials, public_display_name
 from benchmarks.utils import load_news
-from benchmarks.views.activity import blog_teaser, build_activity
+from benchmarks.home_cache import LANDING_CACHE_KEY, LANDING_CACHE_SECONDS
+from benchmarks.views.activity import blog_teaser, build_activity, current_public_models
 
 
 _logger = logging.getLogger(__name__)
@@ -312,10 +319,22 @@ def _update_kind(item):
     return "Update"
 
 
-CACHE_KEY = "landing_dashboard_data_v9"
+CACHE_KEY = LANDING_CACHE_KEY
+
+
+def _with_current_name(model, display_name):
+    """The view row with the current submitter display name (the view keeps the name of
+    its last refresh); the email of the row stays for the name rule."""
+    submitter = model.submitter if isinstance(model.submitter, dict) else {}
+    model.submitter = {**submitter, "display_name": display_name}
+    return model
 
 
 def landing_context(now=None):
+    """The homepage context. On a cold build every listed or counted model is public now
+    (``activity.current_public_models``) and named by its current display name; the feed
+    has no row later than ``now``. Cache failure: see benchmarks.home_cache and the
+    comments below."""
     now = now or datetime.now(timezone.utc)
     news = load_news()
     updates = []
@@ -336,25 +355,31 @@ def landing_context(now=None):
         "quotes": [],
         "blog_posts": [],
     }
-    cached_data = None
     try:
         cached_data = cache.get(CACHE_KEY)
     except Exception as exc:
-        _logger.warning("Could not read cached landing dashboard data: %s", exc)
+        # Cache outage: build the PR 582 sections, but do not run the activity queries on
+        # every request; the activity sections stay empty, the blog teaser reads files.
+        _logger.warning("Could not read cached landing dashboard data: %s", type(exc).__name__)
+        cached_data, cache_ok = None, False
+    else:
+        cache_ok = True
     if cached_data:
         context.update(cached_data)
         return context
 
     try:
-        public_models = list(
-            FinalModelContext.objects.filter(domain="vision", public=True)
+        current = current_public_models()
+        public_models = [
+            _with_current_name(model, current[model.model_id])
+            for model in FinalModelContext.objects.filter(domain="vision", public=True)
             .order_by("rank")
-        )
-        recent_models = list(
-            FinalModelContext.objects.filter(
-                domain="vision", public=True, timestamp__isnull=False
-            ).order_by("-timestamp")[:4]
-        )
+            if model.model_id in current
+        ]
+        recent_models = sorted(
+            (model for model in public_models if model.timestamp and model.timestamp <= now),
+            key=lambda model: model.timestamp, reverse=True,
+        )[:4]
         # average_vision holds only the neural and behavioral branches, so this
         # leaves out the engineering benchmarks.
         leaf_ids = set(
@@ -372,15 +397,22 @@ def landing_context(now=None):
             "benchmark_count": FinalBenchmarkContext.objects.filter(
                 domain="vision", visible=True
             ).count(),
-            **build_activity(now, news, {summary["id"] for summary in recent_summaries}),
         }
+        if cache_ok:
+            dashboard_data.update(build_activity(
+                now, news, current, {summary["id"] for summary in recent_summaries}))
+        else:
+            dashboard_data["blog_posts"] = blog_teaser()
         context.update(dashboard_data)
-        try:
-            cache.set(CACHE_KEY, dashboard_data, 15 * 60)
-        except Exception as exc:
-            _logger.warning("Could not cache landing dashboard data: %s", exc)
+        if cache_ok:
+            try:
+                cache.set(CACHE_KEY, dashboard_data, LANDING_CACHE_SECONDS)
+            except Exception as exc:
+                # Not cached: show no activity, so that an outage does not look like data.
+                _logger.warning("Could not cache landing dashboard data: %s", type(exc).__name__)
+                context.update(activity_stats=[], new_this_month={})
     except DatabaseError as exc:
-        _logger.warning("Could not build landing dashboard data: %s", exc)
+        _logger.warning("Could not build landing dashboard data: %s", type(exc).__name__)
         context["blog_posts"] = blog_teaser()
     return context
 
