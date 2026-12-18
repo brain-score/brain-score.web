@@ -323,7 +323,7 @@ def landing_context():
     }
     cached_data = None
     try:
-        cached_data = cache.get("landing_dashboard_data_v7")
+        cached_data = cache.get("landing_dashboard_data_v8")
     except Exception as exc:
         _logger.warning("Could not read cached landing dashboard data: %s", exc)
     if cached_data:
@@ -359,7 +359,7 @@ def landing_context():
         }
         context.update(dashboard_data)
         try:
-            cache.set("landing_dashboard_data_v7", dashboard_data, 15 * 60)
+            cache.set("landing_dashboard_data_v8", dashboard_data, 15 * 60)
         except Exception as exc:
             _logger.warning("Could not cache landing dashboard data: %s", exc)
     except DatabaseError as exc:

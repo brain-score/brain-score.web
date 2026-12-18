@@ -41,3 +41,27 @@ class InitialsTests(SimpleTestCase):
         self.assertEqual(initials(""), "")
         self.assertEqual(initials(None), "")
         self.assertEqual(initials("___"), "")
+
+
+class InvisibleCharacterTests(SimpleTestCase):
+    def test_every_form_of_at_sign_is_hidden(self):
+        for name in ("ada\U000e0040example.invalid", "ada\uff20example.invalid",
+                     "ada\u200b@\u200bexample.invalid", "ada\u200d@\u200dexample.invalid",
+                     "ada\u202e@example.invalid", "ada \U000e0040 example . invalid"):
+            with self.subTest(name=ascii(name)):
+                self.assertIsNone(public_display_name(name))
+
+    def test_format_characters_are_removed_from_the_shown_name(self):
+        self.assertEqual(public_display_name("Ada\u202eLovelace"), "AdaLovelace")
+        self.assertEqual(public_display_name("A\u200bda Love\u200dlace\u2066"), "Ada Lovelace")
+        self.assertEqual(initials(public_display_name("\u202eAda Lovelace")), "AL")
+
+    def test_a_name_of_format_characters_only_is_no_name(self):
+        for name in ("\u202e\u200b\u200d", "\U000e0001\U000e007f", "\ue000", "\u0007"):
+            with self.subTest(name=ascii(name)):
+                self.assertIsNone(public_display_name(name))
+
+    def test_ordinary_names_stay_unchanged(self):
+        for name in ("Jos\u00e9 Mu\u00f1oz", "\u674e\u5c0f\u9f99", "Jean-Luc Picard"):
+            with self.subTest(name=name):
+                self.assertEqual(public_display_name(name), name)

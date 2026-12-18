@@ -244,6 +244,20 @@ class HomepageDataTests(SimpleTestCase):
                     self.assertEqual(summary["initials"], "BS")
 
     @override_settings(DEBUG=False)
+    def test_invisible_at_signs_reach_neither_list_nor_the_cache(self):
+        response = self.get_home([
+            _homepage_model(1, "ada\U000e0040example.invalid", email="ada@example.invalid"),
+            _homepage_model(2, "ada\u200b@\u200dexample.invalid"),
+        ])
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("example", response.content.decode())
+        for key in ("recent_models", "leaderboard_models"):
+            for summary in self.cached[key]:
+                with self.subTest(list=key, model=summary["id"]):
+                    self.assertEqual(summary["submitter"], "Brain-Score community")
+                    self.assertEqual(summary["initials"], "BS")
+
+    @override_settings(DEBUG=False)
     def test_the_local_part_alone_is_shown_in_both_lists(self):
         self.get_home([_homepage_model(1, "ada", email="ada@example.org")])
         self.assertEqual(self.cached["recent_models"][0]["submitter"], "ada")
@@ -257,8 +271,8 @@ class HomepageDataTests(SimpleTestCase):
             model_context.objects.filter.return_value.order_by.return_value = []
             from benchmarks.views.landing import landing_context
             landing_context()
-        self.assertEqual(cache.get.call_args[0][0], "landing_dashboard_data_v7")
-        self.assertEqual(cache.set.call_args[0][0], "landing_dashboard_data_v7")
+        self.assertEqual(cache.get.call_args[0][0], "landing_dashboard_data_v8")
+        self.assertEqual(cache.set.call_args[0][0], "landing_dashboard_data_v8")
 
 
 class BenchmarkTotalTests(SimpleTestCase):
