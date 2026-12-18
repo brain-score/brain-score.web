@@ -1,0 +1,58 @@
+// Hall of Fame page (/<domain>/hall-of-fame/). Width and spacing come from the page frame.
+.hall-of-fame
+  .hof-method
+    max-width: 75ch
+    margin: 0 0 var(--frame-gap)
+    font-size: var(--text-s)
+    color: $brainscore_gray4
+
+  .hof-current
+    border-left: 6px solid $brainscore_blue
+  .hof-eyebrow
+    margin: 0 0 var(--space-2)
+    font-size: var(--text-xs)
+    font-weight: 700
+    letter-spacing: 0.06em
+    text-transform: uppercase
+    color: $brainscore_gray4
+  .hof-current .hof-reign-name a
+    font-size: var(--title-box)
+    font-weight: 700
+
+  .hof-list
+    list-style: none
+    margin: 0
+    padding: 0
+    li
+      padding: var(--space-3) 0
+      border-top: 1px solid $brainscore_gray2
+      &:first-child
+        border-top: 0
+        padding-top: 0
+
+  .hof-reign-name
+    display: flex
+    flex-wrap: wrap
+    align-items: baseline
+    gap: var(--space-1) var(--space-3)
+    a
+      font-weight: 600
+      overflow-wrap: anywhere
+  .hof-submitter
+    color: darken($brainscore_gray3, 22%)
+  .hof-reign-facts
+    display: flex
+    flex-wrap: wrap
+    gap: var(--space-1) var(--space-5)
+    margin-top: var(--space-1)
+    font-size: var(--text-s)
+    color: $brainscore_gray4
+  .hof-score
+    font-variant-numeric: tabular-nums
+
+// the link from the leaderboard banner: banner text colour, underlined (the gradient is blue)
+.banner .hof-link
+  color: inherit
+  font-weight: 600
+  text-decoration: underline
+  text-underline-offset: 3px
