@@ -1,0 +1,17 @@
+{% comment %}Contributor badges (benchmarks/badges.py). Input: badges, a list of
+{key, label, level, description, tone}. Small marks with a text label; the
+description is the title and is read by screen readers. Inline SVG icons only.{% endcomment %}
+{% if badges %}
+<span class="contributor-badges" role="list" aria-label="Badges">
+    {% for badge in badges %}
+        <span class="contributor-badge is-{{ badge.tone }}" role="listitem" title="{{ badge.description }}" data-badge="{{ badge.key }}">
+            {% if badge.key == 'reached_1' %}
+                <svg class="contributor-badge-icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 1.2l2.06 4.18 4.6.67-3.33 3.25.79 4.58L8 11.72l-4.12 2.16.79-4.58L1.34 6.05l4.6-.67z"/></svg>
+            {% else %}
+                <svg class="contributor-badge-icon" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 1l7 3.5-7 3.5-7-3.5zM2.6 7.3L8 10l5.4-2.7L15 8.1 8 11.6 1 8.1zm0 3.6L8 13.6l5.4-2.7 1.6.8L8 15.2 1 11.7z"/></svg>
+            {% endif %}
+            <span class="contributor-badge-label">{{ badge.label }}</span><span class="contributor-badge-sr">: {{ badge.description }}</span>
+        </span>
+    {% endfor %}
+</span>
+{% endif %}
