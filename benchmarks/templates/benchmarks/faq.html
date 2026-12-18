@@ -83,6 +83,39 @@
             <span class="special_format">0.8</span>  and the data ceiling is also <span class="special_format">0.8</span> ,
             the score output by this method should be <span class="special_format">1</span> ).
         </p>
+        <p id="score-meaning" class="benefits_info is-size-5-mobile question_text has-text-weight-bold no_top_header">
+            What does my score mean?
+        </p>
+        <div class="benefits_info is-size-5-mobile shorter no_top">
+            <p>
+                Each benchmark score says how well your model's predictions match one set of neural or behavioral
+                measurements, as judged by that benchmark's metric. Scores are relative to the benchmark's ceiling,
+                the agreement that the noise in the data still allows, so <span class="special_format">1</span> means
+                agreement at ceiling level.
+            </p>
+            <p>
+                A score higher in the hierarchy, up to the overall average, is the mean of the scores one level below
+                it; a benchmark on which your model has no score counts as <span class="special_format">0</span>.
+                Models are ranked by this average because the best model should explain all neural and behavioral
+                data. When a new benchmark is added, it enters the average, so your average and rank can change even
+                though your model did not.
+            </p>
+            <p>
+                Read a score next to other models: the model page marks the best and the median score of all public
+                models on each benchmark, and gives the rank among public models. A low score shows where your model
+                most needs to improve. A high score is evidence of agreement with these specific data, not proof that
+                the model works like the brain.
+            </p>
+            <p>Next steps:</p>
+            <ul>
+                <li>Expand a row of the scores on your model page to see the score of each benchmark below it.</li>
+                <li>Put your model next to another model on the <a href="/vision/compare/">compare page</a> (vision).</li>
+                <li>Use the historical trend panel on your model page to see why the score moved from month to month (vision).</li>
+                <li>Open a benchmark's page, from its leaderboard column header or the explore page
+                    (<a href="/vision/explore/">vision</a>, <a href="/language/explore/">language</a>), for its ceiling
+                    and the data behind the number.</li>
+            </ul>
+        </div>
     </div>
 </div>
 <div class="faq_box leaderboard-table-component">
@@ -178,4 +211,28 @@
         </p>
     </div>
 </div>
+<script>
+  // A link to a question inside a collapsed section (e.g. /faq/#score-meaning) opens that section first.
+  (function () {
+    function openHashTarget() {
+      if (!window.location.hash) return;
+      var target = document.getElementById(window.location.hash.slice(1));
+      if (!target) return;
+      var content = target.closest('.faq_box > .content');
+      if (content && content.classList.contains('is-hidden')) {
+        var button = content.previousElementSibling;
+        content.classList.remove('is-hidden');
+        content.classList.add('is-shown');
+        if (button) {
+          button.setAttribute('aria-expanded', 'true');
+          var icon = button.querySelector('.fas');
+          if (icon) icon.classList.add('fa-rotate-180');
+        }
+      }
+      target.scrollIntoView();
+    }
+    document.addEventListener('DOMContentLoaded', openHashTarget);
+    window.addEventListener('hashchange', openHashTarget);
+  })();
+</script>
 {% endblock %}
