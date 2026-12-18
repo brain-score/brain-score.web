@@ -55,11 +55,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (stage.dataset.metadataStage === 'review' && body.querySelector('[data-metadata-stage="edit"]')) {
                 savedEdit = Array.from(body.childNodes);
             }
-            // The edit form again after a submit: the same submission with an error.
-            const carried = form && form.matches('[data-metadata-form]') && stage.dataset.metadataStage === 'edit'
-                ? identifierState(form) : null;
             body.replaceChildren(fragment.content);
-            if (carried) restoreIdentifierState(body, carried);
             loaded = stage.dataset.metadataStage !== 'login';
             status.textContent = '';
             updateHeading();
@@ -129,18 +125,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!add) return;
         addRow(add.closest('[data-formset]'));
     });
-    body.addEventListener('input', function (event) {
-        const target = event.target;
-        if (!target.matches) return;
-        if (target.matches('[data-lineage-name]')) {
-            fillParentIdentifier(target);
-        } else if (target.matches('input[name$="-identifier"]')) {
-            // Any user input, deletion included: the script never writes this field again.
-            const row = target.closest('.metadata-editor-row');
-            if (row && row.querySelector('[data-lineage-name]')) target.dataset.lineageUser = '1';
-        }
-    });
-
     // A new row from the group's empty-form template, or null at the limit.
     function addRow(group) {
         const total = group.querySelector('input[name$="-TOTAL_FORMS"]');
@@ -158,53 +142,8 @@ document.addEventListener('DOMContentLoaded', function () {
         return added;
     }
 
-    // Lineage identifier flags by full field name, to carry them to the form
-    // that the server returns for the same submission.
-    function identifierState(form) {
-        const state = new Map();
-        form.querySelectorAll('input[name$="-identifier"]').forEach(function (input) {
-            if (input.dataset.lineageUser === '1' || input.dataset.lineageFilled !== undefined) {
-                state.set(input.getAttribute('name'), { user: input.dataset.lineageUser === '1', filled: input.dataset.lineageFilled });
-            }
-        });
-        return state;
-    }
-
-    // Values come from the server. A filled value that the server changed
-    // becomes the user's, so the script does not write to it.
-    function restoreIdentifierState(root, state) {
-        root.querySelectorAll('[data-metadata-form] input[name$="-identifier"]').forEach(function (input) {
-            const saved = state.get(input.getAttribute('name'));
-            if (!saved) return;
-            if (saved.user || input.value !== saved.filled) {
-                input.dataset.lineageUser = '1';
-            } else {
-                input.dataset.lineageFilled = saved.filled;
-            }
-        });
-    }
-
-    // The identifier belongs to the user after any user input on it, or when it
-    // held a recorded value before the script first wrote to it.
-    function userIdentifier(identifier) {
-        return identifier.dataset.lineageUser === '1'
-            || (identifier.dataset.lineageFilled === undefined && identifier.value !== '');
-    }
-
-    // Lineage rows: a parent name that equals a suggestion fills the identifier
-    // of its row; an untouched identifier follows the name, also to empty.
-    function fillParentIdentifier(name) {
-        const row = name.closest('.metadata-editor-row');
-        const identifier = row && row.querySelector('input[name$="-identifier"]');
-        if (!identifier || userIdentifier(identifier)) return;
-        const value = name.value.trim();
-        const option = name.list && Array.from(name.list.options).find(function (item) { return item.value === value; });
-        const filled = option ? option.dataset.identifier || '' : '';
-        identifier.value = filled;
-        identifier.dataset.lineageFilled = filled;
-    }
-
-    // "Suggested from the model name": fill the first empty row, or a new one.
+    // "Suggested from the model name": fill the name and the relationship of the
+    // first empty row, or of a new row. The script never writes an identifier.
     function useParentSuggestion(button) {
         const group = button.closest('[data-formset]');
         const empty = Array.from(group.querySelectorAll('[data-rows] .metadata-editor-row')).find(function (row) {
@@ -218,7 +157,6 @@ document.addEventListener('DOMContentLoaded', function () {
         const relationship = row.querySelector('select[name$="-relationship"]');
         name.value = button.dataset.lineageSuggestName;
         if (relationship) relationship.value = button.dataset.lineageSuggestRelationship;
-        fillParentIdentifier(name);
         name.focus();
     }
 

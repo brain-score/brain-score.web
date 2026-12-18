@@ -1,6 +1,7 @@
-// Lineage rows of the model metadata editor (metadata-editor.js): a parent name
-// that equals a suggestion fills the identifier of its row, a value the user
-// typed is kept, and "Suggested from the model name" fills an empty row.
+// Lineage rows of the model metadata editor (metadata-editor.js): the parent
+// name list is a plain name suggestion, and the script never writes an
+// identifier; "Suggested from the model name" fills the name and the
+// relationship of an empty row.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -84,7 +85,7 @@ function lineageRow(index, values = {}) {
   const prefix = 'rows_9-' + index;
   return element('div', { class: 'metadata-editor-row' }, [
     element('input', { name: prefix + '-identifier', value: values.identifier || '' }),
-    element('input', { name: prefix + '-name', 'data-lineage-name': '', value: values.name || '' }),
+    element('input', { name: prefix + '-name', list: 'metadata-lineage-names', value: values.name || '' }),
     element('select', { name: prefix + '-relationship', value: 'variant_of' }),
     element('input', { name: prefix + '-DELETE', type: 'checkbox' }),
   ]);
@@ -116,12 +117,12 @@ function setup(rows) {
     button, total, element('div', { 'data-rows': '' }, rows), template,
   ]);
   group.descendants().forEach(function (item) {
-    if (item.tag === 'input' && 'data-lineage-name' in item.attrs) item.list = datalist;
+    if (item.tag === 'input' && 'list' in item.attrs) item.list = datalist;
   });
   // the clone of the empty row gets the list when it is added
   const appendChild = group.querySelector('[data-rows]').appendChild;
   group.querySelector('[data-rows]').appendChild = function (child) {
-    child.children.forEach(row => row.querySelectorAll('[data-lineage-name]').forEach(input => { input.list = datalist; }));
+    child.children.forEach(row => row.querySelectorAll('[list]').forEach(input => { input.list = datalist; }));
     return appendChild(child);
   };
   const form = element('form', { 'data-metadata-form': '', action: '/model/vision/1/metadata/edit/' }, [group]);
@@ -169,7 +170,7 @@ function setup(rows) {
 
 // The edit form that the server returns: rows with the values that the server sends.
 function editResponse(rows, datalist) {
-  rows.forEach(row => row.querySelectorAll('[data-lineage-name]').forEach(input => { input.list = datalist; }));
+  rows.forEach(row => row.querySelectorAll('[list]').forEach(input => { input.list = datalist; }));
   const form = element('form', { 'data-metadata-form': '', action: '/model/vision/1/metadata/edit/' }, [
     element('ul', { class: 'errorlist' }),
     element('fieldset', { 'data-formset': '' }, [element('div', { 'data-rows': '' }, rows)]),
@@ -184,56 +185,44 @@ function field(row, suffix) {
   return row.querySelector('[name$="-' + suffix + '"]');
 }
 
-test('a name equal to a suggestion fills the identifier of its row', () => {
-  const row = lineageRow(0);
-  const { fire } = setup([row]);
-  field(row, 'name').value = 'ResNet-50';
+function chooseName(fire, row, value) {
+  field(row, 'name').value = value;
   fire('input', field(row, 'name'));
-  assert.equal(field(row, 'identifier').value, 'resnet-50');
-  // a parent name that records use with more than one identifier: empty
-  field(row, 'name').value = 'ZZLE Multi';
-  fire('input', field(row, 'name'));
-  assert.equal(field(row, 'identifier').value, '');
-  field(row, 'name').value = 'alexnet';
-  fire('input', field(row, 'name'));
-  assert.equal(field(row, 'identifier').value, 'alexnet');
-  // a name that is no suggestion removes the filled value
-  field(row, 'name').value = 'my own parent';
-  fire('input', field(row, 'name'));
-  assert.equal(field(row, 'identifier').value, '');
-});
+  fire('change', field(row, 'name'));
+}
 
-test('a value that the user typed or that was recorded is not overwritten', () => {
-  const typed = lineageRow(0);
+test('a name that equals a suggestion leaves the identifier unchanged', () => {
+  const empty = lineageRow(0);
   const recorded = lineageRow(1, { name: 'Old name', identifier: 'recorded_id' });
-  const { fire } = setup([typed, recorded]);
-  field(typed, 'name').value = 'ResNet-50';
-  fire('input', field(typed, 'name'));
-  field(typed, 'identifier').value = 'my_identifier';
-  fire('input', field(typed, 'identifier'));
-  field(typed, 'name').value = 'alexnet';
-  fire('input', field(typed, 'name'));
-  assert.equal(field(typed, 'identifier').value, 'my_identifier');
-  field(recorded, 'name').value = 'ResNet-50';
-  fire('input', field(recorded, 'name'));
-  assert.equal(field(recorded, 'identifier').value, 'recorded_id');
+  const { fire } = setup([empty, recorded]);
+  for (const name of ['ResNet-50', 'alexnet', 'ZZLE Multi', 'my own parent']) {
+    chooseName(fire, empty, name);
+    chooseName(fire, recorded, name);
+    assert.equal(field(empty, 'identifier').value, '');
+    assert.equal(field(recorded, 'identifier').value, 'recorded_id');
+  }
+  assert.deepEqual({ ...field(empty, 'identifier').dataset }, {});
 });
 
-test('the suggestion from the model name fills the first empty row', () => {
+test('the suggestion fills name and relationship of the first empty row, not the identifier', () => {
   const used = lineageRow(0, { name: 'Kept parent' });
-  const empty = lineageRow(1);
-  const { fire, button, total } = setup([used, empty]);
+  const identifierOnly = lineageRow(1, { identifier: 'typed_id' });
+  const empty = lineageRow(2);
+  const { fire, button, total } = setup([used, identifierOnly, empty]);
+  field(empty, 'relationship').value = 'derived_from';
   fire('click', button);
   assert.equal(field(used, 'name').value, 'Kept parent');
+  assert.equal(field(identifierOnly, 'name').value, '');  // a row with an identifier is not empty
+  assert.equal(field(identifierOnly, 'identifier').value, 'typed_id');
   assert.equal(field(empty, 'name').value, 'ResNet-50');
-  assert.equal(field(empty, 'identifier').value, 'resnet-50');
   assert.equal(field(empty, 'relationship').value, 'variant_of');
+  assert.equal(field(empty, 'identifier').value, '');
   assert.equal(field(empty, 'name').focused, 1);
-  assert.equal(total.value, '2');
+  assert.equal(total.value, '3');
 });
 
-test('without an empty row the suggestion adds a row', () => {
-  const used = lineageRow(0, { name: 'Kept parent' });
+test('without an empty row the suggestion adds a row and leaves its identifier empty', () => {
+  const used = lineageRow(0, { name: 'Kept parent', identifier: 'kept_id' });
   const { fire, button, total, group } = setup([used]);
   fire('click', button);
   assert.equal(total.value, 2);
@@ -241,105 +230,6 @@ test('without an empty row the suggestion adds a row', () => {
   assert.equal(rows.length, 2);
   assert.equal(field(rows[1], 'name').attrs.name, 'rows_9-1-name');
   assert.equal(field(rows[1], 'name').value, 'ResNet-50');
-  assert.equal(field(rows[1], 'identifier').value, 'resnet-50');
-  assert.equal(field(used, 'name').value, 'Kept parent');
-});
-
-// The user types into the identifier field: the value changes and an input event fires.
-function typeIdentifier(fire, row, value) {
-  field(row, 'identifier').value = value;
-  fire('input', field(row, 'identifier'));
-}
-
-function chooseName(fire, row, value) {
-  field(row, 'name').value = value;
-  fire('input', field(row, 'name'));
-}
-
-test('an identifier that the user cleared stays empty', () => {
-  const row = lineageRow(0);
-  const { fire } = setup([row]);
-  chooseName(fire, row, 'ResNet-50');
-  assert.equal(field(row, 'identifier').value, 'resnet-50');
-  typeIdentifier(fire, row, 'my_identifier');
-  typeIdentifier(fire, row, '');
-  chooseName(fire, row, 'alexnet');
-  assert.equal(field(row, 'identifier').value, '');
-});
-
-test('an identifier that the user typed back to the filled value is kept', () => {
-  const row = lineageRow(0);
-  const { fire } = setup([row]);
-  chooseName(fire, row, 'ResNet-50');
-  typeIdentifier(fire, row, 'my_identifier');
-  typeIdentifier(fire, row, 'resnet-50');
-  chooseName(fire, row, 'alexnet');
-  assert.equal(field(row, 'identifier').value, 'resnet-50');
-});
-
-test('an untouched identifier follows each name change, also to empty', () => {
-  const row = lineageRow(0);
-  const { fire } = setup([row]);
-  chooseName(fire, row, 'ResNet-50');
-  assert.equal(field(row, 'identifier').value, 'resnet-50');
-  chooseName(fire, row, 'alexnet');
-  assert.equal(field(row, 'identifier').value, 'alexnet');
-  chooseName(fire, row, 'ZZLE Multi');
-  assert.equal(field(row, 'identifier').value, '');
-});
-
-test('the button does not write an identifier that the user cleared', () => {
-  const row = lineageRow(0);
-  const { fire, button, total } = setup([row]);
-  chooseName(fire, row, 'ResNet-50');
-  typeIdentifier(fire, row, '');
-  chooseName(fire, row, '');
-  fire('click', button);
-  assert.equal(total.value, '1');  // the empty row is used, no new row
-  assert.equal(field(row, 'name').value, 'ResNet-50');
-  assert.equal(field(row, 'identifier').value, '');
-});
-
-// A validation error: the server returns the edit form of the same submission.
-test('after a form error, a cleared identifier stays empty and a filled one follows the name', async () => {
-  const cleared = lineageRow(0);
-  const automatic = lineageRow(1);
-  const { fire, form, answer, requests } = setup([cleared, automatic]);
-  chooseName(fire, cleared, 'ResNet-50');
-  chooseName(fire, automatic, 'ResNet-50');
-  typeIdentifier(fire, cleared, '');
-  assert.equal(field(automatic, 'identifier').value, 'resnet-50');
-  const rows = await answer([
-    lineageRow(0, { name: 'ResNet-50', identifier: '' }),
-    lineageRow(1, { name: 'ResNet-50', identifier: 'resnet-50' }),
-  ], () => fire('submit', form));
-  assert.deepEqual(requests.map(request => request.method), ['POST']);
-  assert.notEqual(rows[0], cleared);  // new inputs from the response
-  chooseName(fire, rows[0], 'alexnet');
-  chooseName(fire, rows[1], 'alexnet');
-  assert.equal(field(rows[0], 'identifier').value, '');
-  assert.equal(field(rows[1], 'identifier').value, 'alexnet');
-});
-
-test('after a form error, a filled value that the server changed is the user\'s', async () => {
-  const row = lineageRow(0);
-  const { fire, form, answer } = setup([row]);
-  chooseName(fire, row, 'ResNet-50');
-  const rows = await answer([lineageRow(0, { name: 'ResNet-50', identifier: 'server_value' })],
-    () => fire('submit', form));
-  chooseName(fire, rows[0], 'alexnet');
-  assert.equal(field(rows[0], 'identifier').value, 'server_value');
-});
-
-test('a fresh form from the server starts with no carried state', async () => {
-  const row = lineageRow(0);
-  const { fire, retry, answer, requests } = setup([row]);
-  chooseName(fire, row, 'ResNet-50');
-  typeIdentifier(fire, row, '');
-  // a new load of the editor (GET), not the answer to a submit
-  const rows = await answer([lineageRow(0, { name: 'ResNet-50', identifier: '' })], () => fire('click', retry));
-  assert.deepEqual(requests.map(request => request.method), ['GET']);
-  assert.deepEqual({ ...field(rows[0], 'identifier').dataset }, {});
-  chooseName(fire, rows[0], 'alexnet');
-  assert.equal(field(rows[0], 'identifier').value, 'alexnet');
+  assert.equal(field(rows[1], 'identifier').value, '');
+  assert.equal(field(used, 'identifier').value, 'kept_id');
 });

@@ -132,27 +132,27 @@ class LineageSuggestionEditorTests(TestCase):
         datalist = BeautifulSoup(html, "html.parser").select("datalist#metadata-lineage-names")
         if not datalist:
             return None
-        return {option["value"]: option["data-identifier"] for option in datalist[0].select("option")}
+        options = datalist[0].select("option")
+        # names only: no option carries an identifier for the script
+        assert all(set(option.attrs) == {"value"} for option in options), options
+        return [option["value"] for option in options]
 
     def test_options_hold_public_models_and_recorded_parent_names(self):
         html = self.editor(document())
         options = self.options(html)
-        # public models give their own name as the identifier
-        self.assertEqual(options["zzle_resnet50_other"], "zzle_resnet50_other")
-        self.assertEqual(options["zzle_plainthing"], "zzle_plainthing")
+        self.assertIn("zzle_resnet50_other", options)
+        self.assertIn("zzle_plainthing", options)
         # one option for each normalized parent name, with the most used spelling
-        self.assertEqual(options["ZZLE-Base-Net"], "zzle_base_net")
+        self.assertIn("ZZLE-Base-Net", options)
         self.assertNotIn("zzle base net", options)
         self.assertEqual(len([value for value in options if _parent_name_key(value) == "zzlebasenet"]), 1)
-        # records use two identifiers for this name: the identifier stays empty
-        self.assertIn(_parent_name_key("ZZLE Multi"), {_parent_name_key(value) for value in options})
         multi = [value for value in options if _parent_name_key(value) == "zzlemulti"]
         self.assertEqual(len(multi), 1)
-        self.assertEqual(options[multi[0]], "")
-        # never the edited model, never a private-only model, not even as an identifier
+        # never the edited model, never a private-only model (also not as a recorded identifier)
         self.assertNotIn(EDITED, options)
-        self.assertEqual(options["ZZLE Hidden Id"], "")
+        self.assertIn("ZZLE Hidden Id", options)
         self.assertNotIn(SECRET, html)
+        self.assertNotIn("data-identifier", html)
         # the lineage name fields use the list, other list rows do not
         soup = BeautifulSoup(html, "html.parser")
         names = soup.select('input[list="metadata-lineage-names"]')
@@ -225,7 +225,7 @@ class LineageSuggestionEditorTests(TestCase):
         self.assertIn("Review changes", html)
         self.assertIsNone(self.options(html))
         self.assertNotIn("data-lineage-suggest", html)
-        self.assertNotIn("data-lineage-name", html)
+        self.assertNotIn('list="metadata-lineage-names"', html)
         self.assertIn("a parent name alone already groups this model with its siblings", html)
 
     def test_submitted_rows_are_stored_exactly_as_sent(self):

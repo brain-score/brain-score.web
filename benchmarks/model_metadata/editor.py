@@ -233,8 +233,7 @@ def make_editor(entry, data=None, lineage=None):
         suggest = path.startswith("/lineage") and editable and lineage is not None
         if suggest and lineage["options"]:
             fields["name"].widget.attrs.update(
-                {"list": lineage["datalist_id"], "autocomplete": "off",
-                 "data-lineage-name": ""}
+                {"list": lineage["datalist_id"], "autocomplete": "off"}
             )
         if path.startswith("/lineage"):
             fields["relationship"] = forms.ChoiceField(

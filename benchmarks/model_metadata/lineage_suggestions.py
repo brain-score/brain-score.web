@@ -5,18 +5,17 @@
   that records of the domain already use, one option for each normalized name
   (``repository._parent_name_key``) with its most used spelling, so that
   contributors choose the same spelling and siblings group.
-* **Identifier** of an option: a public model gives its own name. A recorded
-  parent name gives the one identifier that records use with it, or none if they
-  use none or more than one.
-* **Visibility**: the rule of the lineage card. A name or an identifier that is
-  only a private site model (case and outer spaces ignored) is never put on the
-  page. If the site pages cannot be read, there are no suggestions.
+* **Names only**: an option carries no identifier, and the script never fills
+  the identifier field; the contributor types it, or leaves it empty.
+* **Visibility**: the rule of the lineage card. A name that is only a private
+  site model (case and outer spaces ignored) is never put on the page. If the
+  site pages cannot be read, there are no suggestions.
 * **Suggestion from the model name**: for a model without a recorded parent,
   the architecture that its name gives (``name_architecture``), spelled as
   records most often spell it, else as its label.
 
-The editor only offers values: the browser fills the form, the contributor
-sends it, and the server validates what is sent as before.
+The editor only offers values: the contributor fills and sends the form, and
+the server validates what is sent as before.
 """
 import logging
 from collections import Counter, defaultdict
@@ -33,21 +32,19 @@ DATALIST_ID = 'metadata-lineage-names'
 def _site_names_and_parents(domain):
     """Site model names and recorded parents of the domain, in one query.
 
-    Rows: ``(kind, name, identifier, public)``; kind 0 is a site model page,
-    kind 1 a recorded relationship (``base_name``, ``base_identifier``).
+    Rows: ``(kind, name, public)``; kind 0 is a site model page, kind 1 a
+    recorded parent name (``base_name``).
     """
-    from django.db.models import BooleanField, CharField, F, IntegerField, Value
+    from django.db.models import BooleanField, F, IntegerField, Value
     from benchmarks.models import FinalModelContext, ModelMetadataRelationship
 
-    columns = ('row_kind', 'row_name', 'row_identifier', 'row_public')
+    columns = ('row_kind', 'row_name', 'row_public')
     pages = FinalModelContext.objects.filter(domain=domain).order_by().annotate(
         row_kind=Value(0, output_field=IntegerField()), row_name=F('name'),
-        row_identifier=Value(None, output_field=CharField()),
         row_public=F('public')).values_list(*columns)
     parents = ModelMetadataRelationship.objects.filter(
         record__domain__iexact=domain).order_by().annotate(
             row_kind=Value(1, output_field=IntegerField()), row_name=F('base_name'),
-            row_identifier=F('base_identifier'),
             row_public=Value(None, output_field=BooleanField())).values_list(*columns)
     return list(pages.union(parents, all=True))
 
@@ -55,7 +52,7 @@ def _site_names_and_parents(domain):
 def lineage_suggestions(domain, model_name):
     """``{'options': [...], 'parent_names': {key: spelling}, 'private_only': set}``, or ``None``.
 
-    Each option is ``{'value', 'identifier', 'kind'}``; kind is ``'parent'`` or
+    Each option is ``{'value', 'kind'}``; kind is ``'parent'`` or
     ``'model'``. ``None`` (logged) when the site pages cannot be read.
     """
     try:
@@ -66,8 +63,8 @@ def lineage_suggestions(domain, model_name):
     own = (model_name or '').strip().lower()
     own_key = _parent_name_key(own)
     public, private = {}, set()
-    spellings, identifiers = defaultdict(Counter), defaultdict(set)
-    for kind, name, identifier, is_public in rows:
+    spellings = defaultdict(Counter)
+    for kind, name, is_public in rows:
         if kind == 0:
             lower = (name or '').strip().lower()
             if is_public:
@@ -81,8 +78,6 @@ def lineage_suggestions(domain, model_name):
         if not key:
             continue
         spellings[key][spelling] += 1
-        if identifier and identifier.strip():
-            identifiers[key].add(identifier.strip())
     private_only = private - set(public)
 
     def hidden(name):
@@ -101,15 +96,11 @@ def lineage_suggestions(domain, model_name):
         parent_names[key] = spelling
         if spelling in model_values:
             continue  # the model option already offers this value
-        used = identifiers[key]
-        identifier = next(iter(used)) if len(used) == 1 else ''
-        if identifier and (hidden(identifier) or identifier.lower() == own):
-            identifier = ''
-        parent_options.append({'value': spelling, 'identifier': identifier, 'kind': 'parent'})
+        parent_options.append({'value': spelling, 'kind': 'parent'})
     parent_options.sort(key=lambda option: option['value'].casefold())
     return {
         'options': parent_options + [
-            {'value': name, 'identifier': name, 'kind': 'model'} for name in models],
+            {'value': name, 'kind': 'model'} for name in models],
         'parent_names': parent_names,
         'private_only': private_only,
     }

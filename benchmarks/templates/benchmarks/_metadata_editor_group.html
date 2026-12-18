@@ -4,7 +4,7 @@
     {% with lineage=group.lineage %}{% if lineage %}
     <p class="help">The identifier is optional: a parent name alone already groups this model with its siblings.</p>
     {% if lineage.from_name %}<p class="metadata-lineage-suggestion">Suggested from the model name: <strong>{{ lineage.from_name }}</strong> <button type="button" class="button is-small" data-lineage-suggest data-lineage-suggest-name="{{ lineage.from_name }}" data-lineage-suggest-relationship="variant_of">Use as parent</button></p>{% endif %}
-    {% if lineage.options %}<datalist id="{{ lineage.datalist_id }}">{% for option in lineage.options %}<option value="{{ option.value }}" data-identifier="{{ option.identifier }}"></option>{% endfor %}</datalist>{% endif %}
+    {% if lineage.options %}<datalist id="{{ lineage.datalist_id }}">{% for option in lineage.options %}<option value="{{ option.value }}"></option>{% endfor %}</datalist>{% endif %}
     {% endif %}{% endwith %}
     {{ group.formset.management_form }}{{ group.formset.non_form_errors }}
     <div data-rows>{% for row in group.formset %}<div class="metadata-editor-row">{{ row.as_p }}</div>{% endfor %}</div>
