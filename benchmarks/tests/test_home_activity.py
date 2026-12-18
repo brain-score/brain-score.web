@@ -351,6 +351,14 @@ class ActivityPartialTests(SimpleTestCase):
         html = render_to_string("benchmarks/home/_home_new_this_month.html", {"new_this_month": section})
         self.assertIn("2 new submitters<", html)
 
+    def test_long_names_may_break_after_separators_and_stay_escaped(self):
+        model = _model(1, NOW)
+        model["name"] = "alexnet_training_seed-06:v1/<b>x</b>"
+        section = new_this_month([model], [], {}, NOW)
+        html = render_to_string("benchmarks/home/_home_new_this_month.html", {"new_this_month": section})
+        self.assertIn("alexnet_<wbr>training_<wbr>seed-<wbr>06:<wbr>v1/<wbr>&lt;b&gt;x&lt;/<wbr>b&gt;", html)
+        self.assertNotIn("<b>x", html)
+
     def test_benchmark_without_link_or_domain(self):
         section = new_this_month([], [_news(date(2031, 3, 2), text="Plain text", slug=None)], {}, NOW)
         html = render_to_string("benchmarks/home/_home_new_this_month.html", {"new_this_month": section})

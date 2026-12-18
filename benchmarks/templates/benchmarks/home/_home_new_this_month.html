@@ -1,4 +1,4 @@
-{% comment %}New in the last 30 days (new_this_month): one grid of equal cards, benchmarks first, then models, and a line of first-time submitters. Renders nothing while the key is absent or empty. Contract: benchmarks/views/landing.py; rules: benchmarks/views/activity.py.{% endcomment %}
+{% comment %}New in the last 30 days (new_this_month): one grid of equal cards, benchmarks first, then models, and a line of first-time submitters. Renders nothing while the key is absent or empty. Contract: benchmarks/views/landing.py; rules: benchmarks/views/activity.py.{% endcomment %}{% load home_text %}
 {% if new_this_month %}
 <section class="home-new" id="home-new" aria-labelledby="home-new-title">
     <div class="landing-section-heading landing-section-heading--wide">
@@ -18,7 +18,7 @@
         {% for item in new_this_month.items %}
         <li class="home-new__card home-new__card--{{ item.kind }}">
             <span class="home-new__kind">{% if item.kind == "benchmark" %}Benchmark{% else %}Model{% endif %}</span>
-            {% if item.url %}<a class="home-new__name" href="{{ item.url }}">{{ item.name }}</a>{% else %}<span class="home-new__name">{{ item.name }}</span>{% endif %}
+            {% if item.url %}<a class="home-new__name" href="{{ item.url }}">{{ item.name|break_at_separators }}</a>{% else %}<span class="home-new__name">{{ item.name|break_at_separators }}</span>{% endif %}
             <span class="home-new__meta">
                 {% if item.domain %}<span class="home-new__domain">{{ item.domain|capfirst }}</span>{% endif %}
                 <time class="home-new__date" datetime="{{ item.date|date:'Y-m-d' }}">{{ item.date|date:"M j" }}</time>
