@@ -1,6 +1,6 @@
 // Homepage motion triggers. The graphics and their motion are CSS (designs/_<name>.sass);
 // this script only says when: "is-inview" once a section enters the window, "is-offscreen"
-// while a part of the opening (hero, opening row) is out of it (its endless motion stops), and the count-up of the numbers.
+// while a part of the opening (hero, quotes, opening row) is out of it (its endless motion stops), and the count-up of the numbers.
 // Durations come from the motion tokens, which are zero under prefers-reduced-motion.
 (function () {
     'use strict';
@@ -89,7 +89,7 @@
             });
         });
         Array.prototype.forEach.call(
-            frame.querySelectorAll('.landing-dashboard__intro, .landing-opening'),
+            frame.querySelectorAll('.landing-dashboard__intro, .landing-opening, .home-quotes'),
             function (element) { ambient.observe(element); }
         );
     }

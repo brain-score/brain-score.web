@@ -110,9 +110,9 @@ class LandingPageTests(SimpleTestCase):
 
 HOME_PARTIALS = (
     "_home_hero", "_home_activity", "_home_onboarding", "_home_new_this_month", "_home_map",
-    "_home_leaderboard", "_home_compare", "_home_blog", "_home_participate",
+    "_home_leaderboard", "_home_compare", "_home_quotes", "_home_blog", "_home_participate",
 )
-OPTIONAL_PARTIALS = ("_home_new_this_month", "_home_blog")
+OPTIONAL_PARTIALS = ("_home_new_this_month", "_home_quotes", "_home_blog")
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates" / "benchmarks" / "home"
 CSS = Path(__file__).resolve().parents[2] / "static" / "benchmarks" / "css"
 
@@ -125,7 +125,7 @@ class HomePartialTests(SimpleTestCase):
 
     def test_optional_partials_render_nothing_while_their_keys_are_empty(self):
         for name in OPTIONAL_PARTIALS:
-            for context in ({}, {"new_this_month": {}, "blog_posts": []}):
+            for context in ({}, {"new_this_month": {}, "quotes": [], "blog_posts": []}):
                 with self.subTest(partial=name, context=context):
                     self.assertEqual(render_to_string(f"benchmarks/home/{name}.html", context).strip(), "")
 
@@ -137,6 +137,11 @@ class HomePartialTests(SimpleTestCase):
                                "items": [{"kind": "benchmark", "name": "Example2026",
                                           "domain": None, "url": "/b/", "date": None}]}})
         self.assertIn("Example2026", html)
+        html = render_to_string("benchmarks/home/_home_quotes.html", {
+            "quotes": [{"quote": "Useful.", "name": "A Researcher", "institution": None,
+                        "photo": None, "initials": "AR"}]})
+        self.assertIn("Useful.", html)
+        self.assertIn("AR", html)
         html = render_to_string("benchmarks/home/_home_blog.html", {
             "blog_posts": [{"title": "A post", "url": "/blog/a-post/", "date": None, "summary": None}]})
         self.assertIn('href="/blog/a-post/"', html)
@@ -270,7 +275,7 @@ class DesignDirectionTests(SimpleTestCase):
         rules = lab.split("@media (prefers-reduced-motion: reduce)")[0]
         self.assertGreater(rules.index("animation-play-state: paused"), rules.rindex("animation: "))
         script = (CSS.parent / "js" / "home-motion.js").read_text()
-        self.assertIn("'.landing-dashboard__intro, .landing-opening'", script)
+        self.assertIn(".landing-dashboard__intro, .landing-opening, .home-quotes", script)
 
 
 def _homepage_model(model_id, display_name, email=None, scores=None):
@@ -368,7 +373,7 @@ class HomepageDataTests(SimpleTestCase):
 
     def test_summaries_use_a_new_cache_key(self):
         from benchmarks.home_cache import payload_key
-        self.assertEqual(payload_key("abc"), "landing_dashboard_data_v12:abc")
+        self.assertEqual(payload_key("abc"), "landing_dashboard_data_v13:abc")
         with patch("benchmarks.views.landing.read_generation", return_value=(True, "abc")), \
                 patch("benchmarks.views.landing.read_payload", return_value=(True, None)) as read, \
                 patch("benchmarks.views.landing.write_payload", return_value=True) as write, \

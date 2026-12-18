@@ -38,7 +38,7 @@ except ImportError:  # pragma: no cover - django_redis is a dependency of the si
 
 _logger = logging.getLogger(__name__)
 
-LANDING_CACHE_KEY = "landing_dashboard_data_v12"
+LANDING_CACHE_KEY = "landing_dashboard_data_v13"
 LANDING_GENERATION_KEY = "landing_dashboard_generation"
 LANDING_CACHE_SECONDS = 15 * 60
 
