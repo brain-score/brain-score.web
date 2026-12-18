@@ -46,20 +46,15 @@ ModelCellRenderer.prototype.init = function(params) {
 
   this.eGui.appendChild(nameRow);
 
-  // add submitter; the champion row shows it prominently (named submitters only)
+  // add submitter; the champion row shows it prominently. Every row passes the name
+  // through the same check, so text with the form of an email address is never written.
   const champion = window.LeaderboardChampion;
-  if (champion && champion.isChampionRow(params.data)) {
-    const name = champion.championSubmitterName(params.data);
-    if (name) {
-      const contributor = document.createElement('div');
-      contributor.className = 'model-submitter champion-submitter';
-      contributor.textContent = name;
-      this.eGui.appendChild(contributor);
-    }
-  } else if (params.value.submitter) {
+  const name = champion ? champion.championSubmitterName(params.data) : null;
+  if (name) {
     const contributor = document.createElement('div');
-    contributor.className = 'model-submitter';
-    contributor.textContent = params.value.submitter;
+    contributor.className = champion.isChampionRow(params.data)
+      ? 'model-submitter champion-submitter' : 'model-submitter';
+    contributor.textContent = name;
     this.eGui.appendChild(contributor);
   }
 };

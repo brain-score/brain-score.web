@@ -228,14 +228,26 @@ RankCellRenderer.prototype.getGui = function() {
   return this.eGui;
 };
 
-// Submitter name shown on the champion row; none for a missing or anonymous submitter,
-// and none for text that has the form of an email address (any "@", also full-width).
+// Client mirror of benchmarks/public_names.py, a second guard after the server rule.
+// No name (null) when it is missing, has no letter or digit, is "Anonymous User", or holds
+// an at sign in any form (ASCII, full-width, small form, the invisible tag at sign).
+// The shown text has no control, format or private-use character.
+function publicSubmitterName(name) {
+  if (typeof name !== 'string') return null;
+  const mapped = name
+    .replace(/[\u{E0020}-\u{E007E}]/gu, ch => String.fromCodePoint(ch.codePointAt(0) - 0xE0000))
+    .normalize('NFKC');
+  if (mapped.includes('@')) return null;
+  const clean = mapped.replace(/\p{C}/gu, '').split(/\s+/).filter(Boolean).join(' ');
+  if (!/[\p{L}\p{N}]/u.test(clean)) return null;
+  const folded = clean.replace(/_/g, ' ').split(/\s+/).filter(Boolean).join(' ').toLowerCase();
+  if (folded === 'anonymous user') return null;
+  return clean;
+}
+
+// Submitter name of a leaderboard row (champion or not), or null.
 function championSubmitterName(row) {
-  const name = row && row.model && row.model.submitter;
-  if (typeof name !== 'string' || !name.trim()) return null;
-  if (name.trim().toLowerCase() === 'anonymous user') return null;
-  if (/[@\uFF20\uFE6B]/.test(name)) return null;
-  return name.trim();
+  return publicSubmitterName(row && row.model && row.model.submitter);
 }
 
 window.LeaderboardChampion = {
@@ -243,5 +255,6 @@ window.LeaderboardChampion = {
   isRankingFiltered,
   isChampionRow,
   championSubmitterName,
+  publicSubmitterName,
   RankCellRenderer
 };

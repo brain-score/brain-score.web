@@ -244,3 +244,71 @@ for (const includePublic of [true, false]) {
   }
 }
 
+
+// The ordinary model cell renderer, cut from ag-grid-leaderboard.js and run in the same window.
+const GRID_SOURCE = fs.readFileSync(path.join(__dirname, '../ag-grid-leaderboard.js'), 'utf8');
+const MODEL_RENDERER_START = GRID_SOURCE.indexOf('function ModelCellRenderer() {}');
+const MODEL_RENDERER_END_MARK = 'ModelCellRenderer.prototype.getGui = function() {\n  return this.eGui;\n};';
+const MODEL_RENDERER = GRID_SOURCE.slice(
+  MODEL_RENDERER_START, GRID_SOURCE.indexOf(MODEL_RENDERER_END_MARK) + MODEL_RENDERER_END_MARK.length);
+
+function renderModel(window, row) {
+  const context = { window, document: { createElement: fakeElement } };
+  vm.runInNewContext(`${MODEL_RENDERER}\nwindow.__ModelCellRenderer = ModelCellRenderer;`, context);
+  const renderer = new window.__ModelCellRenderer();
+  renderer.init({ data: row, value: row.model });
+  return renderer.getGui();
+}
+
+function submitterOf(gui) {
+  return gui.children.find(child => /model-submitter/.test(child.className)) || null;
+}
+
+const EMAIL_FORMS = [
+  'ada@example.org', 'ada\uFF20example.org', 'ada\uFE6Bexample.org',
+  'ada\u{E0040}example.org', 'ada \u200B@\u200B example.org',
+];
+
+test('model cell renderer source is found in ag-grid-leaderboard.js', () => {
+  assert.ok(MODEL_RENDERER_START >= 0);
+  assert.ok(MODEL_RENDERER.endsWith(MODEL_RENDERER_END_MARK));
+});
+
+for (const text of EMAIL_FORMS) {
+  test(`ordinary renderer writes no email-form name (${JSON.stringify(text)}), default and search`, () => {
+    const rows = [
+      { id: 11, rank: 1, public: true, model: { id: 11, name: 'top', submitter: text } },
+      { id: 12, rank: 2, public: true, model: { id: 12, name: 'second', submitter: text } },
+    ];
+    const { window } = load({ rows });
+    // Default view: rank 1 is the champion row; rank 2 is an ordinary row.
+    for (const row of rows) assert.equal(submitterOf(renderModel(window, row)), null);
+    // A search that retains the rank-1 row removes the mark; the ordinary path runs.
+    window.currentSearchQuery = 'top';
+    assert.equal(window.LeaderboardChampion.isChampionRow(rows[0]), false);
+    const gui = renderModel(window, rows[0]);
+    assert.equal(submitterOf(gui), null);
+    assert.ok(!JSON.stringify(gui).includes('example.org'));
+  });
+}
+
+test('ordinary renderer keeps an ordinary name; prominent only on the champion row', () => {
+  const { window, rows } = load();
+  const champion = submitterOf(renderModel(window, rows[0]));
+  assert.equal(champion.className, 'model-submitter champion-submitter');
+  assert.equal(champion.textContent, 'Ada Lab');
+  assert.equal(submitterOf(renderModel(window, rows[1])).className, 'model-submitter');
+  window.currentSearchQuery = 'top';
+  const searched = submitterOf(renderModel(window, rows[0]));
+  assert.equal(searched.className, 'model-submitter');
+  assert.equal(searched.textContent, 'Ada Lab');
+  assert.equal(submitterOf(renderModel(window, rows[2])), null);
+});
+
+test('client name rule matches the server rule on hidden and cleaned names', () => {
+  const { champion } = load();
+  assert.equal(champion.publicSubmitterName('Ada\u200B Lab\u0007'), 'Ada Lab');
+  assert.equal(champion.publicSubmitterName('Anonymous_User'), null);
+  assert.equal(champion.publicSubmitterName('---'), null);
+  assert.equal(champion.publicSubmitterName(42), null);
+});

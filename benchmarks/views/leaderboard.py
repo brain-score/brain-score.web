@@ -12,10 +12,25 @@ from django.shortcuts import render
 from ..benchmark_metadata.filters import (REGION_ORDER, SPECIES_ORDER, filter_entry, options,
                                          public_data_value)
 from ..models import Model
+from ..public_names import public_display_name
 from ..utils import cache_get_context, cache_page_for_public_only, load_news
 from .index import get_context, get_datetime_range
 
 logger = logging.getLogger(__name__)
+
+# Bump to drop cached leaderboard contexts and pages built under an older name rule.
+LEADERBOARD_CACHE_PREFIX = "leaderboard-names2"
+
+
+def leaderboard_submitter_name(submitter):
+    """The submitter name a leaderboard row may show (benchmarks.public_names), or None.
+    The account email, when the row data holds it, only feeds the check: it is never sent."""
+    if not isinstance(submitter, dict):
+        return None
+    email = submitter.get('email')
+    return public_display_name(submitter.get('display_name'),
+                               email if isinstance(email, str) else None)
+
 
 def strip_version(identifier):
     """Normalize a benchmark identifier to its version-agnostic base (e.g.
@@ -176,7 +191,7 @@ def build_benchmark_bibtex_map(benchmarks):
     return bibtex_map
 
 
-@cache_get_context(timeout=7 *24 * 60 * 60, key_prefix="leaderboard", use_compression=True)
+@cache_get_context(timeout=7 *24 * 60 * 60, key_prefix=LEADERBOARD_CACHE_PREFIX, use_compression=True)
 def get_ag_grid_context(user=None, domain="vision", benchmark_filter=None, model_filter=None, show_public=False, force_user_cache=False, is_profile_view=False):
     """
     Get processed context data for AG Grid leaderboard.
@@ -273,7 +288,7 @@ def get_ag_grid_context(user=None, domain="vision", benchmark_filter=None, model
             'model': {
                 'id': model.model_id,
                 'name': model.name,
-                'submitter': model.submitter.get('display_name') if model.submitter else None
+                'submitter': leaderboard_submitter_name(model.submitter)
             },
             'public': model.public,
             'is_owner': is_owner,
@@ -697,7 +712,7 @@ def ag_grid_leaderboard_shell(request, domain: str):
     }
     return render(request, 'benchmarks/leaderboard/ag-grid-leaderboard-shell.html', context)
 
-@cache_page_for_public_only(timeout=60 * 60 * 7 * 24)  # Cache public view for 7 days
+@cache_page_for_public_only(timeout=60 * 60 * 7 * 24, key_prefix=LEADERBOARD_CACHE_PREFIX)  # Cache public view for 7 days
 def ag_grid_leaderboard_content(request, domain: str):
     """
     Heavy content view that returns just the leaderboard content via AJAX
