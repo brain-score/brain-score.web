@@ -259,3 +259,28 @@ class HomepageDataTests(SimpleTestCase):
             landing_context()
         self.assertEqual(cache.get.call_args[0][0], "landing_dashboard_data_v7")
         self.assertEqual(cache.set.call_args[0][0], "landing_dashboard_data_v7")
+
+
+class BenchmarkTotalTests(SimpleTestCase):
+    def test_small_sample_reports_the_leaf_count(self):
+        models = [_model(1, [0.20, 0.24, 0.30, 0.35, 0.40]), _model(2, [0.25, 0.29, 0.36, 0.41, 0.46])]
+        projection = build_benchmark_space(models, {"leaf-a", "leaf-b"})
+        self.assertEqual(projection["points"], [])
+        self.assertEqual(projection["benchmark_total"], 2)
+
+    def test_degenerate_scores_report_the_leaf_count(self):
+        models = [_model(index, [0.3, 0.3, 0.3, 0.3, 0.3]) for index in range(1, 5)]
+        projection = build_benchmark_space(models, {"leaf-a", "leaf-b", "leaf-c"})
+        self.assertEqual(projection["points"], [])
+        self.assertEqual(projection["benchmark_total"], 3)
+
+    def test_database_fallback_reports_zero(self):
+        from django.db import DatabaseError
+        from benchmarks.views.landing import landing_context
+        with patch("benchmarks.views.landing.cache") as cache, \
+                patch("benchmarks.views.landing.FinalModelContext") as model_context:
+            cache.get.return_value = None
+            model_context.objects.filter.side_effect = DatabaseError("unavailable")
+            context = landing_context()
+        self.assertEqual(context["benchmark_space"]["benchmark_total"], 0)
+        self.assertEqual(context["benchmark_space"]["points"], [])

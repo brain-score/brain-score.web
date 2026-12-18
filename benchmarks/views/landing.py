@@ -18,7 +18,8 @@ _home_onboarding        none (sits beside _home_activity in the opening row)
 _home_new_this_month    optional. new_this_month: list[dict(kind: "model" | "benchmark" |
                             "contributor", name: str, url: str | None, date: date | None)]
 _home_map               benchmark_space: dict(points: list[dict], variance: list[float],
-                            benchmarks: list[str], benchmark_total: int), written as JSON
+                            benchmarks: list[str], benchmark_total: int, 0 when the leaf
+                            count is unknown), written as JSON
                             for static/benchmarks/js/landing-dashboard.js; hosts
                             _home_leaderboard beside the map
 _home_leaderboard       leaderboard_models: list[model summary];
@@ -199,6 +200,10 @@ def _model_summaries(models):
     return summaries
 
 
+def _empty_space(leaf_ids=frozenset()):
+    return {"points": [], "variance": [0, 0, 0], "benchmarks": [], "benchmark_total": len(leaf_ids)}
+
+
 def build_benchmark_space(models, leaf_ids=frozenset()):
     """Project complete high-level vision scores onto three principal components."""
     identifiers = [identifier for identifier, _ in PCA_BENCHMARKS]
@@ -215,7 +220,7 @@ def build_benchmark_space(models, leaf_ids=frozenset()):
         rows.append((model, values))
 
     if len(rows) < 3:
-        return {"points": [], "variance": [0, 0, 0], "benchmarks": []}
+        return _empty_space(leaf_ids)
 
     columns = list(zip(*(values for _, values in rows)))
     means = [sum(column) / len(column) for column in columns]
@@ -250,7 +255,7 @@ def build_benchmark_space(models, leaf_ids=frozenset()):
     if third is None and first is not None and second is not None:
         third = _orthogonal_vector(dimension, (first, second))
     if first is None or second is None or third is None:
-        return {"points": [], "variance": [0, 0, 0], "benchmarks": []}
+        return _empty_space(leaf_ids)
 
     total_variance = sum(covariance[index][index] for index in range(dimension))
     variance = [
@@ -307,7 +312,7 @@ def landing_context():
         "news_items": updates,
         "recent_models": [],
         "leaderboard_models": [],
-        "benchmark_space": {"points": [], "variance": [0, 0, 0], "benchmarks": []},
+        "benchmark_space": _empty_space(),
         "public_model_count": None,
         "benchmark_count": None,
         # filled by later feature jobs; the partials render nothing while these are empty
