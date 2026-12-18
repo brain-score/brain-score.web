@@ -10,12 +10,12 @@
 {% block main_content %}
 <div class="hall-of-fame">
   <p class="hof-method">
-    How this list is made: for each month, we take the public model with the highest average {{ domain }} score,
-    from the scores that existed at the month end, on the benchmarks that are public today. A model needs a score
-    above 0 to lead. Consecutive months with the same leader form one reign, and a month without a leader does not
-    end a reign. In a tie, the last leader keeps the spot (also after a month without a leader), else the earliest submission. Visibility is as of today.
-    The current month is partial. This is a reconstruction, not a record of what the leaderboard showed on those
-    dates.{% if last_month %} Data through {{ last_month }}.{% endif %}
+    Built from Brain-Score's stored monthly snapshots of aggregate {{ domain }} scores. A snapshot counts the scores
+    recorded up to the last day of its month, on the benchmarks that were visible when the snapshot was made. Only
+    models that are public today are listed, and a model needs a score above 0 to lead. Consecutive months with the
+    same leader form one reign; a month without a leader does not end it. In a tie, the last leader keeps the spot,
+    else the earliest submission (then the lower model id). The current month is partial. This is a reconstruction,
+    not a record of what the leaderboard showed on those dates.{% if last_month %} Data through {{ last_month }}.{% endif %}
   </p>
 
   {% if current %}

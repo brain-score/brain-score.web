@@ -1,20 +1,24 @@
-"""Hall of Fame: every public model that held the #1 spot, month by month.
+"""Hall of Fame: every public model that led its domain, month by month.
 
-Source: ``ModelMonthlyAggregate`` (written by ``recompute_score_trends``). Each
-row is a model's aggregate score from the scores that existed at a month end,
-on the benchmarks that are public at the time of the recompute (today). The
-recompute does not rebuild which benchmarks were public at each month end, so
-this list is a reconstruction, not a record of what the leaderboard showed on
-those dates. The current month is partial. Nothing is stored: the history is
-computed at read time and kept in the Django cache.
+Source: ``ModelMonthlyAggregate``, written by ``recompute_score_trends``. A
+month's row is a stored snapshot of a model's aggregate score. It counts the
+scores with a timestamp up to the month cutoff of that command
+(``_month_end_utc``: the start of the last day of the month in UTC,
+inclusive), on the benchmarks that were visible when that row was last
+recomputed. The regular run refreshes only the two latest months, so older
+months keep the benchmark visibility of their own last recompute. The current
+month is partial. This list is therefore a reconstruction, not a record of
+what the leaderboard showed on those dates.
+
+Nothing is cached: each call reads the database (two queries), so a model
+that becomes private or is deleted leaves the page at the next request.
 
 Rules (also stated on the page):
 
-* Pool: models that are public now (``Model.public``). A model that was
-  private while it led is listed; visibility history is not stored. A model
-  that becomes private leaves the page at the next read: each cached read
-  checks that every listed model is still public, and recomputes if not, so
-  the public runner-up takes the affected months.
+* Pool: models that are public now (``Model.public``) and of the domain.
+  Every read joins on both, so a private or deleted model cannot show and
+  cannot set a month, a gap or the "data through" month. A model that was
+  private while it led is listed; visibility history is not stored.
 * Champion of a month: the public model with the highest score in that month.
   A model needs a score above 0 to lead: the recompute stores 0 for "no scored
   benchmark yet", and a lead with an aggregate of 0 or less has no meaning.
@@ -27,40 +31,22 @@ Rules (also stated on the page):
 * Gaps: a calendar month between two months with a public champion is a gap.
   It does not end a reign: if the same model leads on both sides, its reign
   continues. ``months`` counts only the months it led; ``skipped_months``
-  counts the calendar months without a champion inside the reign. Private
-  rows play no part in the months, the gaps or the "data through" month.
+  counts the calendar months without a champion inside the reign.
 * Current: the newest reign is the current one (``is_current``).
 """
 import logging
 from contextlib import nullcontext
 from datetime import datetime
 
-from django.core.cache import cache
 from django.db import DatabaseError, connection, transaction
 from django.db.models import F, Max, Window
 from django.shortcuts import render
 
-from ..models import Model, ModelMonthlyAggregate
+from ..models import ModelMonthlyAggregate
 
 _logger = logging.getLogger(__name__)
 
-CACHE_VERSION = 'v2'
-DOMAINS = ('vision', 'language')  # as supported_domains in urls.py
-CACHE_TIMEOUT = 60 * 60  # 1 hour
 _ANONYMOUS_NAMES = {'anonymous user'}
-
-
-def _cache_key(domain):
-    return f'hall_of_fame:{domain}:{CACHE_VERSION}'
-
-
-def clear_cache(domain=None):
-    """Drop the cached history of one domain, or of every domain."""
-    for name in ([domain] if domain else DOMAINS):
-        try:
-            cache.delete(_cache_key(name))
-        except Exception:
-            _logger.warning('hall of fame: cache delete failed for %s', name, exc_info=True)
 
 
 def _display_name(name, email=None):
@@ -98,15 +84,17 @@ def _public_rows(domain):
 
 
 def _top_rows(domain):
-    """``(month, model_id, score, submission_time)`` rows that hold the top
-    public score above 0 of their month (more than one row when tied). One
-    query: a window maximum per month, filtered to the rows that equal it."""
+    """``(month, model_id, score, submission_time, name, display_name, email)``
+    rows that hold the top public score above 0 of their month (more than one
+    row when tied). One query: a window maximum per month, filtered to the rows
+    that equal it. The model details come from the same read as the scores."""
     qs = (_public_rows(domain)
           .filter(score__isnull=False, score__gt=0)
           .annotate(month_max=Window(Max('score'), partition_by=[F('month')]))
           .filter(score=F('month_max'))
           .order_by('month', 'model_id')
-          .values_list('month', 'model_id', 'score', 'model__submission__timestamp'))
+          .values_list('month', 'model_id', 'score', 'model__submission__timestamp',
+                       'model__name', 'model__owner__display_name', 'model__owner__email'))
     return list(qs)
 
 
@@ -160,33 +148,27 @@ def build_reigns(tied, times=None):
 
 
 def compute_champion_history(domain):
-    """Uncached computation (three queries). Returns ``{'reigns': [...],
-    'last_month': str|None}`` with reigns newest first; ``last_month`` is the
-    newest month with a public row. Raises ``DatabaseError`` if the table is
-    absent. Never returns or stores an email address."""
+    """Two queries. Returns ``{'reigns': [...], 'last_month': str|None}`` with
+    reigns newest first; ``last_month`` is the newest month with a row of a
+    public model of the domain. Raises ``DatabaseError`` if the table is absent.
+    Never returns an email address: it is read only to compare with the name."""
     last_month = _public_rows(domain).aggregate(last=Max('month'))['last']
     if not last_month:
         return {'reigns': [], 'last_month': None}
 
     tied = {}  # month -> {model_id: score}
     times = {}  # model_id -> submission time or None
-    for month, model_id, score, submitted in _top_rows(domain):
+    details = {}  # model_id -> (name, submitter)
+    for month, model_id, score, submitted, name, display_name, email in _top_rows(domain):
         tied.setdefault(month, {})[model_id] = score
         times[model_id] = submitted
+        details[model_id] = (name, _display_name(display_name, email))
     reigns = build_reigns(tied, times)
     if not reigns:
         return {'reigns': [], 'last_month': last_month}
 
-    info = {m['id']: m for m in Model.objects
-            .filter(id__in={r['model_id'] for r in reigns}, public=True)
-            .values('id', 'name', 'owner__display_name', 'owner__email')}
-    if len(info) < len({r['model_id'] for r in reigns}):
-        # a champion became private between the two queries: compute again
-        raise _VisibilityChanged()
     for reign in reigns:
-        model = info[reign['model_id']]
-        reign['model_name'] = model['name']
-        reign['submitter'] = _display_name(model['owner__display_name'], model['owner__email'])
+        reign['model_name'], reign['submitter'] = details[reign['model_id']]
         reign['first_label'] = month_label(reign['first_month'])
         reign['last_label'] = month_label(reign['last_month'])
         reign['is_current'] = False
@@ -195,80 +177,42 @@ def compute_champion_history(domain):
     return {'reigns': reigns, 'last_month': last_month}
 
 
-class _VisibilityChanged(Exception):
-    pass
-
-
 def _savepoint():
     """A savepoint inside a surrounding transaction, so a failed read does not
     break it; nothing in autocommit, where it would cost two round trips."""
     return transaction.atomic() if connection.in_atomic_block else nullcontext()
 
 
-def _still_public(value):
-    """One query: every model of the cached reigns is still public."""
-    ids = {reign['model_id'] for reign in value['reigns']}
-    if not ids:
-        return True
-    return not Model.objects.filter(id__in=ids, public=False).exists()
-
-
-def _compute(domain):
-    for _attempt in range(3):
-        try:
-            with _savepoint():
-                return compute_champion_history(domain)
-        except _VisibilityChanged:
-            continue
-    return None
-
-
-def _cached_history(domain):
-    key = _cache_key(domain)
+def history(domain):
+    """``compute_champion_history`` with the empty-state fallback: when the
+    table is unavailable, ``{'reigns': [], 'last_month': None, 'unavailable':
+    True}``. Reads the database on each call."""
     try:
-        hit = cache.get(key)
-    except Exception:  # cache backend unavailable: compute without it
-        _logger.warning('hall of fame: cache read failed for %s', domain, exc_info=True)
-        hit = None
-    try:
-        if hit is not None and not hit['reigns']:
-            return hit
-        if hit is not None:
-            with _savepoint():
-                if _still_public(hit):
-                    return hit
-            clear_cache(domain)
-        value = _compute(domain)
+        with _savepoint():
+            return compute_champion_history(domain)
     except DatabaseError:
         _logger.warning('hall of fame: aggregate table unavailable for %s', domain, exc_info=True)
         return {'reigns': [], 'last_month': None, 'unavailable': True}
-    if value is None:  # visibility kept changing: show nothing rather than a private model
-        return {'reigns': [], 'last_month': None, 'unavailable': True}
-    try:
-        cache.set(key, value, CACHE_TIMEOUT)
-    except Exception:
-        _logger.warning('hall of fame: cache write failed for %s', domain, exc_info=True)
-    return value
 
 
 def champion_history(domain):
     """Reigns of the #1 public model, newest first. Each reign is a dict:
     ``model_id``, ``model_name``, ``submitter`` (display name or ``None``),
     ``first_month``, ``last_month`` ('YYYY-MM'), ``is_current`` (show "present"),
-    ``months``, ``skipped_months``, ``start_score``, ``end_score``. Cached for
-    one hour, with a visibility check on each read; an empty list when the
-    table is empty or unavailable."""
-    return _cached_history(domain)['reigns']
+    ``months``, ``skipped_months``, ``start_score``, ``end_score``. Runs the
+    queries on each call; an empty list when the table is empty or unavailable."""
+    return history(domain)['reigns']
 
 
 def champion_model_ids(domain):
-    """The set of model ids that held the #1 spot at least one month (same
-    cache and visibility check as ``champion_history``)."""
+    """The set of model ids that held the #1 spot at least one month. Runs the
+    queries on each call (no cache). A caller that needs it on a busy page,
+    or more than once in one request, must memoise it per request."""
     return {reign['model_id'] for reign in champion_history(domain)}
 
 
 def view(request, domain):
-    data = _cached_history(domain)
+    data = history(domain)  # computed once for the request
     reigns = data['reigns']
     context = {
         'domain': domain,

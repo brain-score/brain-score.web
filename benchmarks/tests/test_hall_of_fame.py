@@ -5,13 +5,11 @@ monthly aggregates inside the test transaction. Their months are in 2099, later 
 month, and their model names start with ``HofTest``, so the newest reigns are the test rows also
 on a database that holds real rows.
 """
-import json
 from datetime import datetime, timezone
 from unittest import skipIf
 from unittest.mock import patch
 
 from django.conf import settings
-from django.core.cache import cache
 from django.db import DatabaseError, connection
 from django.test.utils import CaptureQueriesContext
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
@@ -97,11 +95,12 @@ class ReignRuleTests(SimpleTestCase):
         page = get_template('benchmarks/hall_of_fame.html').template.source
         for text in (page, inspect.getsource(hall_of_fame)):
             self.assertNotIn('public at that time', text)
-            self.assertNotIn('public at each month end, computed', text)
-        self.assertIn('public today', page)
-        self.assertIn('partial', page)
-        self.assertIn('reconstruction', page)
-        self.assertIn('score\n    above 0 to lead', page)
+            self.assertNotIn('existed at the month end', text)
+            self.assertNotIn('benchmarks that are public today', text)
+        for phrase in ('stored monthly snapshots', 'up to the last day of its month',
+                       'visible when the snapshot was made', 'public today are listed', 'score above 0 to lead',
+                       'earliest submission (then the lower model id)', 'partial', 'reconstruction'):
+            self.assertIn(phrase, ' '.join(page.split()))
 
     def test_no_core_import(self):
         import inspect
@@ -136,9 +135,6 @@ class HallOfFameDatabaseTests(TestCase):
     @classmethod
     def model(cls, name, owner, public=True, domain='vision'):
         return Model.objects.create(name=name, owner=owner, public=public, domain=domain)
-
-    def setUp(self):
-        cache.clear()
 
     def newest(self, domain, n):
         return champion_history(domain)[:n]
@@ -184,27 +180,23 @@ class HallOfFameDatabaseTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'No leader history is available', response.content)
 
-    def test_cached_for_one_hour_with_versioned_key(self):
-        with CaptureQueriesContext(connection) as cold:
-            champion_history('vision')
-        self.assertEqual(sum(q['sql'].startswith('SELECT') for q in cold.captured_queries), 3)
-        with CaptureQueriesContext(connection) as warm:  # only the visibility check
-            champion_history('vision')
-        self.assertEqual(sum(q['sql'].startswith('SELECT') for q in warm.captured_queries), 1)
-        champion_history('hof-none')
-        with self.assertNumQueries(0):  # nothing to check for an empty domain
-            champion_history('hof-none')
-        self.assertTrue(hall_of_fame._cache_key('vision').endswith(':v2'))
-        self.assertEqual(hall_of_fame.CACHE_TIMEOUT, 3600)
+    def test_no_cache_two_queries_on_each_call(self):
+        self.assertFalse(hasattr(hall_of_fame, 'cache'))
+        for _ in range(2):
+            with CaptureQueriesContext(connection) as queries:
+                champion_history('vision')
+            self.assertEqual(sum(q['sql'].startswith('SELECT') for q in queries.captured_queries), 2)
 
-    def test_cache_unavailable_falls_back_to_the_table(self):
-        with patch.object(hall_of_fame.cache, 'get', side_effect=ConnectionError), \
-                patch.object(hall_of_fame.cache, 'set', side_effect=ConnectionError):
-            self.assertEqual(self.newest('vision', 1)[0]['model_id'], self.beta.id)
+    def test_page_view_computes_once(self):
+        with patch.object(hall_of_fame, 'compute_champion_history',
+                          wraps=hall_of_fame.compute_champion_history) as compute:
+            self.assertEqual(self.client.get('/vision/hall-of-fame/').status_code, 200)
+        self.assertEqual(compute.call_count, 1)
 
-    def test_table_unavailable_gives_empty_page_and_is_not_cached(self):
+    def test_table_unavailable_gives_empty_page(self):
         with patch.object(hall_of_fame, 'compute_champion_history', side_effect=DatabaseError):
             self.assertEqual(champion_history('vision'), [])
+            self.assertEqual(champion_model_ids('vision'), set())
             response = self.client.get('/vision/hall-of-fame/')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'No leader history is available')
@@ -218,26 +210,17 @@ class HallOfFameDatabaseTests(TestCase):
             self.assertEqual(champion_history('vision'), [])
         self.assertTrue(Model.objects.filter(id=self.alpha.id).exists())
 
-    def test_model_made_private_after_a_cached_read_leaves_at_once(self):
+    def test_model_made_private_after_a_read_leaves_at_once(self):
         self.assertEqual(self.newest('vision', 1)[0]['model_id'], self.beta.id)
+        self.assertIn(self.beta.id, champion_model_ids('vision'))
         self.assertContains(self.client.get('/vision/hall-of-fame/'), 'HofTestBeta')
-        Model.objects.filter(id=self.beta.id).update(public=False)  # cache not touched
+        Model.objects.filter(id=self.beta.id).update(public=False)
         self.assertNotContains(self.client.get('/vision/hall-of-fame/'), 'HofTestBeta')
         self.assertNotIn(self.beta.id, champion_model_ids('vision'))
         current = self.newest('vision', 1)[0]  # the public runner-up of 2099-04 wins
         self.assertEqual((current['model_id'], current['first_month'], current['last_month'], current['months']),
                          (self.alpha.id, '2099-01', '2099-04', 3))
         self.assertAlmostEqual(current['end_score'], 0.993)
-
-    def test_public_ajax_clears_the_cache(self):
-        champion_history('vision')
-        self.assertIsNotNone(cache.get(hall_of_fame._cache_key('vision')))
-        User.objects.filter(id=self.anon.id).update(is_active=True)
-        self.client.force_login(User.objects.get(id=self.anon.id))
-        response = self.client.post('/profile/public-ajax/', data=json.dumps({'id': self.beta.id, 'public': False}),
-                                    content_type='application/json')
-        self.assertEqual(response.status_code, 200, response.content[:300])
-        self.assertIsNone(cache.get(hall_of_fame._cache_key('vision')))
 
     def test_private_only_domain_shows_plain_empty_state(self):
         model = self.model('HofTestPrivateOnly', self.ada, public=False, domain='hof-private')
@@ -249,6 +232,29 @@ class HallOfFameDatabaseTests(TestCase):
         self.assertIn('No leader history is available', body)
         self.assertNotIn('Data through', body)
         self.assertNotIn('HofTestPrivateOnly', body)
+
+    def test_model_made_private_no_longer_sets_the_date(self):
+        winner = self.model('HofTestDateWinner', self.ada, domain='hof-date')
+        late = self.model('HofTestDateLate', self.ada, domain='hof-date')
+        ModelMonthlyAggregate.objects.create(model=winner, domain='hof-date', month='2099-06', score=0.5)
+        ModelMonthlyAggregate.objects.create(model=late, domain='hof-date', month='2099-09', score=0.0)
+        self.assertEqual(hall_of_fame.history('hof-date')['last_month'], '2099-09')
+        Model.objects.filter(id=late.id).update(public=False)
+        self.assertEqual(hall_of_fame.history('hof-date')['last_month'], '2099-06')
+        Model.objects.filter(id=winner.id).update(public=False)
+        self.assertEqual(hall_of_fame.history('hof-date'), {'reigns': [], 'last_month': None})
+        request = RequestFactory().get('/hof-date/hall-of-fame/')
+        request.user = User()
+        self.assertNotIn('Data through', hall_of_fame.view(request, 'hof-date').content.decode())
+
+    def test_deleted_champion_leaves_both_helpers(self):
+        self.assertIn(self.beta.id, champion_model_ids('vision'))
+        beta_id = self.beta.id
+        ModelMonthlyAggregate.objects.filter(model_id=beta_id).delete()
+        Model.objects.filter(id=beta_id).delete()
+        self.assertNotIn(beta_id, champion_model_ids('vision'))
+        self.assertNotIn(beta_id, [r['model_id'] for r in champion_history('vision')])
+        self.assertNotContains(self.client.get('/vision/hall-of-fame/'), 'HofTestBeta')
 
     def test_private_only_months_do_not_change_extent_or_gaps(self):
         public = self.model('HofTestGapPublic', self.ada, domain='hof-gap')
@@ -275,7 +281,7 @@ class HallOfFameDatabaseTests(TestCase):
             ModelMonthlyAggregate.objects.create(model=model, domain='hof-tie', month='2099-01', score=0.7)
         self.assertEqual(compute_champion_history('hof-tie')['reigns'][0]['model_id'], second.id)
 
-    def test_address_like_display_names_are_hidden_and_email_never_cached(self):
+    def test_address_like_display_names_are_hidden_and_email_never_returned(self):
         cases = ['hof-mail0@mail.example.invalid', 'HOF-MAIL1@', 'Mail.Example.Invalid']
         for number, shown in enumerate(cases):
             domain = f'hof-name{number}'
@@ -283,14 +289,14 @@ class HallOfFameDatabaseTests(TestCase):
             model = self.model(f'HofTestName{number}', owner, domain=domain)
             ModelMonthlyAggregate.objects.create(model=model, domain=domain, month='2099-01', score=0.5)
             self.assertIsNone(champion_history(domain)[0]['submitter'], shown)
-            self.assertNotIn('example.invalid', repr(cache.get(hall_of_fame._cache_key(domain))).lower())
+            self.assertNotIn('example.invalid', repr(hall_of_fame.history(domain)).lower())
 
     def test_display_name_equal_to_the_email_local_part_is_shown(self):
         owner = User.objects.create(email='hof-local@mail.example.invalid', display_name='hof-local')
         model = self.model('HofTestLocal', owner, domain='hof-local')
         ModelMonthlyAggregate.objects.create(model=model, domain='hof-local', month='2099-01', score=0.5)
         self.assertEqual(champion_history('hof-local')[0]['submitter'], 'hof-local')
-        self.assertNotIn('example.invalid', repr(cache.get(hall_of_fame._cache_key('hof-local'))).lower())
+        self.assertNotIn('example.invalid', repr(hall_of_fame.history('hof-local')).lower())
 
     def test_a_model_needs_a_score_above_zero_to_lead(self):
         model = self.model('HofTestZero', self.ada, domain='hof-zero')

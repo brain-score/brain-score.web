@@ -25,7 +25,6 @@ from benchmarks.tokens import account_activation_token
 from benchmarks.utils import load_news
 from benchmarks.views.leaderboard import get_ag_grid_context
 from benchmarks.views.index import get_context
-from benchmarks.views import hall_of_fame
 from django.core.files.uploadedfile import InMemoryUploadedFile
 from django.conf import settings
 from django.db.models import Sum
@@ -941,8 +940,7 @@ class PublicAjax(View):
         verify_user_model_access(user=request.user, model=model)
         model.public = public
         model.save(update_fields=['public'])
-        hall_of_fame.clear_cache(model.domain)
-
+        
         return JsonResponse("success", safe=False)
 
 
