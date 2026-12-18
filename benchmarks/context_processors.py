@@ -37,3 +37,26 @@ def benchmark_tutorials(request):
     return {
         'benchmark_tutorials': load_benchmark_tutorials()
     }
+
+
+# Design directions: a direction is a token override block scoped by
+# [data-design="<name>"] (static/benchmarks/css/_design_tokens.sass) plus an optional
+# layout file. Add a name here only when its stylesheet exists.
+DESIGNS = ("dashboard",)
+DEFAULT_DESIGN = "dashboard"
+
+
+def design_name(request):
+    """The direction for this request: ``?design=<name>`` counts only when
+    settings.DEBUG or settings.HOME_DESIGN_SWITCH is true; unknown names fall back."""
+    from django.conf import settings
+
+    choice = request.GET.get("design") if request is not None else None
+    switch_on = settings.DEBUG or getattr(settings, "HOME_DESIGN_SWITCH", False)
+    if switch_on and choice in DESIGNS:
+        return choice
+    return DEFAULT_DESIGN
+
+
+def site_design(request):
+    return {"site_design": design_name(request)}
