@@ -306,3 +306,164 @@ class HomepageQuotesTests(TestimonialFileMixin, SimpleTestCase):
             response = self.client.get("/")
         loader.assert_not_called()
         self.assertContains(response, "Cached sample quote.")
+
+
+TEXT_FIELDS = ("name", "institution", "quote", "role", "photo", "link")
+BASE_ENTRY = ("  name: Sample Researcher\n  institution: Example University\n"
+              "  quote: Sample quote.\n  consent: yes\n")
+
+
+def entry_with(field, raw_value):
+    """One YAML entry whose ``field`` line is written as given (unquoted or escaped)."""
+    lines = [line for line in BASE_ENTRY.splitlines() if not line.startswith(f"  {field}:")]
+    lines.append(f"  {field}: {raw_value}")
+    return "- " + "\n".join(lines)[2:] + "\n"
+
+
+class BadContentLoaderTests(TestimonialFileMixin, SimpleTestCase):
+    """A mistake in testimonials.yaml skips the entry or the file; the loader never raises."""
+
+    def assert_skipped(self, text, reason):
+        self.write(text)
+        with self.assertLogs("benchmarks.utils", level="WARNING") as logs:
+            self.assertEqual(load_testimonials(), [])
+        self.assertIn(f"entry 0: {reason}", "\n".join(logs.output))
+        return "\n".join(logs.output)
+
+    def test_a_lone_surrogate_in_any_text_field_skips_the_entry(self):
+        for field in TEXT_FIELDS:
+            for escape in (r'"\uD800"', r'"Sample \uDC00 text"'):
+                with self.subTest(field=field, escape=escape):
+                    self.assert_skipped(entry_with(field, escape), f"{field} is not valid text")
+
+    def test_an_invisible_or_control_character_skips_the_entry(self):
+        for escape in (r'"Sample\u200bquote"', r'"Sample\u0007quote"', r'"Sample\uE000quote"',
+                       r'"Sample\u202equote"'):
+            with self.subTest(escape=escape):
+                self.assert_skipped(entry_with("quote", escape),
+                                    "quote holds an invisible or control character")
+
+    def test_tabs_and_newlines_are_normal_whitespace(self):
+        self.write(entry_with("quote", r'"Sample\tquote\nwith lines."'))
+        self.assertEqual(load_testimonials()[0]["quote"], "Sample quote with lines.")
+
+    def test_unquoted_dates_numbers_lists_and_mappings_skip_the_entry(self):
+        cases = [("quote", "2026-01-05"), ("institution", "1989"), ("role", "3.5"),
+                 ("name", "[Sample, Researcher]"), ("link", "{url: https://example.org}"),
+                 ("photo", "true")]
+        for field, raw in cases:
+            with self.subTest(field=field, raw=raw):
+                self.assert_skipped(entry_with(field, raw), f"{field} is not text")
+
+    def test_a_null_required_field_skips_the_entry(self):
+        self.assert_skipped(entry_with("quote", "null"), "missing quote")
+
+    def test_a_malformed_date_scalar_gives_no_quotes_and_one_warning(self):
+        self.write(BASE_ENTRY.replace("  name", "- name", 1)
+                   + entry_with("quote", "2026-19-52"))
+        with self.assertLogs("benchmarks.utils", level="WARNING") as logs:
+            self.assertEqual(load_testimonials(), [])
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("Could not load testimonials.yaml: ValueError", logs.output[0])
+
+    def test_an_unexpected_error_gives_no_quotes_and_one_warning(self):
+        self.write_entries([sample(1)])
+        with patch.object(utils, "_testimonial", side_effect=TypeError("Sample Researcher")), \
+                self.assertLogs("benchmarks.utils", level="WARNING") as logs:
+            self.assertEqual(load_testimonials(), [])
+        self.assertEqual(logs.output, ["WARNING:benchmarks.utils:Could not load "
+                                       "testimonials.yaml: TypeError"])
+
+    def test_a_malformed_link_logs_the_index_and_a_fixed_reason_only(self):
+        for link in ("https://[MARKER", "https://[MARKER]:x/", "https://MARKER\uff20example.org:99999"):
+            with self.subTest(link=link):
+                self.write_entries([sample(1), sample(2, link=link)])
+                with self.assertLogs("benchmarks.utils", level="WARNING") as logs:
+                    entries = load_testimonials()
+                self.assertEqual(len(entries), 2)
+                self.assertIsNone(entries[1]["link"])
+                output = "\n".join(logs.output)
+                self.assertIn("entry 1: link is not an http or https address", output)
+                self.assertNotIn("MARKER", output)
+
+    def test_a_symbolic_link_as_photo_is_rejected(self):
+        with tempfile.TemporaryDirectory() as base:
+            photos = os.path.join(base, "static", "benchmarks", "img", "testimonials")
+            os.makedirs(photos)
+            outside = os.path.join(base, "outside.webp")
+            open(outside, "wb").close()
+            os.symlink(outside, os.path.join(photos, "linked.webp"))
+            os.symlink(os.path.join(photos, "absent-target.webp"), os.path.join(photos, "dangling.webp"))
+            os.makedirs(os.path.join(photos, "folder.webp"))
+            self.write_entries([sample(1, photo="linked.webp"), sample(2, photo="dangling.webp"),
+                                sample(3, photo="folder.webp")])
+            with override_settings(BASE_DIR=base), \
+                    self.assertLogs("benchmarks.utils", level="WARNING") as logs:
+                entries = load_testimonials()
+        self.assertEqual([entry["photo"] for entry in entries], [None, None, None])
+        output = "\n".join(logs.output)
+        self.assertIn("entry 0: photo is a symbolic link", output)
+        self.assertIn("entry 1: photo is a symbolic link", output)
+        self.assertIn("entry 2: photo file not found", output)
+
+
+@override_settings(DEBUG=False)
+class BadContentHomepageTests(TestimonialFileMixin, SimpleTestCase):
+    """GET / stays HTTP 200 for any content of testimonials.yaml, cold and from the cache."""
+
+    def cold(self):
+        with patch("benchmarks.views.landing.cache") as cache, \
+                patch("benchmarks.views.landing.FinalModelContext") as model_context, \
+                patch("benchmarks.views.landing.FinalBenchmarkContext") as benchmark_context:
+            cache.get.return_value = None
+            model_context.objects.filter.return_value.order_by.return_value = []
+            benchmark_context.objects.filter.return_value.values_list.return_value = []
+            benchmark_context.objects.filter.return_value.count.return_value = 0
+            response = self.client.get("/")
+            cached = cache.set.call_args[0][1] if cache.set.called else None
+        return response, cached
+
+    def from_cache(self, quotes):
+        with patch("benchmarks.views.landing.cache") as cache:
+            cache.get.return_value = {"quotes": quotes}
+            return self.client.get("/")
+
+    def test_lone_surrogates_in_each_field_on_a_cold_request(self):
+        for field in TEXT_FIELDS:
+            with self.subTest(field=field):
+                self.write(entry_with(field, r'"\uD800"'))
+                with self.assertLogs("benchmarks.utils", level="WARNING"):
+                    response, cached = self.cold()
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, "home-quotes")
+                self.assertEqual(cached["quotes"], [])
+
+    def test_lone_surrogates_in_each_field_on_a_cache_hit(self):
+        for field in ("name", "institution", "quote", "role", "link", "initials"):
+            with self.subTest(field=field):
+                quote = {"quote": "Sample quote.", "name": "Sample Researcher",
+                         "institution": "Example University", "role": "PhD student",
+                         "photo": None, "link": "https://example.org/lab", "initials": "SR"}
+                quote[field] = "bad \udc00 text"
+                with self.assertLogs("benchmarks.views.landing", level="WARNING") as logs:
+                    response = self.from_cache([quote])
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, "home-quotes")
+                self.assertIn("Rendered the homepage without quotes: UnicodeEncodeError",
+                              "\n".join(logs.output))
+
+    def test_broken_yaml_and_malformed_scalars_keep_the_homepage(self):
+        for text in ("- name: [unclosed\n", entry_with("quote", "2026-19-52"), "just text\n",
+                     entry_with("institution", "2026-01-05")):
+            with self.subTest(text=text):
+                self.write(text)
+                with self.assertLogs("benchmarks.utils", level="WARNING"):
+                    response, _ = self.cold()
+                self.assertEqual(response.status_code, 200)
+                self.assertNotContains(response, "home-quotes")
+
+    def test_a_render_error_without_quotes_is_not_hidden(self):
+        with patch("benchmarks.views.landing.landing_context", return_value={"quotes": []}), \
+                patch("benchmarks.views.landing.render", side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                self.client.get("/")

@@ -62,88 +62,114 @@ def load_news():
 TESTIMONIALS_FILE = os.path.join(settings.BASE_DIR, 'testimonials.yaml')
 TESTIMONIAL_PHOTO_DIR = 'benchmarks/img/testimonials'
 TESTIMONIAL_QUOTE_LIMIT = 280
+TESTIMONIAL_TEXT_FIELDS = ('name', 'institution', 'quote', 'role', 'photo', 'link')
+_ALLOWED_CONTROL = frozenset('\t\n\r')
 
 
 def _testimonial_text(item, field, required):
-    """The stripped string of ``field``; None when absent. Raises ValueError with a reason."""
+    """The string of ``field`` with spaces collapsed; None when absent or blank.
+
+    Raises ValueError with a fixed reason when the value is not a string after YAML parsing
+    (a date, number, list or mapping), cannot be encoded as UTF-8 (a lone surrogate), or
+    holds a control, format, private-use or unassigned character other than tab or newline.
+    """
+    import unicodedata
+
     value = item.get(field)
-    if value is None or (isinstance(value, str) and not value.strip()):
+    if value is None:
         if required:
             raise ValueError(f"missing {field}")
         return None
     if not isinstance(value, str):
         raise ValueError(f"{field} is not text")
-    return " ".join(value.split())
+    try:
+        value.encode('utf-8')
+    except UnicodeEncodeError:
+        raise ValueError(f"{field} is not valid text") from None
+    if any(unicodedata.category(char)[0] == 'C' and char not in _ALLOWED_CONTROL
+           for char in value):
+        raise ValueError(f"{field} holds an invisible or control character")
+    text = " ".join(value.split())
+    if not text:
+        if required:
+            raise ValueError(f"missing {field}")
+        return None
+    return text
+
+
+def _testimonial_photo(photo):
+    """The static path of a photo file name, or (None, reason) when it may not be used.
+
+    The file must be a regular file directly inside the photo folder after the path is
+    resolved: no folder part, no hidden name, no symbolic link.
+    """
+    if '/' in photo or '\\' in photo or photo.startswith('.'):
+        return None, "photo is not a plain file name"
+    folder = os.path.realpath(os.path.join(settings.BASE_DIR, 'static', TESTIMONIAL_PHOTO_DIR))
+    path = os.path.join(folder, photo)
+    if os.path.islink(path):
+        return None, "photo is a symbolic link"
+    resolved = os.path.realpath(path)
+    if os.path.dirname(resolved) != folder or not os.path.isfile(resolved):
+        return None, "photo file not found"
+    return f"{TESTIMONIAL_PHOTO_DIR}/{photo}", None
+
+
+def _testimonial_link(link):
+    """True when ``link`` is an http or https address with a host; never raises."""
+    from urllib.parse import urlsplit
+    try:
+        parsed = urlsplit(link)
+        return parsed.scheme.lower() in ('http', 'https') and bool(parsed.netloc)
+    except ValueError:
+        return False
 
 
 def _testimonial(item):
     """One valid homepage quote from a ``testimonials.yaml`` entry; ValueError names the reason.
 
-    Problems with the optional ``photo`` and ``link`` drop that field and are returned as
-    warnings; the entry itself stays.
+    Every text field is checked before anything else. Problems with the optional ``photo``
+    and ``link`` drop that field and are returned as warnings; the entry itself stays.
     """
-    from urllib.parse import urlparse
     from benchmarks.public_names import initials, public_display_name
 
     if not isinstance(item, dict):
         raise ValueError("not a mapping")
     if item.get('consent') is not True and str(item.get('consent')).strip().lower() != 'yes':
         raise ValueError("no consent: yes")
-    name = public_display_name(_testimonial_text(item, 'name', required=True))
+    text = {field: _testimonial_text(item, field, required=field in ('name', 'institution', 'quote'))
+            for field in TESTIMONIAL_TEXT_FIELDS}
+    name = public_display_name(text['name'])
     if not name:
         raise ValueError("name may not be shown")
-    institution = _testimonial_text(item, 'institution', required=True)
-    quote = _testimonial_text(item, 'quote', required=True)
-    if len(quote) > TESTIMONIAL_QUOTE_LIMIT:
+    if len(text['quote']) > TESTIMONIAL_QUOTE_LIMIT:
         raise ValueError(f"quote longer than {TESTIMONIAL_QUOTE_LIMIT} characters")
-    role = _testimonial_text(item, 'role', required=False)
 
     problems = []
-    photo = _testimonial_text(item, 'photo', required=False)
-    if photo:
-        if '/' in photo or '\\' in photo or photo.startswith('.'):
-            problems.append("photo is not a plain file name")
-            photo = None
-        elif not os.path.isfile(os.path.join(
-                settings.BASE_DIR, 'static', TESTIMONIAL_PHOTO_DIR, photo)):
-            problems.append("photo file not found")
-            photo = None
-        else:
-            photo = f"{TESTIMONIAL_PHOTO_DIR}/{photo}"
-    link = _testimonial_text(item, 'link', required=False)
-    if link:
-        parsed = urlparse(link)
-        if parsed.scheme.lower() not in ('http', 'https') or not parsed.netloc:
-            problems.append("link is not an http or https address")
-            link = None
+    photo = None
+    if text['photo']:
+        photo, problem = _testimonial_photo(text['photo'])
+        if problem:
+            problems.append(problem)
+    link = text['link']
+    if link and not _testimonial_link(link):
+        problems.append("link is not an http or https address")
+        link = None
 
     entry = {
-        'quote': quote, 'name': name, 'institution': institution, 'role': role,
-        'photo': photo, 'link': link, 'initials': initials(name),
+        'quote': text['quote'], 'name': name, 'institution': text['institution'],
+        'role': text['role'], 'photo': photo, 'link': link, 'initials': initials(name),
     }
     return entry, problems
 
 
-def load_testimonials():
-    """Load the homepage quotes from ``testimonials.yaml``, in file order.
-
-    Each returned entry is a dict with ``quote``, ``name`` (passed through
-    ``public_display_name``), ``institution``, ``initials``, and ``role``, ``photo`` (a static
-    path) and ``link`` (http or https), each None when absent. An invalid entry is skipped with
-    a warning that names its index and the reason, never its content. Returns an empty list if
-    the file is missing or invalid.
-    """
+def _load_testimonials():
     if not os.path.exists(TESTIMONIALS_FILE):
         return []
-    try:
-        with open(TESTIMONIALS_FILE, encoding='utf-8') as f:
-            raw = yaml.safe_load(f) or []
-    except (yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
-        logger.warning("Could not load testimonials.yaml: %s", type(exc).__name__)
-        return []
+    with open(TESTIMONIALS_FILE, encoding='utf-8') as f:
+        raw = yaml.safe_load(f) or []
     if not isinstance(raw, list):
-        logger.warning("Could not load testimonials.yaml: the top level is not a list")
-        return []
+        raise ValueError("the top level is not a list")
 
     entries = []
     for index, item in enumerate(raw):
@@ -156,6 +182,23 @@ def load_testimonials():
             logger.warning("testimonials.yaml entry %d: %s", index, problem)
         entries.append(entry)
     return entries
+
+
+def load_testimonials():
+    """Load the homepage quotes from ``testimonials.yaml``, in file order. Never raises.
+
+    Each returned entry is a dict with ``quote``, ``name`` (passed through
+    ``public_display_name``), ``institution``, ``initials``, and ``role``, ``photo`` (a static
+    path) and ``link`` (http or https), each None when absent. An invalid entry is skipped with
+    a warning that names its index and a fixed reason, never its content. A missing file gives
+    an empty list; any error while the file is read, parsed or checked (broken YAML, a
+    malformed date such as 2026-19-52) gives an empty list and one warning.
+    """
+    try:
+        return _load_testimonials()
+    except Exception as exc:
+        logger.warning("Could not load testimonials.yaml: %s", type(exc).__name__)
+        return []
 
 
 def cache_page_for_public_only(timeout: int, key_prefix: Optional[str] = None):

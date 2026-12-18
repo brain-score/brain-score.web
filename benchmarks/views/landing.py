@@ -383,4 +383,13 @@ def landing_context():
 
 class LandingPage(View):
     def get(self, request):
-        return render(request, "benchmarks/landing_page.html", landing_context())
+        context = landing_context()
+        try:
+            return render(request, "benchmarks/landing_page.html", context)
+        except Exception as exc:
+            # last guard: the page must not depend on testimonials.yaml
+            if not context.get("quotes"):
+                raise
+            _logger.warning("Rendered the homepage without quotes: %s", type(exc).__name__)
+            context["quotes"] = []
+            return render(request, "benchmarks/landing_page.html", context)
