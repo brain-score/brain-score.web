@@ -13,10 +13,15 @@ _home_hero              none
 _home_activity          news_items: list[dict(text: str, link: str | None, date: date | None,
                             kind: str)], first 3 shown;
                         recent_models: list[model summary] (see below);
-                        activity_stats (optional): list[dict(label: str, value: int | str)]
+                        activity_stats (optional, the numbers row at the top):
+                            list[dict(value: int, label: str, link: str | None)]; the label
+                            follows the number ("3" + "new models submitted this week")
 _home_onboarding        none (sits beside _home_activity in the opening row)
-_home_new_this_month    optional. new_this_month: list[dict(kind: "model" | "benchmark" |
-                            "contributor", name: str, url: str | None, date: date | None)]
+_home_new_this_month    optional. new_this_month: dict(title: str, models: list[dict(id: int,
+                            name: str, domain: str, url: str, submitter: str | None,
+                            date: date)], benchmarks: list[dict(name: str, url: str | None,
+                            date: date)], contributors: list[str], contributors_hidden: int,
+                            total: int), or {} when empty
 _home_map               benchmark_space: dict(points: list[dict], variance: list[float],
                             benchmarks: list[str], benchmark_total: int, 0 when the leaf
                             count is unknown), written as JSON
@@ -32,6 +37,9 @@ _home_blog              optional. blog_posts: list[dict(title: str, url: str,
                             date: date | None, summary: str | None)]
 _home_participate       none
 
+activity_stats, new_this_month and blog_posts come from benchmarks/views/activity.py
+(build_activity), computed inside the landing cache; its docstrings give the rules.
+
 Model summary (``_model_summary``): dict(id: int, name: str, rank: int | None,
 score: float | None, timestamp: datetime | None, submitter: str, initials: str).
 A person is shown by display name only, never by email address or email domain: submitter
@@ -40,6 +48,7 @@ that may not be shown becomes "Brain-Score community" with initials "BS".
 """
 import logging
 import math
+from datetime import datetime, timezone
 
 from django.core.cache import cache
 from django.db import DatabaseError
@@ -49,6 +58,7 @@ from django.views import View
 from benchmarks.models import FinalBenchmarkContext, FinalModelContext
 from benchmarks.public_names import initials, public_display_name
 from benchmarks.utils import load_news
+from benchmarks.views.activity import blog_teaser, build_activity
 
 
 _logger = logging.getLogger(__name__)
@@ -302,9 +312,14 @@ def _update_kind(item):
     return "Update"
 
 
-def landing_context():
+CACHE_KEY = "landing_dashboard_data_v9"
+
+
+def landing_context(now=None):
+    now = now or datetime.now(timezone.utc)
+    news = load_news()
     updates = []
-    for item in load_news()[:4]:
+    for item in news[:4]:
         updates.append({**item, "kind": _update_kind(item)})
 
     context = {
@@ -315,15 +330,15 @@ def landing_context():
         "benchmark_space": _empty_space(),
         "public_model_count": None,
         "benchmark_count": None,
-        # filled by later feature jobs; the partials render nothing while these are empty
+        # optional sections: the partials render nothing while these are empty
         "activity_stats": [],
-        "new_this_month": [],
+        "new_this_month": {},
         "quotes": [],
         "blog_posts": [],
     }
     cached_data = None
     try:
-        cached_data = cache.get("landing_dashboard_data_v8")
+        cached_data = cache.get(CACHE_KEY)
     except Exception as exc:
         _logger.warning("Could not read cached landing dashboard data: %s", exc)
     if cached_data:
@@ -348,22 +363,25 @@ def landing_context():
                 root_parent="average_vision",
             ).values_list("benchmark_type_id", flat=True)
         )
+        recent_summaries = _model_summaries(recent_models)
         dashboard_data = {
-            "recent_models": _model_summaries(recent_models),
+            "recent_models": recent_summaries,
             "leaderboard_models": _model_summaries(public_models[:5]),
             "benchmark_space": build_benchmark_space(public_models, leaf_ids),
             "public_model_count": len(public_models),
             "benchmark_count": FinalBenchmarkContext.objects.filter(
                 domain="vision", visible=True
             ).count(),
+            **build_activity(now, news, {summary["id"] for summary in recent_summaries}),
         }
         context.update(dashboard_data)
         try:
-            cache.set("landing_dashboard_data_v8", dashboard_data, 15 * 60)
+            cache.set(CACHE_KEY, dashboard_data, 15 * 60)
         except Exception as exc:
             _logger.warning("Could not cache landing dashboard data: %s", exc)
     except DatabaseError as exc:
         _logger.warning("Could not build landing dashboard data: %s", exc)
+        context["blog_posts"] = blog_teaser()
     return context
 
 

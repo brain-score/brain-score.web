@@ -1,0 +1,175 @@
+// Homepage activity sections (benchmarks/views/activity.py): the numbers row inside
+// _home_activity, "New this month" and the blog teaser. Default look of the dashboard
+// direction; every value is a design token, the page frame gives widths and gaps.
+// A direction restyles these classes in designs/_<name>.sass. Element rules sit under
+// their block, so they outrank the generic ".landing-dashboard h3, a" rules.
+
+// ---------- numbers row ----------
+.home-stats
+  display: flex
+  flex-wrap: wrap
+  gap: var(--sp-14)
+  margin: var(--sp-25) 0 0
+  padding: 0
+  list-style: none
+
+  .home-stats__item
+    flex: 1 1 0
+    min-width: 0
+    padding: var(--sp-16) var(--sp-17)
+    border: 1px solid var(--c-gray-91)
+    border-radius: var(--radius-6)
+    background: var(--c-gray-98)
+
+  .home-stats__link
+    display: block
+    color: inherit
+    text-decoration: none
+
+    &:hover .home-stats__label, &:focus .home-stats__label
+      color: var(--c-sky-34b)
+      text-decoration: underline
+
+  .home-stats__value
+    display: block
+    color: var(--c-ink-gray4)
+    font-size: var(--fs-29)
+    font-weight: var(--fw-heavy)
+    line-height: 1.1
+
+  .home-stats__label
+    display: block
+    margin-top: var(--sp-4)
+    color: var(--c-sky-41)
+    font-size: var(--fs-21)
+    font-weight: var(--fw-semibold)
+    line-height: 1.4
+
+// ---------- New this month ----------
+.home-new
+  padding-top: calc(2 * var(--frame-section))
+
+  .home-new__groups
+    display: grid
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr))
+    gap: var(--frame-gap)
+    align-items: start
+
+  .home-new__group
+    padding: var(--sp-27)
+    border: 1px solid var(--c-gray-89)
+    border-top: 4px solid var(--c-gray-89)
+    border-radius: var(--radius-8)
+    background: var(--c-white-a94)
+    box-shadow: var(--shadow-4)
+
+    &.home-new__group--models
+      border-top-color: var(--brand-blue)
+
+    &.home-new__group--benchmarks
+      border-top-color: var(--brand-green)
+
+    &.home-new__group--contributors
+      border-top-color: var(--c-green-55)
+
+  .home-new__heading
+    margin-bottom: var(--sp-14)
+    color: var(--c-sky-41)
+    font-size: var(--fs-15)
+    font-weight: var(--fw-heavy)
+    letter-spacing: 0.05em
+    text-transform: uppercase
+
+  .home-new__list
+    margin: 0
+    padding: 0
+    list-style: none
+
+  .home-new__item
+    display: flex
+    flex-direction: column
+    gap: var(--sp-2)
+    padding: var(--sp-11) 0
+    border-top: 1px solid var(--c-gray-91)
+
+    &:first-child
+      padding-top: 0
+      border-top: 0
+
+    &.home-new__item--more
+      color: var(--c-sky-41)
+      font-size: var(--fs-21)
+      font-weight: var(--fw-semibold)
+
+  .home-new__name
+    overflow-wrap: anywhere
+    color: var(--c-ink-gray4)
+    font-size: var(--fs-24)
+    font-weight: var(--fw-bold)
+    line-height: 1.4
+
+  a.home-new__name:hover, a.home-new__name:focus
+    color: var(--c-sky-34b)
+
+  .home-new__person
+    color: var(--c-ink-gray4)
+    font-size: var(--fs-24)
+    font-weight: var(--fw-semibold)
+
+  .home-new__meta
+    display: flex
+    flex-wrap: wrap
+    gap: var(--sp-9)
+    color: var(--c-sky-54)
+    font-size: var(--fs-13)
+    font-weight: var(--fw-semibold)
+
+    .home-new__person
+      color: inherit
+      font-size: inherit
+
+  .home-new__domain
+    color: var(--c-sky-34b)
+
+// ---------- blog teaser ----------
+.home-blog
+  padding-top: calc(2 * var(--frame-section))
+
+  .home-blog__list
+    display: grid
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr))
+    gap: var(--frame-gap)
+
+  .home-blog__post
+    display: flex
+    flex-direction: column
+    gap: var(--sp-9)
+    padding: var(--sp-27)
+    border: 1px solid var(--c-gray-89)
+    border-radius: var(--radius-8)
+    background: var(--c-white-a94)
+    box-shadow: var(--shadow-4)
+
+  .home-blog__date
+    color: var(--c-sky-54)
+    font-size: var(--fs-13)
+    font-weight: var(--fw-semibold)
+
+  .home-blog__title
+    font-size: var(--title-box)
+    line-height: 1.3
+
+    a
+      color: var(--c-ink-gray4)
+
+      &:hover, &:focus
+        color: var(--c-sky-34b)
+
+  .home-blog__summary
+    color: var(--c-sky-41)
+    font-size: var(--fs-24)
+    line-height: 1.6
+
+@media (max-width: 760px)
+  .home-stats .home-stats__item
+    flex-basis: 100%

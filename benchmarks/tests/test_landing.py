@@ -122,13 +122,15 @@ class HomePartialTests(SimpleTestCase):
 
     def test_optional_partials_render_nothing_while_their_keys_are_empty(self):
         for name in OPTIONAL_PARTIALS:
-            for context in ({}, {"new_this_month": [], "quotes": [], "blog_posts": []}):
+            for context in ({}, {"new_this_month": {}, "quotes": [], "blog_posts": []}):
                 with self.subTest(partial=name, context=context):
                     self.assertEqual(render_to_string(f"benchmarks/home/{name}.html", context).strip(), "")
 
     def test_optional_partials_render_their_items(self):
         html = render_to_string("benchmarks/home/_home_new_this_month.html", {
-            "new_this_month": [{"kind": "benchmark", "name": "Example2026", "url": "/b/", "date": None}]})
+            "new_this_month": {"title": "New this month", "models": [], "contributors": [],
+                               "contributors_hidden": 0, "total": 1,
+                               "benchmarks": [{"name": "Example2026", "url": "/b/", "date": None}]}})
         self.assertIn("Example2026", html)
         html = render_to_string("benchmarks/home/_home_quotes.html", {
             "quotes": [{"quote": "Useful.", "name": "A Researcher", "institution": None,
@@ -271,8 +273,8 @@ class HomepageDataTests(SimpleTestCase):
             model_context.objects.filter.return_value.order_by.return_value = []
             from benchmarks.views.landing import landing_context
             landing_context()
-        self.assertEqual(cache.get.call_args[0][0], "landing_dashboard_data_v8")
-        self.assertEqual(cache.set.call_args[0][0], "landing_dashboard_data_v8")
+        self.assertEqual(cache.get.call_args[0][0], "landing_dashboard_data_v9")
+        self.assertEqual(cache.set.call_args[0][0], "landing_dashboard_data_v9")
 
 
 class BenchmarkTotalTests(SimpleTestCase):
