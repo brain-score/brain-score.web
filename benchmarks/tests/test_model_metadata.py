@@ -828,7 +828,8 @@ class SameArchitecturePageTests(TestCase):
         from django.db import connection
         from django.utils import timezone
         from benchmarks.models import BenchmarkInstance, BenchmarkType, Model, Score, User
-        owner = User.objects.create(email='same-architecture-test@example.invalid')
+        # The project's User is inactive by default; an inactive account is anonymous after login.
+        owner = User.objects.create(email='same-architecture-test@example.invalid', is_active=True)
         kind, _ = BenchmarkType.objects.get_or_create(
             identifier='average_vision', defaults=dict(owner=owner, visible=True))
         leaf = BenchmarkType.objects.create(identifier='zzsa-same-architecture-leaf', owner=owner,
@@ -842,7 +843,8 @@ class SameArchitecturePageTests(TestCase):
                              ('zzsa_kid_epsilon', True), ('zzsa_plain_model', True),
                              ('zzsa_alexnet_kid2', True), ('zzsa_secret_kid', False),
                              ('zzsa_public_top', True), ('zzsa_secret_mid', False), ('zzsa_grandkid', True),
-                             ('zzsa_grandkid_ext', True), ('zzsa_grandkid_null', True)]:
+                             ('zzsa_grandkid_ext', True), ('zzsa_grandkid_null', True),
+                             ('zzsa_resnet50_ownprivate', False)]:
             model = Model.objects.create(name=name, owner=owner, public=public)
             cls.site[name] = model
             Score.objects.create(model=model, benchmark=benchmark, score_ceiled=0.5,
@@ -868,10 +870,23 @@ class SameArchitecturePageTests(TestCase):
     def setUp(self):
         cache.clear()
 
-    def page(self, name):
+    def page(self, name, user=None):
         response = self.client.get(f'/model/vision/{self.site[name].pk}')
         self.assertEqual(response.status_code, 200)
+        request_user = response.wsgi_request.user
+        if user is None:
+            self.assertFalse(request_user.is_authenticated)
+        else:  # the request really runs as this account
+            self.assertTrue(request_user.is_authenticated)
+            self.assertEqual(request_user.pk, user.pk)
         return response.content.decode()
+
+    def visit(self, name, user):
+        cache.clear()
+        self.client.logout()
+        if user:
+            self.client.force_login(user)
+        return self.page(name, user)
 
     def test_new_submission_without_record_gets_the_list_without_private_models(self):
         html = self.page('zzsa_resnet50_new')
@@ -928,9 +943,9 @@ class SameArchitecturePageTests(TestCase):
     def viewers(self):
         from benchmarks.models import User
         owner = self.site['zzsa_resnet50_hiddenpriv'].owner
-        other, _ = User.objects.get_or_create(email='zzsa-other@example.invalid')
+        other, _ = User.objects.get_or_create(email='zzsa-other@example.invalid', defaults=dict(is_active=True))
         admin, _ = User.objects.get_or_create(email='zzsa-admin@example.invalid',
-                                              defaults=dict(is_superuser=True, is_staff=True))
+                                              defaults=dict(is_superuser=True, is_staff=True, is_active=True))
         return [('anonymous', None), ('other account', other), ('owner', owner), ('superuser', admin)]
 
     def test_private_relatives_are_absent_for_every_viewer(self):
@@ -942,11 +957,7 @@ class SameArchitecturePageTests(TestCase):
                     ('zzsa_grandkid_ext', [], ['zzsa_secret_mid', 'zzsa_public_top', 'external-distinct-id']),
                     ('zzsa_grandkid_null', [], ['zzsa_secret_mid', 'zzsa_public_top'])]:
                 with self.subTest(viewer=viewer, page=page):
-                    cache.clear()
-                    self.client.logout()
-                    if user:
-                        self.client.force_login(user)
-                    html = self.page(page)
+                    html = self.visit(page, user)
                     for name in present:
                         self.assertIn(name, html)
                     for name in absent:
@@ -971,11 +982,7 @@ class SameArchitecturePageTests(TestCase):
 
     def viewer_pages(self, name):
         for viewer, user in self.viewers():
-            cache.clear()
-            self.client.logout()
-            if user:
-                self.client.force_login(user)
-            yield viewer, self.page(name)
+            yield viewer, self.visit(name, user)
 
     def test_record_labels_equal_to_private_names_show_the_identifier(self):
         records = ModelMetadataRecord.objects
@@ -1016,6 +1023,44 @@ class SameArchitecturePageTests(TestCase):
                     else:
                         self.assertEqual(soup.select('.mc-lineage-ancestor'), [])
                         self.assertNotIn('secret', html.lower())
+
+    def test_private_model_page_shows_the_card_only_to_its_owner_and_a_superuser(self):
+        from benchmarks.models import Model
+        public_ids = set(Model.objects.filter(public=True).values_list('pk', flat=True))  # also real rows
+        private = {model.name: model for model in Model.objects.filter(public=False)}
+        for page in ('zzsa_resnet50_hiddenpriv', 'zzsa_resnet50_ownprivate'):
+            for viewer, user in self.viewers():
+                with self.subTest(page=page, viewer=viewer):
+                    html = self.visit(page, user)
+                    soup = BeautifulSoup(html, 'html.parser')
+                    card = soup.select_one('[data-model-lineage]')
+                    if viewer in ('anonymous', 'other account'):
+                        self.assertNotIn('data-model-metadata', html)
+                        self.assertIsNone(card)
+                        for model in private.values():
+                            self.assertNotIn(f'model_a={model.pk}&', html)
+                            self.assertNotIn(f'model_b={model.pk}"', html)
+                        continue
+                    # owner and superuser: the card of the owner's own model, public relatives only
+                    self.assertIsNotNone(card)
+                    if page == 'zzsa_resnet50_hiddenpriv':  # recorded parent: related rows, no list
+                        self.assertEqual(card.select_one('.mc-lineage-current').get_text(strip=True), page)
+                        self.assertIsNone(card.select_one('#model-lineage-same-architecture'))
+                        rows = card.select('#model-lineage-related-variants .mc-lineage-related-name')
+                    else:  # no record, no parent: only the name-derived list
+                        self.assertIsNone(card.select_one('.mc-lineage-tree'))
+                        rows = card.select('#model-lineage-same-architecture .mc-lineage-related-name')
+                    self.assertTrue(rows)
+                    for row in rows:
+                        self.assertNotIn(row.get_text(strip=True), set(private) - {page})
+                        self.assertIn(int(row['href'].rsplit('/', 1)[1]), public_ids)
+                    labels = {node.get_text(strip=True) for node in card.select(
+                        '.mc-lineage-current, .mc-lineage-ancestor, .mc-lineage-related-name')}
+                    for link in card.select('.mc-lineage-compare'):
+                        self.assertIn(int(link['href'].rsplit('model_b=', 1)[1]), public_ids)
+                        labels.update(link[attribute].removeprefix('Compare with ') for attribute in ('title', 'aria-label'))
+                    # exact labels: real public names such as bp_resnet50_julios contain private names
+                    self.assertFalse(labels & (set(private) - {page}))
 
     @staticmethod
     def failing(match):
