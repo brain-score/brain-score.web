@@ -202,10 +202,12 @@ class HallOfFameDatabaseTests(TestCase):
         self.assertEqual(compute.call_count, 1)
 
     def test_table_unavailable_gives_empty_page(self):
-        with patch.object(hall_of_fame, 'compute_champion_history', side_effect=DatabaseError):
+        with patch.object(hall_of_fame, 'compute_champion_history', side_effect=DatabaseError), \
+                self.assertLogs('benchmarks.views.hall_of_fame', level='WARNING') as logs:
             self.assertEqual(champion_history('vision'), [])
             self.assertEqual(champion_model_ids('vision'), set())
             response = self.client.get('/vision/hall-of-fame/')
+        self.assertTrue(all('aggregate table unavailable for vision' in line for line in logs.output))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'No leader history is available')
         self.assertEqual(self.newest('vision', 1)[0]['model_id'], self.beta.id)
@@ -214,8 +216,10 @@ class HallOfFameDatabaseTests(TestCase):
         def missing_table(_domain):
             with connection.cursor() as cursor:
                 cursor.execute('SELECT 1 FROM hof_test_missing_table')
-        with patch.object(hall_of_fame, '_top_rows', side_effect=missing_table):
+        with patch.object(hall_of_fame, '_top_rows', side_effect=missing_table), \
+                self.assertLogs('benchmarks.views.hall_of_fame', level='WARNING') as logs:
             self.assertEqual(champion_history('vision'), [])
+        self.assertIn('aggregate table unavailable for vision', logs.output[0])
         self.assertTrue(Model.objects.filter(id=self.alpha.id).exists())
 
     def test_model_made_private_after_a_read_leaves_at_once(self):
