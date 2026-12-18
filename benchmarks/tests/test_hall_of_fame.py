@@ -180,12 +180,20 @@ class HallOfFameDatabaseTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'No leader history is available', response.content)
 
-    def test_no_cache_two_queries_on_each_call(self):
+    def test_no_cache_one_statement_on_each_call(self):
         self.assertFalse(hasattr(hall_of_fame, 'cache'))
         for _ in range(2):
             with CaptureQueriesContext(connection) as queries:
                 champion_history('vision')
-            self.assertEqual(sum(q['sql'].startswith('SELECT') for q in queries.captured_queries), 2)
+            self.assertEqual(sum(q['sql'].startswith('SELECT') for q in queries.captured_queries), 1)
+
+    def test_page_view_runs_one_statement(self):
+        request = RequestFactory().get('/vision/hall-of-fame/')
+        request.user = User()
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(hall_of_fame.view(request, 'vision').status_code, 200)
+        statements = [q['sql'] for q in queries.captured_queries if not q['sql'].startswith(('SAVEPOINT', 'RELEASE'))]
+        self.assertEqual(len(statements), 1, statements)
 
     def test_page_view_computes_once(self):
         with patch.object(hall_of_fame, 'compute_champion_history',
@@ -230,22 +238,40 @@ class HallOfFameDatabaseTests(TestCase):
         request.user = User()
         body = hall_of_fame.view(request, 'hof-private').content.decode()
         self.assertIn('No leader history is available', body)
-        self.assertNotIn('Data through', body)
+        self.assertNotIn('Leaders through', body)
         self.assertNotIn('HofTestPrivateOnly', body)
 
-    def test_model_made_private_no_longer_sets_the_date(self):
-        winner = self.model('HofTestDateWinner', self.ada, domain='hof-date')
-        late = self.model('HofTestDateLate', self.ada, domain='hof-date')
-        ModelMonthlyAggregate.objects.create(model=winner, domain='hof-date', month='2099-06', score=0.5)
-        ModelMonthlyAggregate.objects.create(model=late, domain='hof-date', month='2099-09', score=0.0)
-        self.assertEqual(hall_of_fame.history('hof-date')['last_month'], '2099-09')
-        Model.objects.filter(id=late.id).update(public=False)
-        self.assertEqual(hall_of_fame.history('hof-date')['last_month'], '2099-06')
-        Model.objects.filter(id=winner.id).update(public=False)
-        self.assertEqual(hall_of_fame.history('hof-date'), {'reigns': [], 'last_month': None})
-        request = RequestFactory().get('/hof-date/hall-of-fame/')
+    def page(self, domain):
+        request = RequestFactory().get(f'/{domain}/hall-of-fame/')
         request.user = User()
-        self.assertNotIn('Data through', hall_of_fame.view(request, 'hof-date').content.decode())
+        return ' '.join(hall_of_fame.view(request, domain).content.decode().split())
+
+    def test_visibility_change_between_requests_keeps_label_and_leaders_consistent(self):
+        june = self.model('HofTestJune', self.ada, domain='hof-date')
+        september = self.model('HofTestSeptember', self.ada, domain='hof-date')
+        ModelMonthlyAggregate.objects.create(model=june, domain='hof-date', month='2099-06', score=0.5)
+        ModelMonthlyAggregate.objects.create(model=september, domain='hof-date', month='2099-09', score=0.6)
+        both = self.page('hof-date')
+        self.assertIn('HofTestSeptember', both)
+        self.assertIn('Leaders through Sep 2099', both)
+        Model.objects.filter(id=september.id).update(public=False)  # public to private
+        june_only = self.page('hof-date')
+        self.assertNotIn('HofTestSeptember', june_only)
+        self.assertIn('Leaders through Jun 2099', june_only)
+        Model.objects.filter(id=september.id).update(public=True)  # private to public
+        self.assertEqual(self.page('hof-date'), both)
+        Model.objects.filter(id__in=[june.id, september.id]).update(public=False)
+        self.assertEqual(hall_of_fame.history('hof-date'), {'reigns': [], 'last_month': None})
+        self.assertNotIn('Leaders through', self.page('hof-date'))
+
+    def test_public_rows_with_only_zero_or_null_scores_show_no_date(self):
+        model = self.model('HofTestOnlyZero', self.ada, domain='hof-zero-only')
+        ModelMonthlyAggregate.objects.create(model=model, domain='hof-zero-only', month='2099-09', score=0.0)
+        ModelMonthlyAggregate.objects.create(model=model, domain='hof-zero-only', month='2099-10', score=None)
+        self.assertEqual(hall_of_fame.history('hof-zero-only'), {'reigns': [], 'last_month': None})
+        body = self.page('hof-zero-only')
+        self.assertIn('No leader history is available', body)
+        self.assertNotIn('Leaders through', body)
 
     def test_deleted_champion_leaves_both_helpers(self):
         self.assertIn(self.beta.id, champion_model_ids('vision'))
@@ -302,7 +328,7 @@ class HallOfFameDatabaseTests(TestCase):
         model = self.model('HofTestZero', self.ada, domain='hof-zero')
         for month, score in [('2099-01', 0.0), ('2099-02', -0.1)]:
             ModelMonthlyAggregate.objects.create(model=model, domain='hof-zero', month=month, score=score)
-        self.assertEqual(compute_champion_history('hof-zero'), {'reigns': [], 'last_month': '2099-02'})
+        self.assertEqual(compute_champion_history('hof-zero'), {'reigns': [], 'last_month': None})
 
     def test_leaderboard_links_to_the_page(self):
         response = self.client.get('/vision/leaderboard/')

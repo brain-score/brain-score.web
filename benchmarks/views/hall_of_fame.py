@@ -10,15 +10,17 @@ months keep the benchmark visibility of their own last recompute. The current
 month is partial. This list is therefore a reconstruction, not a record of
 what the leaderboard showed on those dates.
 
-Nothing is cached: each call reads the database (two queries), so a model
+Nothing is cached: each call reads the database in one SQL statement, so the
+leaders and the "leaders through" month always come from the same state. A model
 that becomes private or is deleted leaves the page at the next request.
 
 Rules (also stated on the page):
 
 * Pool: models that are public now (``Model.public``) and of the domain.
   Every read joins on both, so a private or deleted model cannot show and
-  cannot set a month, a gap or the "data through" month. A model that was
-  private while it led is listed; visibility history is not stored.
+  cannot set a month, a gap or the "leaders through" month (the last month of
+  the newest reign). A model that was private while it led is listed;
+  visibility history is not stored.
 * Champion of a month: the public model with the highest score in that month.
   A model needs a score above 0 to lead: the recompute stores 0 for "no scored
   benchmark yet", and a lead with an aggregate of 0 or less has no meaning.
@@ -148,14 +150,12 @@ def build_reigns(tied, times=None):
 
 
 def compute_champion_history(domain):
-    """Two queries. Returns ``{'reigns': [...], 'last_month': str|None}`` with
-    reigns newest first; ``last_month`` is the newest month with a row of a
-    public model of the domain. Raises ``DatabaseError`` if the table is absent.
-    Never returns an email address: it is read only to compare with the name."""
-    last_month = _public_rows(domain).aggregate(last=Max('month'))['last']
-    if not last_month:
-        return {'reigns': [], 'last_month': None}
-
+    """One SQL statement (``_top_rows``). Returns ``{'reigns': [...],
+    'last_month': str|None}`` with reigns newest first; ``last_month`` is the
+    newest month that has a leader (the last month of the newest reign), or
+    ``None`` when there is no reign. Raises ``DatabaseError`` if the table is
+    absent. Never returns an email address: it is read only to compare with
+    the name."""
     tied = {}  # month -> {model_id: score}
     times = {}  # model_id -> submission time or None
     details = {}  # model_id -> (name, submitter)
@@ -165,7 +165,8 @@ def compute_champion_history(domain):
         details[model_id] = (name, _display_name(display_name, email))
     reigns = build_reigns(tied, times)
     if not reigns:
-        return {'reigns': [], 'last_month': last_month}
+        return {'reigns': [], 'last_month': None}
+    last_month = reigns[-1]['last_month']
 
     for reign in reigns:
         reign['model_name'], reign['submitter'] = details[reign['model_id']]
