@@ -620,7 +620,7 @@ class PersistentCacheQuotesTests(TestimonialFileMixin, SimpleTestCase):
         self.write_entries([sample(1)])
         with override_settings(HOME_QUOTES_ENABLED=False), \
                 patch("benchmarks.views.landing.load_testimonials") as loader, \
-                patch.object(utils, "_load_testimonials") as parser:
+                patch.object(utils, "_parse_testimonials") as parser:
             self.assertIsNone(self.payload())
             self.get_home()
             self.assertIsNotNone(self.payload())
@@ -630,7 +630,16 @@ class PersistentCacheQuotesTests(TestimonialFileMixin, SimpleTestCase):
 
 
 class TestimonialMemoTests(TestimonialFileMixin, SimpleTestCase):
-    """load_testimonials parses the file once per (path, mtime, size) inside the process."""
+    """load_testimonials parses the file once per content (SHA-256 of its bytes) inside the
+    process; modification time and size play no part in the decision."""
+
+    def keep_stat(self, write):
+        """Run ``write`` and give the file its earlier modification time back."""
+        before = os.stat(self.path)
+        write()
+        os.utime(self.path, ns=(before.st_atime_ns, before.st_mtime_ns))
+        after = os.stat(self.path)
+        self.assertEqual((after.st_size, after.st_mtime_ns), (before.st_size, before.st_mtime_ns))
 
     def test_an_unchanged_file_is_not_parsed_again(self):
         self.write_entries([sample(1), sample(2)])
@@ -652,19 +661,68 @@ class TestimonialMemoTests(TestimonialFileMixin, SimpleTestCase):
                              ["Sample Researcher 1"])
         self.assertEqual(parser.call_count, 2)
 
-    def test_a_same_size_change_is_parsed_again(self):
+    def test_a_change_with_the_same_size_and_time_is_parsed_again(self):
         self.write_entries([sample(1)])
         self.assertEqual(load_testimonials()[0]["name"], "Sample Researcher 1")
-        self.write_entries([sample(2)])
-        stat = os.stat(self.path)
-        os.utime(self.path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+        self.keep_stat(lambda: self.write_entries([sample(2)]))
         self.assertEqual(load_testimonials()[0]["name"], "Sample Researcher 2")
 
-    def test_a_missing_file_gives_an_empty_list(self):
+    def test_withdrawn_consent_with_the_same_size_and_time_gives_no_quote(self):
+        entries = [sample(number) for number in range(1, 5)]
+        self.write_entries(entries)
+        self.assertEqual(len(load_testimonials()), 4)
+        withdrawn = as_yaml(entries).replace("consent: 'yes'", "consent: 'no '")
+        self.assertNotEqual(withdrawn, as_yaml(entries))
+        self.assertEqual(len(withdrawn), len(as_yaml(entries)))
+        self.keep_stat(lambda: self.write(withdrawn))
+        with self.assertLogs("benchmarks.utils", level="WARNING"):
+            self.assertEqual(load_testimonials(), [])
+
+    def test_withdrawn_consent_with_the_same_size_and_time_hides_the_homepage_section(self):
+        entries = [sample(number) for number in range(1, 5)]
+        self.write_entries(entries)
+        with override_settings(DEBUG=False, HOME_QUOTES_ENABLED=True), \
+                patch("benchmarks.views.landing.read_generation", return_value=(False, None)), \
+                patch("benchmarks.views.landing.current_public_models", return_value={}), \
+                patch("benchmarks.views.landing.FinalModelContext") as model_context, \
+                patch("benchmarks.views.landing.FinalBenchmarkContext") as benchmark_context:
+            model_context.objects.filter.side_effect = DatabaseError("unavailable")
+            self.assertContains(self.client.get("/"), "Sample Researcher 4")
+            withdrawn = as_yaml(entries).replace("consent: 'yes'", "consent: 'no '")
+            self.keep_stat(lambda: self.write(withdrawn))
+            with self.assertLogs("benchmarks.utils", level="WARNING"):
+                response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "Sample Researcher")
+        self.assertNotContains(response, "home-quotes")
+
+    def test_a_missing_file_gives_an_empty_list_and_clears_the_memo(self):
         self.write_entries([sample(1)])
         self.assertEqual(len(load_testimonials()), 1)
         os.remove(self.path)
         self.assertEqual(load_testimonials(), [])
+        self.assertEqual(utils._testimonials_memo, {})
+
+    def test_an_unreadable_file_gives_an_empty_list_and_clears_the_memo(self):
+        self.write_entries([sample(1)])
+        self.assertEqual(len(load_testimonials()), 1)
+        with patch("builtins.open", side_effect=PermissionError("denied")), \
+                self.assertLogs("benchmarks.utils", level="WARNING") as logs:
+            self.assertEqual(load_testimonials(), [])
+        self.assertIn("Could not load testimonials.yaml: PermissionError", "\n".join(logs.output))
+        self.assertNotIn("denied", "\n".join(logs.output))
+        self.assertEqual(utils._testimonials_memo, {})
+
+    def test_a_file_over_the_size_limit_is_not_parsed(self):
+        self.write_entries([sample(1)])
+        self.assertEqual(len(load_testimonials()), 1)
+        self.write("#" * utils.TESTIMONIALS_MAX_BYTES + "\n" + as_yaml([sample(2)]))
+        with patch.object(utils.yaml, "safe_load", wraps=yaml.safe_load) as parser, \
+                self.assertLogs("benchmarks.utils", level="WARNING") as logs:
+            self.assertEqual(load_testimonials(), [])
+        parser.assert_not_called()
+        self.assertIn("Could not load testimonials.yaml: FileTooLarge", "\n".join(logs.output))
+        self.assertEqual(utils._testimonials_memo, {})
 
     def test_the_memo_holds_only_entries_with_consent(self):
         self.write_entries([sample(1), sample(2, consent="no")])

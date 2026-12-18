@@ -163,11 +163,9 @@ def _testimonial(item):
     return entry, problems
 
 
-def _load_testimonials():
-    if not os.path.exists(TESTIMONIALS_FILE):
-        return []
-    with open(TESTIMONIALS_FILE, encoding='utf-8') as f:
-        raw = yaml.safe_load(f) or []
+def _parse_testimonials(data):
+    """The valid entries of the bytes of ``testimonials.yaml``; raises on a file-level error."""
+    raw = yaml.safe_load(data.decode('utf-8')) or []
     if not isinstance(raw, list):
         raise ValueError("the top level is not a list")
 
@@ -184,6 +182,7 @@ def _load_testimonials():
     return entries
 
 
+TESTIMONIALS_MAX_BYTES = 256 * 1024
 _testimonials_memo = {}
 _testimonials_lock = threading.Lock()
 
@@ -191,10 +190,12 @@ _testimonials_lock = threading.Lock()
 def load_testimonials():
     """Load the homepage quotes from ``testimonials.yaml``, in file order. Never raises.
 
-    The result is memoised inside the process, keyed by the file's path, modification time
-    and size: an unchanged file is not parsed again, a changed file is, a missing file gives
-    an empty list. The memo holds only validated entries with consent (or an empty list for
-    a file that could not be read); it is not shared between processes. Callers get copies.
+    Each call reads the bytes of the file (at most TESTIMONIALS_MAX_BYTES; a larger file gives
+    an empty list and a warning) and compares their SHA-256 digest with the memo of this
+    process: the same content is not parsed again, other content is, whatever the file's
+    modification time and size. A missing or unreadable file gives an empty list and clears
+    the memo. The memo holds only validated entries with consent (or an empty list for
+    content that could not be parsed); it is not shared between processes. Callers get copies.
 
     Each returned entry is a dict with ``quote``, ``name`` (passed through
     ``public_display_name``), ``institution``, ``initials``, and ``role``, ``photo`` (a static
@@ -204,23 +205,30 @@ def load_testimonials():
     malformed date such as 2026-19-52) gives an empty list and one warning.
     """
     path = TESTIMONIALS_FILE
-    try:
-        stat = os.stat(path)
-    except FileNotFoundError:
-        return []
-    except Exception as exc:
-        logger.warning("Could not load testimonials.yaml: %s", type(exc).__name__)
-        return []
-    signature = (stat.st_mtime_ns, stat.st_size)
     with _testimonials_lock:
+        try:
+            with open(path, 'rb') as f:
+                data = f.read(TESTIMONIALS_MAX_BYTES + 1)
+        except FileNotFoundError:
+            _testimonials_memo.pop(path, None)
+            return []
+        except Exception as exc:
+            _testimonials_memo.pop(path, None)
+            logger.warning("Could not load testimonials.yaml: %s", type(exc).__name__)
+            return []
+        if len(data) > TESTIMONIALS_MAX_BYTES:
+            _testimonials_memo.pop(path, None)
+            logger.warning("Could not load testimonials.yaml: %s", "FileTooLarge")
+            return []
+        digest = hashlib.sha256(data).digest()
         memo = _testimonials_memo.get(path)
-        if memo is None or memo[0] != signature:
+        if memo is None or memo[0] != digest:
             try:
-                entries = _load_testimonials()
+                entries = _parse_testimonials(data)
             except Exception as exc:
                 logger.warning("Could not load testimonials.yaml: %s", type(exc).__name__)
                 entries = []
-            memo = (signature, entries)
+            memo = (digest, entries)
             _testimonials_memo[path] = memo
     return [dict(entry) for entry in memo[1]]
 
