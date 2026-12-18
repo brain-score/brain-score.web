@@ -26,8 +26,12 @@ _home_leaderboard       leaderboard_models: list[model summary];
                         public_model_count: int | None; benchmark_count: int | None
 _home_compare           none
 _home_quotes            optional. quotes: list[dict(quote: str, name: str,
-                            institution: str | None, photo: static path str | None,
-                            initials: str)]
+                            institution: str, role: str | None,
+                            photo: static path str | None, link: http(s) URL str | None,
+                            initials: str)], from testimonials.yaml
+                            (benchmarks.utils.load_testimonials), file order; 1 to 3 form
+                            a static row, 4 or more rotate
+                            (static/benchmarks/js/home-quotes.js)
 _home_blog              optional. blog_posts: list[dict(title: str, url: str,
                             date: date | None, summary: str | None)]
 _home_participate       none
@@ -48,7 +52,7 @@ from django.views import View
 
 from benchmarks.models import FinalBenchmarkContext, FinalModelContext
 from benchmarks.public_names import initials, public_display_name
-from benchmarks.utils import load_news
+from benchmarks.utils import load_news, load_testimonials
 
 
 _logger = logging.getLogger(__name__)
@@ -323,12 +327,21 @@ def landing_context():
     }
     cached_data = None
     try:
-        cached_data = cache.get("landing_dashboard_data_v8")
+        cached_data = cache.get("landing_dashboard_data_v9")
     except Exception as exc:
         _logger.warning("Could not read cached landing dashboard data: %s", exc)
     if cached_data:
         context.update(cached_data)
         return context
+
+    # The quotes come from a file, not the database: they are cached with the rest and still
+    # shown when the database query below fails.
+    try:
+        quotes = load_testimonials()
+    except Exception as exc:
+        _logger.warning("Could not load homepage quotes: %s", type(exc).__name__)
+        quotes = []
+    context["quotes"] = quotes
 
     try:
         public_models = list(
@@ -349,6 +362,7 @@ def landing_context():
             ).values_list("benchmark_type_id", flat=True)
         )
         dashboard_data = {
+            "quotes": quotes,
             "recent_models": _model_summaries(recent_models),
             "leaderboard_models": _model_summaries(public_models[:5]),
             "benchmark_space": build_benchmark_space(public_models, leaf_ids),
@@ -359,7 +373,7 @@ def landing_context():
         }
         context.update(dashboard_data)
         try:
-            cache.set("landing_dashboard_data_v8", dashboard_data, 15 * 60)
+            cache.set("landing_dashboard_data_v9", dashboard_data, 15 * 60)
         except Exception as exc:
             _logger.warning("Could not cache landing dashboard data: %s", exc)
     except DatabaseError as exc:
@@ -369,4 +383,13 @@ def landing_context():
 
 class LandingPage(View):
     def get(self, request):
-        return render(request, "benchmarks/landing_page.html", landing_context())
+        context = landing_context()
+        try:
+            return render(request, "benchmarks/landing_page.html", context)
+        except Exception as exc:
+            # last guard: the page must not depend on testimonials.yaml
+            if not context.get("quotes"):
+                raise
+            _logger.warning("Rendered the homepage without quotes: %s", type(exc).__name__)
+            context["quotes"] = []
+            return render(request, "benchmarks/landing_page.html", context)
