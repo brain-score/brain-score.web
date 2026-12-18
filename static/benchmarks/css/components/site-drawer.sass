@@ -3,7 +3,8 @@
 // button and the backdrop are not shown on wider screens, so those pages do not change.
 $site-narrow: 768px
 
-.site-topbar, .site-drawer-close, .site-drawer-backdrop, .narrow-screen-note
+.site-topbar, .site-drawer-close, .site-drawer-backdrop, .narrow-screen-note, .site-menu-toggle,
+.site-drawer-backdrop-fallback
   display: none
 
 @media (max-width: $site-narrow)
@@ -162,3 +163,38 @@ $site-narrow: 768px
   // the page scroll sideways
   .app-shell-page h3.benefits_heading
     overflow-wrap: anywhere
+
+  // Without script (no site-nav-ready on <html>): the checkbox and its labels open and close
+  // the drawer. The drawer starts closed, so nothing covers the page. With script, the
+  // buttons and mobile-nav.js take over and the checkbox and labels are not shown.
+  html:not(.site-nav-ready) .site-menu-script, html.site-nav-ready .site-menu-fallback
+    display: none
+
+  html:not(.site-nav-ready) .site-menu-toggle
+    position: absolute
+    display: block
+    width: 1px
+    height: 1px
+    margin: -1px
+    overflow: hidden
+    clip: rect(0 0 0 0)
+    white-space: nowrap
+
+  html:not(.site-nav-ready) .site-menu-toggle:focus-visible ~ .site-topbar .site-menu-fallback
+    outline: 2px solid var(--c-green-73)
+    outline-offset: 1px
+
+  html:not(.site-nav-ready) .site-menu-toggle:checked ~ .left-sidebar
+    transform: none
+    visibility: visible
+    transition: transform 0.25s ease
+
+  html:not(.site-nav-ready) .site-menu-toggle:checked ~ .site-drawer-backdrop-fallback
+    position: fixed
+    inset: 0
+    z-index: 999
+    display: block
+    background: rgba(0, 0, 0, 0.45)
+
+  html:not(.site-nav-ready):has(.site-menu-toggle:checked)
+    overflow: hidden

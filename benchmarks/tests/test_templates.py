@@ -44,6 +44,23 @@ class MobileShellTemplateTests(SimpleTestCase):
         self.assertIn('data-drawer-close', html)
         self.assertIn('id="siteDrawerBackdrop" class="site-drawer-backdrop" hidden', html)
         self.assertIn('benchmarks/js/mobile-nav.js', html)
+        self.assertNotIn('{#', html)
+
+    def test_app_pages_have_a_menu_that_works_without_script(self):
+        html = self.render('benchmarks/components/app-view.html', domain='vision')
+        # the checkbox comes before the drawer (CSS sibling rule) and has its labels
+        self.assertLess(html.index('id="siteMenuToggle"'), html.index('id="siteDrawer"'))
+        self.assertIn('class="site-menu-toggle" aria-label="Open menu" aria-controls="siteDrawer"', html)
+        self.assertEqual(html.count('for="siteMenuToggle"'), 3)  # open, backdrop, close
+        self.assertIn('class="site-topbar__menu site-menu-script"', html)
+
+    def test_homepage_menu_button_is_a_button_with_a_no_script_fallback(self):
+        source = (TEMPLATE_ROOT / 'benchmarks/landing_page.html').read_text()
+        self.assertIn('<button type="button" class="navbar-burger navbar-burger-script" data-target="navMenu" '
+                      'aria-controls="navMenu" aria-label="Open navigation" aria-expanded="false">', source)
+        self.assertNotIn('<a role="button" class="navbar-burger"', source)
+        self.assertLess(source.index('id="landingMenuToggle"'), source.index('id="navMenu"'))
+        self.assertIn('<label for="landingMenuToggle" class="navbar-burger navbar-burger-fallback"', source)
 
     def test_narrow_screen_note(self):
         html = self.render('benchmarks/components/narrow-screen-note.html')

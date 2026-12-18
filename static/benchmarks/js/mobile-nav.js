@@ -93,7 +93,16 @@
         };
     }
 
-    var api = {createDrawer: createDrawer, trapTab: trapTab, focusableIn: focusableIn};
+    // The script handles the menu: mark <html> so that the CSS shows the buttons instead of
+    // the checkbox fallback that works without script (components/app-view.html). A
+    // checkbox that was ticked before the script ran is cleared, so it cannot reopen the
+    // drawer later.
+    function markReady(doc, className, toggle) {
+        if (toggle) toggle.checked = false;
+        doc.documentElement.classList.add(className);
+    }
+
+    var api = {createDrawer: createDrawer, trapTab: trapTab, focusableIn: focusableIn, markReady: markReady};
     if (typeof module === 'object' && module.exports) module.exports = api;
     root.MobileNav = api;
 
@@ -102,7 +111,7 @@
         var button = document.getElementById('siteMenuButton');
         var panel = document.getElementById('siteDrawer');
         if (!button || !panel) return;
-        createDrawer({
+        var drawer = createDrawer({
             button: button,
             panel: panel,
             doc: document,
@@ -111,5 +120,7 @@
             rootClass: 'site-drawer-open',
             media: window.matchMedia ? window.matchMedia('(max-width: 768px)') : null
         });
+        markReady(document, 'site-nav-ready', document.getElementById('siteMenuToggle'));
+        return drawer;
     });
 })(typeof window !== 'undefined' ? window : this);

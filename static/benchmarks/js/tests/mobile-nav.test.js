@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const {createDrawer, trapTab} = require('../mobile-nav.js');
+const {createDrawer, trapTab, markReady} = require('../mobile-nav.js');
 
 function classList() {
     const set = new Set();
@@ -144,4 +144,15 @@ test('trapTab ignores other keys and an empty panel', () => {
     const panel = fakeElement(doc, 'panel');
     assert.equal(trapTab({key: 'Enter'}, panel, doc), false);
     assert.equal(trapTab({key: 'Tab', preventDefault() {}}, panel, doc), false);
+});
+
+test('markReady marks <html> site-nav-ready and clears the no-script checkbox', () => {
+    const doc = fakeDoc();
+    const toggle = {checked: true};
+    markReady(doc, 'site-nav-ready', toggle);
+    assert.equal(doc.documentElement.classList.contains('site-nav-ready'), true);
+    assert.equal(toggle.checked, false);
+    const other = fakeDoc();
+    markReady(other, 'site-nav-ready', null);
+    assert.equal(other.documentElement.classList.contains('site-nav-ready'), true);
 });
