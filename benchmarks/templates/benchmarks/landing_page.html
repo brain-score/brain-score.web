@@ -22,16 +22,23 @@
 {% block main %}
 <nav class="navbar updated is-fixed-top is-transparent landing-nav" aria-label="Primary navigation">
     <div class="container my_container nav-container">
+        {# Without script the checkbox and its label open the menu; navbar.js marks <html> with navbar-ready and the button takes over (landing_page.sass). #}
+        <input type="checkbox" id="landingMenuToggle" class="navbar-menu-toggle" aria-label="Open navigation" aria-controls="navMenu">
         <div class="navbar-brand">
             <a class="navbar-item" href="/" aria-label="Brain-Score home">
                 <img class="navbar_element image" id="navbar-logo-colored"
                      src="{% static 'benchmarks/img/colored_logo.png' %}" alt="Brain-Score">
             </a>
-            <a role="button" class="navbar-burger" data-target="navMenu" aria-label="Open navigation" aria-expanded="false">
+            <label for="landingMenuToggle" class="navbar-burger navbar-burger-fallback" aria-hidden="true">
                 <span aria-hidden="true"></span>
                 <span aria-hidden="true"></span>
                 <span aria-hidden="true"></span>
-            </a>
+            </label>
+            <button type="button" class="navbar-burger navbar-burger-script" data-target="navMenu" aria-controls="navMenu" aria-label="Open navigation" aria-expanded="false">
+                <span aria-hidden="true"></span>
+                <span aria-hidden="true"></span>
+                <span aria-hidden="true"></span>
+            </button>
         </div>
         <div id="navMenu" class="navbar-menu">
             <div class="navbar-end landing-nav__links">

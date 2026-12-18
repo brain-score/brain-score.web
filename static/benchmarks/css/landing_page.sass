@@ -1490,10 +1490,37 @@ button.simple_button
     grid-template-rows: repeat(4, 28px)
     padding: var(--sp-17)
 
+// the no-script fallback of the homepage menu (landing_page.html); hidden on a wide screen
+.navbar-menu-toggle
+  display: none
+
 @media (max-width: 1023px)
   // the navbar with the burger (Bulma touch range): the logo stays inside the 52 px bar
   .navbar.updated #navbar-logo-colored
     max-height: 36px
+
+  // Without script (no navbar-ready on <html>): the checkbox and its label open the menu.
+  // The menu starts closed, so nothing covers the page. With script (navbar.js), the
+  // button opens it and the checkbox and label are not shown.
+  html:not(.navbar-ready) .navbar-burger-script, html.navbar-ready .navbar-burger-fallback
+    display: none
+
+  html:not(.navbar-ready) .navbar-menu-toggle
+    position: absolute
+    display: block
+    width: 1px
+    height: 1px
+    margin: -1px
+    overflow: hidden
+    clip: rect(0 0 0 0)
+    white-space: nowrap
+
+  html:not(.navbar-ready) .navbar-menu-toggle:focus-visible ~ .navbar-brand .navbar-burger-fallback
+    outline: 2px solid var(--c-green-32)
+    outline-offset: -2px
+
+  html:not(.navbar-ready) .navbar-menu-toggle:checked ~ .navbar-menu
+    display: block
 
   .landing-dashboard__intro
     grid-template-columns: minmax(0, 1fr) minmax(285px, 0.72fr)
