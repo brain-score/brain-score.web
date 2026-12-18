@@ -5,6 +5,8 @@ monthly aggregates inside the test transaction. Their months are in 2099, later 
 month, and their model names start with ``HofTest``, so the newest reigns are the test rows also
 on a database that holds real rows.
 """
+import json
+from datetime import datetime, timezone
 from unittest import skipIf
 from unittest.mock import patch
 
@@ -14,66 +16,92 @@ from django.db import DatabaseError, connection
 from django.test.utils import CaptureQueriesContext
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 
-from benchmarks.models import Model, ModelMonthlyAggregate, User
+from benchmarks.models import Model, ModelMonthlyAggregate, Submission, User
 from benchmarks.views import hall_of_fame
 from benchmarks.views.hall_of_fame import (build_reigns, champion_history, champion_model_ids,
-                                           compute_champion_history, month_label)
+                                           compute_champion_history, earliest_submission, month_label)
+
+
+def T(year, month):
+    return datetime(year, month, 1, tzinfo=timezone.utc)
 
 
 class ReignRuleTests(SimpleTestCase):
     def test_consecutive_months_merge_into_one_reign(self):
-        months = ['2020-01', '2020-02', '2020-03', '2020-04']
         tied = {'2020-01': {1: 0.4}, '2020-02': {1: 0.5}, '2020-03': {2: 0.6}, '2020-04': {2: 0.55}}
-        reigns = build_reigns(months, tied)
+        reigns = build_reigns(tied)
         self.assertEqual([(r['model_id'], r['first_month'], r['last_month'], r['months']) for r in reigns],
                          [(1, '2020-01', '2020-02', 2), (2, '2020-03', '2020-04', 2)])
         self.assertEqual((reigns[0]['start_score'], reigns[0]['end_score']), (0.4, 0.5))
         self.assertEqual((reigns[1]['start_score'], reigns[1]['end_score']), (0.6, 0.55))
 
     def test_model_can_reign_more_than_once(self):
-        months = ['2020-01', '2020-02', '2020-03']
         tied = {'2020-01': {1: 0.4}, '2020-02': {2: 0.5}, '2020-03': {1: 0.6}}
-        self.assertEqual([r['model_id'] for r in build_reigns(months, tied)], [1, 2, 1])
+        self.assertEqual([r['model_id'] for r in build_reigns(tied)], [1, 2, 1])
 
     def test_tie_previous_holder_keeps_the_spot(self):
-        months = ['2020-01', '2020-02']
         tied = {'2020-01': {7: 0.5}, '2020-02': {3: 0.6, 7: 0.6}}
-        reigns = build_reigns(months, tied)
-        self.assertEqual(len(reigns), 1)
-        self.assertEqual((reigns[0]['model_id'], reigns[0]['months']), (7, 2))
+        reigns = build_reigns(tied, {3: T(2019, 1), 7: T(2019, 6)})
+        self.assertEqual([(r['model_id'], r['months']) for r in reigns], [(7, 2)])
 
-    def test_tie_without_previous_holder_goes_to_earlier_submission(self):
-        months = ['2020-01', '2020-02']
-        tied = {'2020-01': {9: 0.5, 4: 0.5}, '2020-02': {5: 0.7, 6: 0.7}}
-        self.assertEqual([r['model_id'] for r in build_reigns(months, tied)], [4, 5])
+    def test_tie_after_a_gap_the_last_month_with_a_champion_controls(self):
+        tied = {'2020-01': {7: 0.5}, '2020-03': {4: 0.6, 7: 0.6}}
+        reigns = build_reigns(tied, {4: T(2019, 1), 7: T(2019, 6)})
+        self.assertEqual([(r['model_id'], r['months'], r['skipped_months']) for r in reigns], [(7, 2, 1)])
 
-    def test_gap_month_does_not_end_a_reign(self):
-        months = ['2020-01', '2020-02', '2020-03', '2020-04']
-        tied = {'2020-01': {1: 0.4}, '2020-03': {1: 0.5}, '2020-04': {2: 0.6}}
-        reigns = build_reigns(months, tied)
+    def test_tie_goes_to_earliest_submission_not_lowest_id(self):
+        tied = {'2020-01': {4: 0.5, 9: 0.5}}
+        self.assertEqual(build_reigns(tied, {4: T(2019, 6), 9: T(2019, 1)})[0]['model_id'], 9)
+
+    def test_tie_falls_back_to_model_id_for_missing_or_equal_time(self):
+        self.assertEqual(earliest_submission({9: T(2019, 1), 4: None}), 4)
+        self.assertEqual(earliest_submission({9: T(2019, 1), 4: T(2019, 1)}), 4)
+        self.assertEqual(earliest_submission({9: T(2019, 1), 4: T(2019, 1), 2: T(2019, 2)}), 4)
+
+    def test_gap_is_counted_on_the_calendar(self):
+        tied = {'2020-11': {1: 0.4}, '2021-02': {1: 0.5}, '2021-03': {2: 0.6}}
+        reigns = build_reigns(tied)
         self.assertEqual([(r['model_id'], r['months'], r['skipped_months']) for r in reigns],
-                         [(1, 2, 1), (2, 1, 0)])
-        self.assertEqual(reigns[0]['last_month'], '2020-03')
+                         [(1, 2, 2), (2, 1, 0)])
+        self.assertEqual(reigns[0]['last_month'], '2021-02')
 
     def test_gap_before_a_new_leader_is_not_counted_in_either_reign(self):
-        months = ['2020-01', '2020-02', '2020-03']
         tied = {'2020-01': {1: 0.4}, '2020-03': {2: 0.5}}
-        self.assertEqual([r['skipped_months'] for r in build_reigns(months, tied)], [0, 0])
+        self.assertEqual([r['skipped_months'] for r in build_reigns(tied)], [0, 0])
 
-    def test_no_months_and_no_leaders(self):
-        self.assertEqual(build_reigns([], {}), [])
-        self.assertEqual(build_reigns(['2020-01'], {}), [])
+    def test_no_leaders(self):
+        self.assertEqual(build_reigns({}), [])
+        self.assertEqual(build_reigns({'2020-01': {}}), [])
 
     def test_month_label(self):
         self.assertEqual(month_label('2026-03'), 'Mar 2026')
         self.assertEqual(month_label('bad'), 'bad')
 
-    def test_display_name_hides_missing_anonymous_and_email(self):
-        self.assertIsNone(hall_of_fame._display_name(None))
-        self.assertIsNone(hall_of_fame._display_name('  '))
-        self.assertIsNone(hall_of_fame._display_name('Anonymous User'))
-        self.assertIsNone(hall_of_fame._display_name('someone@example.invalid'))
-        self.assertEqual(hall_of_fame._display_name('Ada'), 'Ada')
+    def test_display_name_hides_missing_anonymous_and_address_like(self):
+        name = hall_of_fame._display_name
+        self.assertIsNone(name(None))
+        self.assertIsNone(name('  '))
+        self.assertIsNone(name('Anonymous User'))
+        self.assertIsNone(name('someone@example.invalid'))
+        email = 'Hof.Person@Mail.Example.invalid'
+        self.assertIsNone(name('hof.person@mail.example.invalid', email))
+        self.assertIsNone(name('HOF.PERSON@', email))
+        self.assertIsNone(name('hof.person', email))
+        self.assertIsNone(name('mail.example.invalid', email))
+        self.assertEqual(name('Hof Person', email), 'Hof Person')
+        self.assertEqual(name('Ada'), 'Ada')
+
+    def test_method_text_makes_no_historical_visibility_claim(self):
+        import inspect
+        from django.template.loader import get_template
+        page = get_template('benchmarks/hall_of_fame.html').template.source
+        for text in (page, inspect.getsource(hall_of_fame)):
+            self.assertNotIn('public at that time', text)
+            self.assertNotIn('public at each month end, computed', text)
+        self.assertIn('public today', page)
+        self.assertIn('partial', page)
+        self.assertIn('reconstruction', page)
+        self.assertIn('score\n    above 0 to lead', page)
 
     def test_no_core_import(self):
         import inspect
@@ -160,9 +188,13 @@ class HallOfFameDatabaseTests(TestCase):
         with CaptureQueriesContext(connection) as cold:
             champion_history('vision')
         self.assertEqual(sum(q['sql'].startswith('SELECT') for q in cold.captured_queries), 3)
-        with self.assertNumQueries(0):
+        with CaptureQueriesContext(connection) as warm:  # only the visibility check
             champion_history('vision')
-        self.assertTrue(hall_of_fame._cache_key('vision').endswith(':v1'))
+        self.assertEqual(sum(q['sql'].startswith('SELECT') for q in warm.captured_queries), 1)
+        champion_history('hof-none')
+        with self.assertNumQueries(0):  # nothing to check for an empty domain
+            champion_history('hof-none')
+        self.assertTrue(hall_of_fame._cache_key('vision').endswith(':v2'))
         self.assertEqual(hall_of_fame.CACHE_TIMEOUT, 3600)
 
     def test_cache_unavailable_falls_back_to_the_table(self):
@@ -182,9 +214,82 @@ class HallOfFameDatabaseTests(TestCase):
         def missing_table(_domain):
             with connection.cursor() as cursor:
                 cursor.execute('SELECT 1 FROM hof_test_missing_table')
-        with patch.object(hall_of_fame, '_all_months', side_effect=missing_table):
+        with patch.object(hall_of_fame, '_top_rows', side_effect=missing_table):
             self.assertEqual(champion_history('vision'), [])
         self.assertTrue(Model.objects.filter(id=self.alpha.id).exists())
+
+    def test_model_made_private_after_a_cached_read_leaves_at_once(self):
+        self.assertEqual(self.newest('vision', 1)[0]['model_id'], self.beta.id)
+        self.assertContains(self.client.get('/vision/hall-of-fame/'), 'HofTestBeta')
+        Model.objects.filter(id=self.beta.id).update(public=False)  # cache not touched
+        self.assertNotContains(self.client.get('/vision/hall-of-fame/'), 'HofTestBeta')
+        self.assertNotIn(self.beta.id, champion_model_ids('vision'))
+        current = self.newest('vision', 1)[0]  # the public runner-up of 2099-04 wins
+        self.assertEqual((current['model_id'], current['first_month'], current['last_month'], current['months']),
+                         (self.alpha.id, '2099-01', '2099-04', 3))
+        self.assertAlmostEqual(current['end_score'], 0.993)
+
+    def test_public_ajax_clears_the_cache(self):
+        champion_history('vision')
+        self.assertIsNotNone(cache.get(hall_of_fame._cache_key('vision')))
+        User.objects.filter(id=self.anon.id).update(is_active=True)
+        self.client.force_login(User.objects.get(id=self.anon.id))
+        response = self.client.post('/profile/public-ajax/', data=json.dumps({'id': self.beta.id, 'public': False}),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 200, response.content[:300])
+        self.assertIsNone(cache.get(hall_of_fame._cache_key('vision')))
+
+    def test_private_only_domain_shows_plain_empty_state(self):
+        model = self.model('HofTestPrivateOnly', self.ada, public=False, domain='hof-private')
+        ModelMonthlyAggregate.objects.create(model=model, domain='hof-private', month='2099-05', score=0.9)
+        self.assertEqual(compute_champion_history('hof-private'), {'reigns': [], 'last_month': None})
+        request = RequestFactory().get('/hof-private/hall-of-fame/')
+        request.user = User()
+        body = hall_of_fame.view(request, 'hof-private').content.decode()
+        self.assertIn('No leader history is available', body)
+        self.assertNotIn('Data through', body)
+        self.assertNotIn('HofTestPrivateOnly', body)
+
+    def test_private_only_months_do_not_change_extent_or_gaps(self):
+        public = self.model('HofTestGapPublic', self.ada, domain='hof-gap')
+        private = self.model('HofTestGapPrivate', self.ada, public=False, domain='hof-gap')
+        for model, month, score in [(public, '2099-01', 0.5), (private, '2099-02', 0.9), (public, '2099-03', 0.6),
+                                    (private, '2099-05', 0.9)]:
+            ModelMonthlyAggregate.objects.create(model=model, domain='hof-gap', month=month, score=score)
+        data = compute_champion_history('hof-gap')
+        self.assertEqual(data['last_month'], '2099-03')
+        self.assertEqual([(r['model_id'], r['months'], r['skipped_months']) for r in data['reigns']],
+                         [(public.id, 2, 1)])
+
+    def test_tie_goes_to_earliest_submission_time(self):
+        early = Submission.objects.create(submitter=self.ada, jenkins_id=990001)
+        late = Submission.objects.create(submitter=self.ada, jenkins_id=990002)
+        Submission.objects.filter(id=early.id).update(timestamp=T(2019, 1))
+        Submission.objects.filter(id=late.id).update(timestamp=T(2019, 6))
+        first = Model.objects.create(name='HofTestTieLate', owner=self.ada, public=True, domain='hof-tie',
+                                     submission=late)
+        second = Model.objects.create(name='HofTestTieEarly', owner=self.ada, public=True, domain='hof-tie',
+                                      submission=early)
+        self.assertLess(first.id, second.id)
+        for model in (first, second):
+            ModelMonthlyAggregate.objects.create(model=model, domain='hof-tie', month='2099-01', score=0.7)
+        self.assertEqual(compute_champion_history('hof-tie')['reigns'][0]['model_id'], second.id)
+
+    def test_address_like_display_names_are_hidden_and_email_never_cached(self):
+        cases = ['hof-mail0@mail.example.invalid', 'HOF-MAIL1@', 'hof-mail2', 'Mail.Example.Invalid']
+        for number, shown in enumerate(cases):
+            domain = f'hof-name{number}'
+            owner = User.objects.create(email=f'hof-mail{number}@mail.example.invalid', display_name=shown)
+            model = self.model(f'HofTestName{number}', owner, domain=domain)
+            ModelMonthlyAggregate.objects.create(model=model, domain=domain, month='2099-01', score=0.5)
+            self.assertIsNone(champion_history(domain)[0]['submitter'], shown)
+            self.assertNotIn('example.invalid', repr(cache.get(hall_of_fame._cache_key(domain))).lower())
+
+    def test_a_model_needs_a_score_above_zero_to_lead(self):
+        model = self.model('HofTestZero', self.ada, domain='hof-zero')
+        for month, score in [('2099-01', 0.0), ('2099-02', -0.1)]:
+            ModelMonthlyAggregate.objects.create(model=model, domain='hof-zero', month=month, score=score)
+        self.assertEqual(compute_champion_history('hof-zero'), {'reigns': [], 'last_month': '2099-02'})
 
     def test_leaderboard_links_to_the_page(self):
         response = self.client.get('/vision/leaderboard/')
