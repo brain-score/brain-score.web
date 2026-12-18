@@ -46,6 +46,10 @@ def _news(day, text="Example2031 benchmarks added", slug="example", benchmarks=(
     return {"date": day, "text": text, "link": link, "slug": slug, "benchmarks": list(benchmarks)}
 
 
+def _urls(section):
+    return [item["url"] for item in section["items"]]
+
+
 def _labels(stats):
     return [f"{stat['value']} {stat['label']}" for stat in stats]
 
@@ -119,23 +123,74 @@ class NewInThirtyDaysTests(SimpleTestCase):
     def _models(self, count, start=NOW - timedelta(days=5)):
         return [_model(index, start + timedelta(hours=index)) for index in range(1, count + 1)]
 
-    def test_items_newest_first_at_most_six(self):
+    def test_models_newest_first_at_most_four_with_a_view_all_link(self):
         models = sorted(self._models(8), key=lambda model: model["timestamp"], reverse=True)
         section = new_this_month(models, [], {}, NOW)
         self.assertEqual(section["title"], "New in the last 30 days")
-        self.assertEqual([model["id"] for model in section["models"]], [8, 7, 6, 5, 4, 3])
-        self.assertEqual(section["models"][0]["url"], "/model/vision/8")
-        self.assertEqual(section["models"][0]["date"], (NOW - timedelta(days=5) + timedelta(hours=8)).date())
+        self.assertEqual(_urls(section), ["/model/vision/8", "/model/vision/7",
+                                          "/model/vision/6", "/model/vision/5"])
+        self.assertEqual(section["items"][0], {
+            "kind": "model", "name": "model-8", "domain": "vision", "url": "/model/vision/8",
+            "date": (NOW - timedelta(days=5) + timedelta(hours=8)).date()})
+        self.assertEqual(section["more_models"], {"count": 8, "url": "/vision/leaderboard/"})
+        self.assertIsNone(section["more_benchmarks"])
+
+    def test_no_view_all_link_at_four_models(self):
+        models = sorted(self._models(4), key=lambda model: model["timestamp"], reverse=True)
+        section = new_this_month(models, [], {}, NOW)
+        self.assertEqual(len(section["items"]), 4)
+        self.assertIsNone(section["more_models"])
+
+    def test_view_all_counts_every_model_of_the_window(self):
+        # 5 models outside the feed and 2 in it: link "View all 7 new models"
+        models = sorted(self._models(7), key=lambda model: model["timestamp"], reverse=True)
+        section = new_this_month(models, [], {}, NOW, feed_ids={7, 6})
+        self.assertEqual(_urls(section), ["/model/vision/5", "/model/vision/4",
+                                          "/model/vision/3", "/model/vision/2"])
+        self.assertEqual(section["more_models"]["count"], 7)
+        # 4 outside the feed: all shown, no link
+        section = new_this_month(models, [], {}, NOW, feed_ids={7, 6, 5})
+        self.assertIsNone(section["more_models"])
+
+    def test_benchmarks_first_then_models_newest_first_inside_each_kind(self):
+        models = sorted(self._models(2), key=lambda model: model["timestamp"], reverse=True)
+        news = [_news(date(2031, 3, 2), slug="older"), _news(date(2031, 3, 10), slug="newer")]
+        section = new_this_month(models, news, {}, NOW)
+        self.assertEqual([item["kind"] for item in section["items"]],
+                         ["benchmark", "benchmark", "model", "model"])
+        self.assertEqual(_urls(section), [
+            "/vision/leaderboard?new=newer", "/vision/leaderboard?new=older",
+            "/model/vision/2", "/model/vision/1"])
+
+    def test_benchmarks_at_most_four_with_a_view_all_link(self):
+        news = [_news(date(2031, 3, day), slug=f"b{day}") for day in range(1, 7)]
+        section = new_this_month([], news, {}, NOW)
+        self.assertEqual(_urls(section), [f"/vision/leaderboard?new=b{day}" for day in (6, 5, 4, 3)])
+        self.assertEqual(section["more_benchmarks"], {"count": 6, "url": "/vision/leaderboard/"})
+        self.assertIsNone(section["more_models"])
+
+    def test_benchmark_domain_comes_from_its_link(self):
+        news = [_news(date(2031, 3, 3), slug="v"),
+                {"date": date(2031, 3, 2), "text": "L benchmarks added", "slug": "l",
+                 "link": "/language/leaderboard/?new=l", "benchmarks": ["L*"]},
+                {"date": date(2031, 3, 1), "text": "Off-site benchmarks added", "slug": "x",
+                 "link": "https://example.invalid/vision/leaderboard", "benchmarks": ["X*"]},
+                _news(date(2031, 2, 28), text="No link", slug=None)]
+        section = new_this_month([], news, {}, NOW)
+        self.assertEqual([item["domain"] for item in section["items"]],
+                         ["vision", "language", None, None])
 
     def test_models_of_the_feed_are_not_repeated(self):
         models = sorted(self._models(4), key=lambda model: model["timestamp"], reverse=True)
         section = new_this_month(models, [_news(date(2031, 3, 2))], {}, NOW, feed_ids={4, 3})
-        self.assertEqual([model["id"] for model in section["models"]], [2, 1])
+        self.assertEqual(_urls(section), ["/vision/leaderboard?new=example",
+                                          "/model/vision/2", "/model/vision/1"])
 
     def test_language_models_link_to_their_domain(self):
         models = [_model(1, NOW, domain="language")] + self._models(2)
         section = new_this_month(models, [], {}, NOW)
-        self.assertEqual(section["models"][0]["url"], "/model/language/1")
+        self.assertEqual(section["items"][0]["url"], "/model/language/1")
+        self.assertEqual(section["items"][0]["domain"], "language")
 
     def test_the_window_is_thirty_days_with_an_inclusive_start(self):
         early = datetime(2031, 3, 3, 12, tzinfo=timezone.utc)
@@ -144,9 +199,8 @@ class NewInThirtyDaysTests(SimpleTestCase):
         news = [_news(date(2031, 2, 1)), _news(date(2031, 1, 31), slug="old")]
         section = new_this_month(models, news, {}, early)
         self.assertEqual(section["title"], "New in the last 30 days")
-        self.assertEqual([model["id"] for model in section["models"]], [1, 2])
-        self.assertEqual([item["url"] for item in section["benchmarks"]],
-                         ["/vision/leaderboard?new=example"])
+        self.assertEqual(_urls(section), ["/vision/leaderboard?new=example",
+                                          "/model/vision/1", "/model/vision/2"])
 
     def test_empty_window_gives_an_empty_section(self):
         self.assertEqual(new_this_month([], [], {}, NOW), {})
@@ -172,6 +226,21 @@ class NewInThirtyDaysTests(SimpleTestCase):
         self.assertEqual(section["contributors"], ["New Person", "Edge Person"])
         self.assertEqual(section["contributors_hidden"], 2)
 
+    def test_hidden_submitters_alone_make_no_line_and_no_section(self):
+        models = [_model(1, NOW, submitter_id=13, submitter=None)]
+        section = new_this_month(models, [], {13: NOW}, NOW, feed_ids={1})
+        self.assertEqual(section, {})
+        section = new_this_month(models, [], {13: NOW}, NOW)
+        self.assertEqual(section["contributors"], [])
+        self.assertEqual(section["contributors_hidden"], 0)
+        self.assertEqual(section["total"], 1)
+
+    def test_a_named_first_time_submitter_alone_makes_a_section(self):
+        models = [_model(1, NOW, submitter_id=11, submitter="New Person")]
+        section = new_this_month(models, [], {11: NOW}, NOW, feed_ids={1})
+        self.assertEqual(section["items"], [])
+        self.assertEqual(section["contributors"], ["New Person"])
+
     def test_a_submitter_without_a_known_first_submission_is_not_new(self):
         section = new_this_month(self._models(3), [], {}, NOW)
         self.assertEqual(section["contributors"], [])
@@ -181,10 +250,11 @@ class NewInThirtyDaysTests(SimpleTestCase):
         news = [_news(date(2031, 3, 2), text="V4 single-unit (Cowley2026) benchmark added"),
                 _news(date(2031, 3, 3), text="Plain text", slug=None)]
         section = new_this_month(self._models(2), news, {}, NOW)
-        self.assertEqual(section["benchmarks"], [
-            {"name": "Plain text", "url": None, "date": date(2031, 3, 3)},
-            {"name": "V4 single-unit (Cowley2026)", "url": "/vision/leaderboard?new=example",
-             "date": date(2031, 3, 2)}])
+        self.assertEqual(section["items"][:2], [
+            {"kind": "benchmark", "name": "Plain text", "domain": None, "url": None,
+             "date": date(2031, 3, 3)},
+            {"kind": "benchmark", "name": "V4 single-unit (Cowley2026)", "domain": "vision",
+             "url": "/vision/leaderboard?new=example", "date": date(2031, 3, 2)}])
 
 
 def _post(index, excerpt="A short excerpt."):
@@ -229,24 +299,47 @@ class ActivityPartialTests(SimpleTestCase):
         self.assertIn('href="/vision/leaderboard?new=x"', html)
         self.assertNotIn("home-stats", render_to_string("benchmarks/home/_home_activity.html", {}))
 
-    def test_new_this_month_groups(self):
+    def test_new_this_month_cards(self):
         section = new_this_month(
             [_model(1, NOW, submitter_id=11, submitter="New Person"),
              _model(2, NOW, submitter_id=12, submitter=None)],
             [_news(date(2031, 3, 2))], {11: NOW, 12: NOW}, NOW)
         html = render_to_string("benchmarks/home/_home_new_this_month.html", {"new_this_month": section})
         self.assertIn("New in the last 30 days", html)
+        self.assertEqual(html.count('<li class="home-new__card'), 3)
+        self.assertLess(html.index("home-new__card--benchmark"), html.index("home-new__card--model"))
+        self.assertIn('<span class="home-new__kind">Benchmark</span>', html)
+        self.assertIn('<span class="home-new__kind">Model</span>', html)
         self.assertIn('href="/model/vision/1"', html)
-        self.assertIn("First-time submitters", html)
+        self.assertIn('href="/vision/leaderboard?new=example"', html)
+        self.assertIn('<span class="home-new__domain">Vision</span>', html)
+        self.assertIn('datetime="2031-03-02"', html)
+        self.assertIn("First-time submitters:", html)
         self.assertIn("New Person", html)
         self.assertIn("+1 more", html)
-        self.assertIn('href="/vision/leaderboard?new=example"', html)
+        self.assertNotIn("home-new__more", html)
+        self.assertNotIn("home-new__group", html)
 
-    def test_only_hidden_submitters(self):
+    def test_view_all_link_in_the_header(self):
+        models = [_model(index, NOW - timedelta(hours=index)) for index in range(1, 7)]
+        section = new_this_month(models, [], {}, NOW)
+        html = render_to_string("benchmarks/home/_home_new_this_month.html", {"new_this_month": section})
+        self.assertIn('<a class="home-new__more-link" href="/vision/leaderboard/">View all 6 new models', html)
+        self.assertEqual(html.count('<li class="home-new__card'), 4)
+        self.assertNotIn("new benchmarks", html)
+
+    def test_only_hidden_submitters_show_no_line(self):
         section = new_this_month([_model(1, NOW, submitter_id=12, submitter=None)], [], {12: NOW}, NOW)
         html = render_to_string("benchmarks/home/_home_new_this_month.html", {"new_this_month": section})
-        self.assertIn("1 new submitter<", html)
+        self.assertIn("home-new__card--model", html)
+        self.assertNotIn("First-time submitters", html)
         self.assertNotIn(" more<", html)
+
+    def test_benchmark_without_link_or_domain(self):
+        section = new_this_month([], [_news(date(2031, 3, 2), text="Plain text", slug=None)], {}, NOW)
+        html = render_to_string("benchmarks/home/_home_new_this_month.html", {"new_this_month": section})
+        self.assertIn('<span class="home-new__name">Plain text</span>', html)
+        self.assertNotIn("home-new__domain", html)
 
 
 def _user(name, host, **fields):
@@ -332,10 +425,8 @@ class ActivityDatabaseTests(ActivityRows):
 
         section = result["new_this_month"]
         self.assertEqual(section["title"], "New in the last 30 days")
-        self.assertEqual([model["id"] for model in section["models"]],
-                         [hidden_model.id, new_model.id, returning_model.id])
-        self.assertEqual(section["models"][0]["submitter"], None)
-        self.assertEqual(section["models"][1]["submitter"], "New Researcher")
+        self.assertEqual(_urls(section), ["/vision/leaderboard?new=example"] + [
+            f"/model/vision/{model.id}" for model in (hidden_model, new_model, returning_model)])
         self.assertEqual(section["contributors"], ["New Researcher"])
         self.assertEqual(section["contributors_hidden"], 1)
 
@@ -385,7 +476,7 @@ class ActivityDatabaseTests(ActivityRows):
             self.assertNotIn(model.id, [summary["id"] for summary in after[key]])
         self.assertNotIn(model.id, [point["id"] for point in after["benchmark_space"]["points"]])
         section = after["new_this_month"] or {}
-        self.assertNotIn(model.id, [item["id"] for item in section.get("models", [])])
+        self.assertNotIn(f"/model/vision/{model.id}", [item["url"] for item in section.get("items", [])])
         self.assertNotIn("Toggle Person", repr(after))
         self.assertNotIn(model.name, repr(after))
         self.assertNotIn("Toggle Person", self.client.get("/").content.decode())

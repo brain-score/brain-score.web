@@ -36,7 +36,10 @@ _logger = logging.getLogger(__name__)
 
 # The account that runs automatic submissions; it is not a participant.
 SERVICE_ACCOUNT_ID = 2
-NEW_MODELS_SHOWN = 6
+# At most this many cards of each kind in "New in the last 30 days".
+NEW_ITEMS_SHOWN = 4
+# The target of "View all models" in the feed; both "View all N new ..." links use it.
+LEADERBOARD_URL = "/vision/leaderboard/"
 # Rolling windows: from now - WEEK (or WINDOW), inclusive, to now; later rows do not count.
 WEEK = timedelta(days=7)
 WINDOW = timedelta(days=30)
@@ -109,6 +112,7 @@ def first_submissions(submitter_ids):
 
 
 _ADDED = re.compile(r"\s+benchmarks?\s+added\.?$", re.IGNORECASE)
+_LEADERBOARD_LINK = re.compile(r"^/([a-z]+)/leaderboard(?:[/?#]|$)")
 
 
 def _in_window(timestamp, since, now):
@@ -125,11 +129,6 @@ def benchmark_news(news, since, until):
         if entry.get("benchmarks") and entry.get("date") and first_day <= entry["date"] <= last_day
     ]
     return sorted(entries, key=lambda entry: entry["date"], reverse=True)
-
-
-def _benchmark_item(entry):
-    name = _ADDED.sub("", entry["text"]).strip() or entry["text"]
-    return {"name": name, "url": entry.get("link"), "date": entry["date"]}
 
 
 def activity_stats(models, benchmarks, now):
@@ -157,16 +156,40 @@ def activity_stats(models, benchmarks, now):
     return stats
 
 
+def _domain_of_link(url):
+    """The domain of a leaderboard link ("/vision/leaderboard?new=x" -> "vision"), else None."""
+    match = _LEADERBOARD_LINK.match(url or "")
+    return match.group(1) if match else None
+
+
+def _benchmark_item(entry):
+    name = _ADDED.sub("", entry["text"]).strip() or entry["text"]
+    url = entry.get("link")
+    return {"kind": "benchmark", "name": name, "domain": _domain_of_link(url), "url": url,
+            "date": entry["date"]}
+
+
+def _model_item(model):
+    return {"kind": "model", "name": model["name"], "domain": model["domain"],
+            "url": f"/model/{model['domain']}/{model['id']}", "date": model["timestamp"].date()}
+
+
 def new_this_month(models, benchmarks, firsts, now, feed_ids=frozenset()):
     """The "New in the last 30 days" section (context key ``new_this_month``), or {} when
     it has nothing to show.
 
-    Items of the window ``now - 30 days`` to ``now``: public models (newest first, at most
-    NEW_MODELS_SHOWN, without the models that the "New model submissions" feed already
-    shows), benchmark families of ``news.yaml`` and first-time submitters (earliest
-    submission inside the window, at least one public model in it, not the service
-    account). A submitter whose name may not be shown counts in ``contributors_hidden``
-    ("+N more").
+    Items of the window ``now - 30 days`` to ``now``, as one list of equal cards:
+    benchmark families of ``news.yaml`` first, then public models, newest first inside
+    each kind, at most NEW_ITEMS_SHOWN of each kind. Models that the "New model
+    submissions" feed already shows are left out. When more models (or benchmarks) exist
+    than are shown, ``more_models`` (``more_benchmarks``) holds the count of the window and
+    the link of "View all N new models": LEADERBOARD_URL, the target of "View all models".
+    A benchmark's domain comes from its leaderboard link; None when the link has none.
+
+    First-time submitters (earliest submission inside the window, at least one public model
+    in it, not the service account) form one line under the cards. A submitter whose name
+    may not be shown counts in ``contributors_hidden`` ("+N more"); the line shows only
+    when at least one name may be shown, so hidden submitters alone do not make a section.
     """
     since = now - WINDOW
     models = [model for model in models if _in_window(model["timestamp"], since, now)]
@@ -185,19 +208,21 @@ def new_this_month(models, benchmarks, firsts, now, feed_ids=frozenset()):
             names.append(model["submitter"])
         else:
             hidden += 1
+    if not names:
+        hidden = 0
 
-    total = len(shown_models) + len(new_benchmarks) + len(names) + hidden
+    items = (new_benchmarks[:NEW_ITEMS_SHOWN]
+             + [_model_item(model) for model in shown_models[:NEW_ITEMS_SHOWN]])
+    total = len(items) + len(names) + hidden
     if not total:
         return {}
     return {
         "title": f"New in the last {WINDOW.days} days",
-        "models": [
-            {"id": model["id"], "name": model["name"], "domain": model["domain"],
-             "url": f"/model/{model['domain']}/{model['id']}", "submitter": model["submitter"],
-             "date": model["timestamp"].date()}
-            for model in shown_models[:NEW_MODELS_SHOWN]
-        ],
-        "benchmarks": new_benchmarks,
+        "items": items,
+        "more_models": ({"count": len(models), "url": LEADERBOARD_URL}
+                        if len(shown_models) > NEW_ITEMS_SHOWN else None),
+        "more_benchmarks": ({"count": len(new_benchmarks), "url": LEADERBOARD_URL}
+                            if len(new_benchmarks) > NEW_ITEMS_SHOWN else None),
         "contributors": names,
         "contributors_hidden": hidden,
         "total": total,

@@ -131,9 +131,11 @@ class HomePartialTests(SimpleTestCase):
 
     def test_optional_partials_render_their_items(self):
         html = render_to_string("benchmarks/home/_home_new_this_month.html", {
-            "new_this_month": {"title": "New this month", "models": [], "contributors": [],
-                               "contributors_hidden": 0, "total": 1,
-                               "benchmarks": [{"name": "Example2026", "url": "/b/", "date": None}]}})
+            "new_this_month": {"title": "New in the last 30 days", "contributors": [],
+                               "contributors_hidden": 0, "total": 1, "more_models": None,
+                               "more_benchmarks": None,
+                               "items": [{"kind": "benchmark", "name": "Example2026",
+                                          "domain": None, "url": "/b/", "date": None}]}})
         self.assertIn("Example2026", html)
         html = render_to_string("benchmarks/home/_home_quotes.html", {
             "quotes": [{"quote": "Useful.", "name": "A Researcher", "institution": None,
@@ -371,7 +373,7 @@ class HomepageDataTests(SimpleTestCase):
 
     def test_summaries_use_a_new_cache_key(self):
         from benchmarks.home_cache import payload_key
-        self.assertEqual(payload_key("abc"), "landing_dashboard_data_v10:abc")
+        self.assertEqual(payload_key("abc"), "landing_dashboard_data_v11:abc")
         with patch("benchmarks.views.landing.read_generation", return_value=(True, "abc")), \
                 patch("benchmarks.views.landing.read_payload", return_value=(True, None)) as read, \
                 patch("benchmarks.views.landing.write_payload", return_value=True) as write, \

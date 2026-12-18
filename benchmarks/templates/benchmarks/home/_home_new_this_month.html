@@ -1,4 +1,4 @@
-{% comment %}New this month (new_this_month): new public models, benchmark families and first-time submitters. Renders nothing while the key is absent or empty. Contract: benchmarks/views/landing.py; rules: benchmarks/views/activity.py.{% endcomment %}
+{% comment %}New in the last 30 days (new_this_month): one grid of equal cards, benchmarks first, then models, and a line of first-time submitters. Renders nothing while the key is absent or empty. Contract: benchmarks/views/landing.py; rules: benchmarks/views/activity.py.{% endcomment %}
 {% if new_this_month %}
 <section class="home-new" id="home-new" aria-labelledby="home-new-title">
     <div class="landing-section-heading landing-section-heading--wide">
@@ -6,53 +6,32 @@
             <p class="landing-eyebrow">Community</p>
             <h2 id="home-new-title">{{ new_this_month.title }}</h2>
         </div>
-    </div>
-    <div class="home-new__groups">
-        {% if new_this_month.models %}
-        <div class="home-new__group home-new__group--models">
-            <h3 class="home-new__heading">Models</h3>
-            <ul class="home-new__list">
-                {% for model in new_this_month.models %}
-                <li class="home-new__item">
-                    <a class="home-new__name" href="{{ model.url }}">{{ model.name }}</a>
-                    <span class="home-new__meta">
-                        <span class="home-new__domain">{{ model.domain|capfirst }}</span>
-                        {% if model.submitter %}<span class="home-new__person">{{ model.submitter }}</span>{% endif %}
-                        <time class="home-new__date" datetime="{{ model.date|date:'Y-m-d' }}">{{ model.date|date:"M j" }}</time>
-                    </span>
-                </li>
-                {% endfor %}
-            </ul>
-        </div>
-        {% endif %}
-        {% if new_this_month.benchmarks %}
-        <div class="home-new__group home-new__group--benchmarks">
-            <h3 class="home-new__heading">Benchmarks</h3>
-            <ul class="home-new__list">
-                {% for benchmark in new_this_month.benchmarks %}
-                <li class="home-new__item">
-                    {% if benchmark.url %}<a class="home-new__name" href="{{ benchmark.url }}">{{ benchmark.name }}</a>{% else %}<span class="home-new__name">{{ benchmark.name }}</span>{% endif %}
-                    <span class="home-new__meta">
-                        <time class="home-new__date" datetime="{{ benchmark.date|date:'Y-m-d' }}">{{ benchmark.date|date:"M j" }}</time>
-                    </span>
-                </li>
-                {% endfor %}
-            </ul>
-        </div>
-        {% endif %}
-        {% if new_this_month.contributors or new_this_month.contributors_hidden %}
-        <div class="home-new__group home-new__group--contributors">
-            <h3 class="home-new__heading">First-time submitters</h3>
-            <ul class="home-new__list">
-                {% for name in new_this_month.contributors %}
-                <li class="home-new__item"><span class="home-new__person">{{ name }}</span></li>
-                {% endfor %}
-                {% if new_this_month.contributors_hidden %}
-                <li class="home-new__item home-new__item--more">{% if new_this_month.contributors %}+{{ new_this_month.contributors_hidden }} more{% else %}{{ new_this_month.contributors_hidden }} new submitter{{ new_this_month.contributors_hidden|pluralize }}{% endif %}</li>
-                {% endif %}
-            </ul>
+        {% if new_this_month.more_benchmarks or new_this_month.more_models %}
+        <div class="home-new__more">
+            {% if new_this_month.more_benchmarks %}<a class="home-new__more-link" href="{{ new_this_month.more_benchmarks.url }}">View all {{ new_this_month.more_benchmarks.count }} new benchmarks <span aria-hidden="true">&rarr;</span></a>{% endif %}
+            {% if new_this_month.more_models %}<a class="home-new__more-link" href="{{ new_this_month.more_models.url }}">View all {{ new_this_month.more_models.count }} new models <span aria-hidden="true">&rarr;</span></a>{% endif %}
         </div>
         {% endif %}
     </div>
+    {% if new_this_month.items %}
+    <ul class="home-new__grid">
+        {% for item in new_this_month.items %}
+        <li class="home-new__card home-new__card--{{ item.kind }}">
+            <span class="home-new__kind">{% if item.kind == "benchmark" %}Benchmark{% else %}Model{% endif %}</span>
+            {% if item.url %}<a class="home-new__name" href="{{ item.url }}">{{ item.name }}</a>{% else %}<span class="home-new__name">{{ item.name }}</span>{% endif %}
+            <span class="home-new__meta">
+                {% if item.domain %}<span class="home-new__domain">{{ item.domain|capfirst }}</span>{% endif %}
+                <time class="home-new__date" datetime="{{ item.date|date:'Y-m-d' }}">{{ item.date|date:"M j" }}</time>
+            </span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    {% if new_this_month.contributors %}
+    <p class="home-new__contributors">
+        <span class="home-new__contributors-label">First-time submitters:</span>
+        {% for name in new_this_month.contributors %}<span class="home-new__person">{{ name }}</span>{% if not forloop.last or new_this_month.contributors_hidden %}, {% endif %}{% endfor %}{% if new_this_month.contributors_hidden %}<span class="home-new__person home-new__person--more">+{{ new_this_month.contributors_hidden }} more</span>{% endif %}
+    </p>
+    {% endif %}
 </section>
 {% endif %}

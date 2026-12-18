@@ -1,5 +1,5 @@
 // Homepage activity sections (benchmarks/views/activity.py): the numbers row inside
-// _home_activity, "New this month" and the blog teaser. Default look of the dashboard
+// _home_activity, "New in the last 30 days" and the blog teaser. Default look of the dashboard
 // direction; every value is a design token, the page frame gives widths and gaps.
 // A direction restyles these classes in designs/_<name>.sass. Element rules sit under
 // their block, so they outrank the generic ".landing-dashboard h3, a" rules.
@@ -45,61 +45,58 @@
     font-weight: var(--fw-semibold)
     line-height: var(--lh-3)
 
-// ---------- New this month ----------
+// ---------- New in the last 30 days: one grid of equal cards ----------
 .home-new
   padding-top: calc(2 * var(--frame-section))
 
-  .home-new__groups
+  .home-new__more
+    display: flex
+    flex-wrap: wrap
+    gap: var(--sp-9) var(--sp-23)
+
+  .home-new__more-link
+    color: var(--c-sky-34b)
+    font-size: var(--fs-21)
+    font-weight: var(--fw-bold)
+
+  .home-new__grid
     display: grid
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr))
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr))
     gap: var(--frame-gap)
-    align-items: start
-
-  .home-new__group
-    padding: var(--sp-27)
-    border: var(--bw-1) solid var(--c-gray-89)
-    border-top: var(--bw-accent) solid var(--c-gray-89)
-    border-radius: var(--radius-8)
-    background: var(--c-white-a94)
-    box-shadow: var(--shadow-4)
-
-    &.home-new__group--models
-      border-top-color: var(--brand-blue)
-
-    &.home-new__group--benchmarks
-      border-top-color: var(--brand-green)
-
-    &.home-new__group--contributors
-      border-top-color: var(--c-green-55)
-
-  .home-new__heading
-    margin-bottom: var(--sp-14)
-    color: var(--c-sky-41)
-    font-size: var(--fs-15)
-    font-weight: var(--fw-heavy)
-    letter-spacing: var(--ls-caps)
-    text-transform: uppercase
-
-  .home-new__list
     margin: 0
     padding: 0
     list-style: none
 
-  .home-new__item
+  .home-new__card
     display: flex
     flex-direction: column
-    gap: var(--sp-2)
-    padding: var(--sp-11) 0
-    border-top: var(--bw-1) solid var(--c-gray-91)
+    gap: var(--sp-9)
+    min-width: 0
+    padding: var(--sp-23)
+    border: var(--bw-1) solid var(--c-gray-89)
+    border-top: var(--bw-accent) solid var(--brand-blue)
+    border-radius: var(--radius-8)
+    background: var(--c-white-a94)
+    box-shadow: var(--shadow-4)
 
-    &:first-child
-      padding-top: 0
-      border-top: 0
+    &.home-new__card--benchmark
+      border-top-color: var(--brand-green)
 
-    &.home-new__item--more
-      color: var(--c-sky-41)
-      font-size: var(--fs-21)
-      font-weight: var(--fw-semibold)
+  .home-new__kind
+    align-self: flex-start
+    padding: var(--sp-3) var(--sp-9)
+    border-radius: var(--radius-pill)
+    background: var(--c-gray-94b)
+    // the darker blue keeps 4.5:1 on the light chip at this small size
+    color: var(--c-sky-28)
+    font-size: var(--fs-6)
+    font-weight: var(--fw-heavy)
+    letter-spacing: var(--ls-caps)
+    text-transform: uppercase
+
+  .home-new__card--benchmark .home-new__kind
+    background: var(--c-gray-94)
+    color: var(--c-green-26)
 
   .home-new__name
     overflow-wrap: anywhere
@@ -111,25 +108,34 @@
   a.home-new__name:hover, a.home-new__name:focus
     color: var(--c-sky-34b)
 
-  .home-new__person
-    color: var(--c-ink-gray4)
-    font-size: var(--fs-24)
-    font-weight: var(--fw-semibold)
-
   .home-new__meta
     display: flex
     flex-wrap: wrap
     gap: var(--sp-9)
-    color: var(--c-sky-54)
+    margin-top: auto
+    color: var(--c-sky-41)
     font-size: var(--fs-13)
     font-weight: var(--fw-semibold)
 
-    .home-new__person
-      color: inherit
-      font-size: inherit
-
   .home-new__domain
     color: var(--c-sky-34b)
+
+  .home-new__contributors
+    margin: var(--sp-23) 0 0
+    color: var(--c-sky-41)
+    font-size: var(--fs-21)
+    line-height: var(--lh-3)
+
+  .home-new__contributors-label
+    margin-right: var(--sp-4)
+    font-weight: var(--fw-heavy)
+
+  .home-new__person
+    color: var(--c-ink-gray4)
+    font-weight: var(--fw-semibold)
+
+  .home-new__person--more
+    color: inherit
 
 // ---------- blog teaser ----------
 .home-blog
