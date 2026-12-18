@@ -4,17 +4,18 @@
 
 {% block banner %}
 <h1>{{ domain_display }} Hall of Fame</h1>
-<p>Every public model that held the #1 spot on the {{ domain }} leaderboard, newest first.</p>
+<p>Public models that led the monthly {{ domain }} scores, newest first.</p>
 {% endblock %}
 
 {% block main_content %}
 <div class="hall-of-fame">
   <p class="hof-method">
-    How this list is made: for each month, we take the public model with the highest average {{ domain }} score
-    at the month end, computed against the benchmarks that were public at that time. Consecutive months with the same
-    leader form one reign. Visibility is as of today, so a model that was private when it led is listed too. In a tie,
-    the model that led the month before keeps the spot, else the earlier submission. A month in which no public model
-    has a score does not end a reign.{% if last_month %} Data through {{ last_month }}.{% endif %}
+    How this list is made: for each month, we take the public model with the highest average {{ domain }} score,
+    from the scores that existed at the month end, on the benchmarks that are public today. A model needs a score
+    above 0 to lead. Consecutive months with the same leader form one reign, and a month without a leader does not
+    end a reign. In a tie, the last leader keeps the spot (also after a month without a leader), else the earliest submission. Visibility is as of today.
+    The current month is partial. This is a reconstruction, not a record of what the leaderboard showed on those
+    dates.{% if last_month %} Data through {{ last_month }}.{% endif %}
   </p>
 
   {% if current %}
