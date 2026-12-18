@@ -60,7 +60,6 @@ import logging
 import math
 from datetime import datetime, timezone
 
-from django.core.cache import cache
 from django.db import DatabaseError
 from django.shortcuts import render
 from django.views import View
@@ -68,7 +67,7 @@ from django.views import View
 from benchmarks.models import FinalBenchmarkContext, FinalModelContext
 from benchmarks.public_names import initials, public_display_name
 from benchmarks.utils import load_news, load_testimonials
-from benchmarks.home_cache import LANDING_CACHE_KEY, LANDING_CACHE_SECONDS
+from benchmarks.home_cache import read_generation, read_payload, write_payload
 from benchmarks.views.activity import blog_teaser, build_activity, current_public_models
 
 
@@ -323,9 +322,6 @@ def _update_kind(item):
     return "Update"
 
 
-CACHE_KEY = LANDING_CACHE_KEY
-
-
 def _with_current_submitter(model, current):
     """The view row with the current submitter: id and the name that
     ``public_display_name`` already passed with the current email (``current_public_models``).
@@ -338,8 +334,8 @@ def _with_current_submitter(model, current):
 def landing_context(now=None):
     """The homepage context. On a cold build every listed or counted model is public now
     (``activity.current_public_models``) and named by its current display name; the feed
-    has no row later than ``now``. Cache failure: see benchmarks.home_cache and the
-    comments below."""
+    has no row later than ``now``. Cache: benchmarks.home_cache (generations, explicit
+    failures, accepted limits)."""
     now = now or datetime.now(timezone.utc)
     news = load_news()
     updates = []
@@ -360,15 +356,13 @@ def landing_context(now=None):
         "quotes": [],
         "blog_posts": [],
     }
-    try:
-        cached_data = cache.get(CACHE_KEY)
-    except Exception as exc:
-        # Cache outage: build the PR 582 sections, but do not run the activity queries on
-        # every request; the activity sections stay empty, the blog teaser reads files.
-        _logger.warning("Could not read cached landing dashboard data: %s", type(exc).__name__)
-        cached_data, cache_ok = None, False
-    else:
-        cache_ok = True
+    # The generation is read before any query (benchmarks.home_cache). When it or the payload
+    # cannot be read, the cache is down for this request: build the PR 582 sections, run no
+    # activity query, do not write; the activity sections stay empty, the blog reads files.
+    cache_ok, generation = read_generation()
+    cached_data = None
+    if cache_ok:
+        cache_ok, cached_data = read_payload(generation)
     if cached_data:
         context.update(cached_data)
         return context
@@ -419,13 +413,11 @@ def landing_context(now=None):
         else:
             dashboard_data["blog_posts"] = blog_teaser()
         context.update(dashboard_data)
-        if cache_ok:
-            try:
-                cache.set(CACHE_KEY, dashboard_data, LANDING_CACHE_SECONDS)
-            except Exception as exc:
-                # Not cached: show no activity, so that an outage does not look like data.
-                _logger.warning("Could not cache landing dashboard data: %s", type(exc).__name__)
-                context.update(activity_stats=[], new_this_month={})
+        if cache_ok and not write_payload(generation, dashboard_data):
+            # Accepted limit (benchmarks.home_cache): the activity queries of this request
+            # ran; its page shows no activity sections, so that an outage does not look like
+            # data. The next request fails the generation read and runs no activity query.
+            context.update(activity_stats=[], new_this_month={})
     except DatabaseError as exc:
         _logger.warning("Could not build landing dashboard data: %s", type(exc).__name__)
         context["blog_posts"] = blog_teaser()

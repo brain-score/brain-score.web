@@ -9,6 +9,7 @@ from django.template.loader import render_to_string
 from django.test import SimpleTestCase, override_settings
 
 from benchmarks.public_names import public_display_name
+from benchmarks.tests.home_cache_fakes import FakeHomeCache
 from benchmarks.views.landing import PCA_BENCHMARKS, build_benchmark_space
 
 
@@ -204,17 +205,16 @@ class HomepageDataTests(SimpleTestCase):
     """The real landing_context() through GET /, with the ORM and the cache replaced."""
 
     def get_home(self, models):
-        with patch("benchmarks.views.landing.cache") as cache, \
+        with FakeHomeCache() as cache, \
                 patch("benchmarks.views.landing.current_public_models", return_value=_current(models)), \
                 patch("benchmarks.views.landing.build_activity", return_value={}), \
                 patch("benchmarks.views.landing.FinalModelContext") as model_context, \
                 patch("benchmarks.views.landing.FinalBenchmarkContext") as benchmark_context:
-            cache.get.return_value = None
             model_context.objects.filter.return_value.order_by.return_value = models
             benchmark_context.objects.filter.return_value.values_list.return_value = []
             benchmark_context.objects.filter.return_value.count.return_value = 0
             response = self.client.get("/")
-            self.cached = cache.set.call_args[0][1] if cache.set.called else None
+            self.cached = cache.written
         return response
 
     @override_settings(DEBUG=False)
@@ -277,17 +277,20 @@ class HomepageDataTests(SimpleTestCase):
         self.assertEqual(self.cached["leaderboard_models"][0]["initials"], "AD")
 
     def test_summaries_use_a_new_cache_key(self):
-        with patch("benchmarks.views.landing.cache") as cache, \
+        from benchmarks.home_cache import payload_key
+        self.assertEqual(payload_key("abc"), "landing_dashboard_data_v10:abc")
+        with patch("benchmarks.views.landing.read_generation", return_value=(True, "abc")), \
+                patch("benchmarks.views.landing.read_payload", return_value=(True, None)) as read, \
+                patch("benchmarks.views.landing.write_payload", return_value=True) as write, \
                 patch("benchmarks.views.landing.current_public_models", return_value={}), \
                 patch("benchmarks.views.landing.build_activity", return_value={}), \
                 patch("benchmarks.views.landing.FinalModelContext") as model_context, \
                 patch("benchmarks.views.landing.FinalBenchmarkContext"):
-            cache.get.return_value = None
             model_context.objects.filter.return_value.order_by.return_value = []
             from benchmarks.views.landing import landing_context
             landing_context()
-        self.assertEqual(cache.get.call_args[0][0], "landing_dashboard_data_v10")
-        self.assertEqual(cache.set.call_args[0][0], "landing_dashboard_data_v10")
+        self.assertEqual(read.call_args[0][0], "abc")
+        self.assertEqual(write.call_args[0][0], "abc")
 
 
 class BenchmarkTotalTests(SimpleTestCase):
@@ -306,10 +309,9 @@ class BenchmarkTotalTests(SimpleTestCase):
     def test_database_fallback_reports_zero(self):
         from django.db import DatabaseError
         from benchmarks.views.landing import landing_context
-        with patch("benchmarks.views.landing.cache") as cache, \
+        with FakeHomeCache(), \
                 patch("benchmarks.views.landing.current_public_models", return_value={}), \
                 patch("benchmarks.views.landing.FinalModelContext") as model_context:
-            cache.get.return_value = None
             model_context.objects.filter.side_effect = DatabaseError("unavailable")
             context = landing_context()
         self.assertEqual(context["benchmark_space"]["benchmark_total"], 0)

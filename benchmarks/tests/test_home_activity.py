@@ -8,11 +8,13 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.core.cache import cache
+from django.core.cache.backends.base import DEFAULT_TIMEOUT
+from django_redis.exceptions import ConnectionInterrupted
 from django.db import DatabaseError, connection
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from benchmarks.home_cache import LANDING_CACHE_KEY as CACHE_KEY
+from benchmarks import home_cache
 from benchmarks.models import (BenchmarkInstance, BenchmarkType, FinalModelContext, Model, Score,
                                Submission, User)
 from benchmarks.views import activity
@@ -23,6 +25,12 @@ from benchmarks.views.activity import (
 from benchmarks.views.landing import landing_context
 
 NOW = datetime(2031, 3, 18, 12, 0, tzinfo=timezone.utc)
+def _payload():
+    """The cached homepage payload of the current generation, or None."""
+    ok, generation = home_cache.read_generation()
+    return home_cache.read_payload(generation)[1] if ok else None
+
+
 LOCAL_CACHE = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
                            "LOCATION": "home-activity-tests"}}
 
@@ -272,7 +280,7 @@ def _user(name, host, **fields):
                                is_active=fields.pop("is_active", True), **fields)
 
 
-class ActivityDatabaseTests(TestCase):
+class ActivityRows(TestCase):
     """Own rows only (unique names, hosts and a "now" in 2031); counts are compared with a
     baseline, so real rows of a populated database do not change the result."""
 
@@ -312,6 +320,8 @@ class ActivityDatabaseTests(TestCase):
         with connection.cursor() as cursor:
             cursor.execute("SELECT refresh_all_materialized_views()")
 
+
+class ActivityDatabaseTests(ActivityRows):
     def test_models_first_submissions_and_institutions(self):
         baseline = count_institutions(activity.institution_hosts())
         new = _user("New Researcher", f"cs.u{self.tag}.edu")
@@ -365,7 +375,7 @@ class ActivityDatabaseTests(TestCase):
         # institution hosts
         with self.assertNumQueries(7):
             context = landing_context(NOW)
-        cached = cache.get(CACHE_KEY)
+        cached = _payload()
         self.assertIsNotNone(cached)
         for key in ("activity_stats", "new_this_month", "blog_posts"):
             self.assertIn(key, cached)
@@ -390,7 +400,7 @@ class ActivityDatabaseTests(TestCase):
         response = self.client.post("/profile/public-ajax/", content_type="application/json",
                                     data=json.dumps({"id": model.id, "public": False}))
         self.assertEqual(response.status_code, 200)
-        self.assertIsNone(cache.get(CACHE_KEY))  # the toggle deleted the entry
+        self.assertIsNone(_payload())  # the toggle started a new generation
 
         after = landing_context(NOW)  # cold build; the view still says public
         self.assertTrue(FinalModelContext.objects.get(model_id=model.id).public)
@@ -418,12 +428,57 @@ class ActivityDatabaseTests(TestCase):
         cache.clear()
 
     @override_settings(CACHES=LOCAL_CACHE)
-    def test_a_failed_cache_delete_keeps_the_toggle(self):
+    def test_a_changed_email_with_the_domain_as_name_is_never_shown(self):
+        user = _user("Domain Person", f"first{self.tag}.edu")
+        self._scored_model(user, NOW - timedelta(days=1))
+        self._refresh()
+        domain = f"second{self.tag}.org"
+        User.objects.filter(id=user.id).update(email=f"person-{self.tag}@{domain}", display_name=domain)
+        cache.clear()
+        context = landing_context(NOW)  # no view refresh: the view keeps the old email
+        self.assertNotIn(domain, repr(context))
+        self.assertNotIn(domain, repr(_payload()))
+        self.assertNotIn(domain, self.client.get("/").content.decode())
+        cache.clear()
+
+    @override_settings(CACHES=LOCAL_CACHE)
+    def test_an_old_cold_request_cannot_publish_after_an_invalidation(self):
+        owner = _user("Race Person", f"race{self.tag}.edu")
+        model = self._scored_model(owner, NOW - timedelta(days=1))
+        self._refresh()
+        cache.clear()
+        self.client.force_login(owner)
+        real_write = home_cache.write_payload
+        paused = []
+
+        def write_after_the_toggle(generation, payload):
+            if not paused:  # request A: paused just before its write
+                paused.append(generation)
+                landing_context(NOW)  # request B fills the cache
+                self.assertEqual(self.client.post(
+                    "/profile/public-ajax/", content_type="application/json",
+                    data=json.dumps({"id": model.id, "public": False})).status_code, 200)
+            return real_write(generation, payload)  # A writes its old result
+
+        with patch("benchmarks.views.landing.write_payload", side_effect=write_after_the_toggle):
+            request_a = landing_context(NOW)
+        self.assertIn(model.id, [summary["id"] for summary in request_a["recent_models"]])
+        self.assertIsNotNone(home_cache.read_payload(paused[0])[1])  # A wrote to the old key
+
+        after = landing_context(NOW)
+        self.assertNotIn(model.id, [summary["id"] for summary in after["recent_models"]])
+        self.assertNotIn("Race Person", repr(after))
+        self.assertNotIn("Race Person", self.client.get("/").content.decode())
+        cache.clear()
+
+    @override_settings(CACHES=LOCAL_CACHE)
+    def test_a_failed_invalidation_keeps_the_toggle(self):
         owner = _user("Delete Person", f"delete{self.tag}.edu")
         model = self._scored_model(owner, NOW - timedelta(days=1))
         self.client.force_login(owner)
-        with patch("benchmarks.home_cache.cache.delete", side_effect=RuntimeError("marker.invalid")), \
-                self.assertLogs("benchmarks.home_cache", level="WARNING") as logs:
+        broken = patch("benchmarks.home_cache._store")
+        with broken as store, self.assertLogs("benchmarks.home_cache", level="WARNING") as logs:
+            store.return_value.set.side_effect = RuntimeError("marker.invalid")
             response = self.client.post("/profile/public-ajax/", content_type="application/json",
                                         data=json.dumps({"id": model.id, "public": False}))
         self.assertEqual(response.status_code, 200)
@@ -432,12 +487,16 @@ class ActivityDatabaseTests(TestCase):
         self.assertNotIn("marker.invalid", "\n".join(logs.output))
 
     @override_settings(CACHES=LOCAL_CACHE)
-    def test_leaderboard_cache_refresh_deletes_the_homepage_entry(self):
+    def test_leaderboard_cache_refresh_starts_a_new_generation(self):
         from django.conf import settings
-        cache.set(CACHE_KEY, {"recent_models": []}, 60)
+        cache.clear()
+        generation = home_cache.read_generation()[1]
+        home_cache.write_payload(generation, {"recent_models": []})
         response = self.client.get(f"/refresh_cache/vision/?token={settings.CACHE_REFRESH_TOKEN}")
         self.assertEqual(response.status_code, 200)
-        self.assertIsNone(cache.get(CACHE_KEY))
+        self.assertNotEqual(home_cache.read_generation()[1], generation)
+        self.assertIsNone(_payload())
+        cache.clear()
 
     def test_database_failure_gives_empty_sections(self):
         with patch.object(activity.FinalModelContext.objects, "filter",
@@ -478,37 +537,115 @@ class EmptyHomepageTests(TestCase):
         self.assertIn("DatabaseError", "\n".join(logs.output))
         self.assertNotIn("marker.invalid", "\n".join(logs.output))
 
-    def test_cache_read_failure_runs_no_activity_query(self):
-        with patch("benchmarks.views.landing.cache") as broken, \
-                patch("benchmarks.views.landing.build_activity") as build, \
-                patch("benchmarks.views.landing.blog_teaser", return_value=[{"title": "T"}]), \
-                self.assertLogs("benchmarks.views.landing", level="WARNING") as logs:
-            broken.get.side_effect = RuntimeError("marker.invalid")
-            context = landing_context(NOW)
-            response = self.client.get("/")
-        build.assert_not_called()
-        broken.set.assert_not_called()
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(context["activity_stats"], [])
-        self.assertEqual(context["new_this_month"], {})
-        self.assertEqual(context["blog_posts"], [{"title": "T"}])
-        self.assertIn("RuntimeError", "\n".join(logs.output))
+
+
+def _redis_client(fail=()):
+    """Patches django_redis's DefaultClient with an in-memory store (no live Redis); the
+    methods named in ``fail`` raise ConnectionInterrupted, as the client does on a lost
+    connection. The RedisCache wrapper (IGNORE_EXCEPTIONS) would swallow these."""
+    store = {}
+
+    def interrupted():
+        try:
+            raise RuntimeError("marker.invalid")
+        except RuntimeError as cause:
+            raise ConnectionInterrupted(connection=None) from cause
+
+    def get(self, key, default=None, version=None, client=None):
+        if "get" in fail:
+            interrupted()
+        return store.get(key, default)
+
+    def set(self, key, value, timeout=DEFAULT_TIMEOUT, version=None, client=None, nx=False, xx=False):
+        if "set" in fail:
+            interrupted()
+        if nx and key in store:
+            return False
+        store[key] = value
+        return True
+
+    def add(self, key, value, timeout=DEFAULT_TIMEOUT, version=None, client=None):
+        if "add" in fail:
+            interrupted()
+        if key in store:
+            return False
+        store[key] = value
+        return True
+
+    def delete(self, key, version=None, prefix=None, client=None):
+        if "delete" in fail:
+            interrupted()
+        return int(store.pop(key, None) is not None)
+
+    return patch.multiple("django_redis.client.DefaultClient", get=get, set=set, add=add, delete=delete)
+
+
+REDIS_IGNORING = {"default": {
+    "BACKEND": "django_redis.cache.RedisCache", "LOCATION": "redis://127.0.0.1:6399/0",
+    "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient", "IGNORE_EXCEPTIONS": True}}}
+
+
+@override_settings(CACHES=REDIS_IGNORING)
+class RedisOutageTests(ActivityRows):
+    """The production backend policy: RedisCache with IGNORE_EXCEPTIONS, errors injected in
+    its client. Real SQL is counted; nothing is replaced in the homepage code."""
+
+    def _homepage_with_rows(self):
+        user = _user("Outage Person", f"outage{self.tag}.edu")
+        self._scored_model(user, NOW - timedelta(days=1))
+        self._refresh()
+
+    def _no_message(self, logs):
         self.assertNotIn("marker.invalid", "\n".join(logs.output))
 
-    def test_cache_write_failure_shows_no_activity(self):
-        filled = {"activity_stats": [{"value": 3, "label": "x", "link": None}],
-                  "new_this_month": {"title": "t", "total": 1}, "blog_posts": [{"title": "T"}]}
-        with patch("benchmarks.views.landing.cache") as broken, \
-                patch("benchmarks.views.landing.build_activity", return_value=filled), \
-                self.assertLogs("benchmarks.views.landing", level="WARNING") as logs:
-            broken.get.return_value = None
-            broken.set.side_effect = RuntimeError("marker.invalid")
-            context = landing_context(NOW)
+    def test_read_failure_runs_only_the_shared_queries(self):
+        self._homepage_with_rows()
+        with _redis_client(fail={"get", "add", "set"}), \
+                self.assertLogs("benchmarks.home_cache", level="WARNING") as logs:
+            # visibility, view rows, leaf ids, benchmark count: no activity query
+            with self.assertNumQueries(4):
+                context = landing_context(NOW)
             response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
-        self.assertNotIn("home-stats", response.content.decode())
         self.assertEqual(context["activity_stats"], [])
         self.assertEqual(context["new_this_month"], {})
-        self.assertEqual(context["blog_posts"], [{"title": "T"}])
-        self.assertIn("RuntimeError", "\n".join(logs.output))
-        self.assertNotIn("marker.invalid", "\n".join(logs.output))
+        self.assertTrue(context["blog_posts"])
+        self.assertTrue(context["recent_models"])
+        self.assertIn("ConnectionInterrupted", "\n".join(logs.output))
+        self._no_message(logs)
+
+    def test_write_only_failure_shows_no_activity(self):
+        self._homepage_with_rows()
+        with _redis_client(fail={"set"}), \
+                self.assertLogs("benchmarks.home_cache", level="WARNING") as logs:
+            # accepted limit: the activity queries of this request run
+            with self.assertNumQueries(7):
+                context = landing_context(NOW)
+        self.assertEqual(context["activity_stats"], [])
+        self.assertEqual(context["new_this_month"], {})
+        self.assertTrue(context["blog_posts"])
+        self.assertIn("write failed: ConnectionInterrupted", "\n".join(logs.output))
+        self._no_message(logs)
+
+    def test_working_backend_caches_the_payload(self):
+        self._homepage_with_rows()
+        with _redis_client():
+            with self.assertNumQueries(7):
+                landing_context(NOW)
+            with self.assertNumQueries(0):
+                context = landing_context(NOW)
+        self.assertEqual(context["new_this_month"]["contributors"], ["Outage Person"])
+
+    def test_invalidation_failure_is_logged_and_keeps_the_toggle(self):
+        owner = _user("Toggle Outage", f"toggleout{self.tag}.edu")
+        model = self._scored_model(owner, NOW - timedelta(days=1))
+        self.client.force_login(owner)
+        with _redis_client(fail={"set"}), \
+                self.assertLogs("benchmarks.home_cache", level="WARNING") as logs:
+            self.assertFalse(home_cache.invalidate_landing_cache())
+            response = self.client.post("/profile/public-ajax/", content_type="application/json",
+                                        data=json.dumps({"id": model.id, "public": False}))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Model.objects.get(id=model.id).public)
+        self.assertIn("invalidation failed: ConnectionInterrupted", "\n".join(logs.output))
+        self._no_message(logs)
