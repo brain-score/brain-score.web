@@ -59,17 +59,18 @@ def load_news():
     return entries
 
 
-def cache_page_for_public_only(timeout: int):
+def cache_page_for_public_only(timeout: int, key_prefix: Optional[str] = None):
     """
     Cache decorator that only caches public leaderboard requests.
     Profile views (user_view=true) bypass the cache entirely.
 
     Args:
         timeout: Cache timeout in seconds
+        key_prefix: Optional page-cache key prefix; change it to drop pages cached before
     """
     def decorator(view_func):
         # Gzip before caching so cache hits skip re-compressing the response.
-        cached_view = cache_page(timeout)(gzip_page(view_func))
+        cached_view = cache_page(timeout, key_prefix=key_prefix)(gzip_page(view_func))
 
         @wraps(view_func)
         def wrapper(request, *args, **kwargs):
