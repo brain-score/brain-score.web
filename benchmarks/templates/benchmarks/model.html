@@ -26,6 +26,7 @@
                 <span class="mc-hero-pill is-contributor">
                     <i class="fa-solid fa-user" aria-hidden="true"></i>
                     Contributed by <strong>{{ model|display_submitter:user|default:"" }}</strong>
+                    {% include "benchmarks/components/contributor-badges.html" with badges=submitter_badges %}
                 </span>
                 {# Paper #}
                 {% if model.reference_identifier %}

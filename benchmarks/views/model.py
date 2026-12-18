@@ -10,10 +10,12 @@ from django.template.defaulttags import register
 from .index import get_context, display_model, display_submitter, get_visibility
 from .leaderboard import get_ag_grid_context
 from .model_trends import load_and_build_score_trend, load_and_build_rank_trend
+from ..badges import badges_for_user
 from ..benchmark_metadata.filters import model_page_meta
 from ..models import FinalModelContext, ModelMetadataRelationship
 from ..model_metadata import repository as metadata_repository
 from ..model_metadata.name_architecture import architecture_for_name
+from ..public_names import public_display_name
 from ..utils import cache_page_for_anonymous
 from time import time
 _logger = logging.getLogger(__name__)
@@ -310,6 +312,19 @@ def _same_architecture(name, domain):
     return metadata_repository.same_architecture(name, domain, public_models, first_parents)
 
 
+def submitter_badges(model, user):
+    """Badges beside the "Contributed by" name of a public model page. An empty
+    list when the model is private, or when the name rule shows no name for the
+    submitter (benchmarks/public_names.py)."""
+    if not getattr(model, 'public', False) or get_visibility(model, user) != 'public':
+        return []
+    if public_display_name(display_submitter(model, user)) is None:
+        return []
+    owner = model.user
+    owner_id = owner.get('id') if isinstance(owner, dict) else getattr(owner, 'id', None)
+    return badges_for_user(owner_id)
+
+
 def build_model_card_metadata(model, domain='vision'):
     """Assemble the model-card metadata context.
 
@@ -554,6 +569,7 @@ def view(request, id: int, domain: str):
             'visibility': visibility,
             'model_name': display_model(model_obj, user),
             'submitter_name': display_submitter(model_obj, user),
+            'submitter_badges': submitter_badges(model, user),
             'visual_degrees': model.visual_degrees,
             'layers': getattr(model, 'layers', None),
             'benchmark_lookup': benchmark_lookup,
