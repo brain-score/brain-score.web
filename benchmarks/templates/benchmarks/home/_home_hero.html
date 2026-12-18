@@ -24,6 +24,6 @@ The motion script loads only while a direction is active (site_design_active).{%
         <source srcset="{% static 'benchmarks/img/head_art_1.webp' %}" type="image/webp">
         <img src="{% static 'benchmarks/img/head_art_1.png' %}" alt="" decoding="async" fetchpriority="high">
     </picture>
-    {% if site_design == "editorial" %}{% include "benchmarks/home/hero/_editorial.html" %}{% elif site_design == "lab" %}{% include "benchmarks/home/hero/_lab.html" %}{% endif %}
+    {% if site_design == "lab" %}{% include "benchmarks/home/hero/_lab.html" %}{% endif %}
 </header>
 {% if site_design_active %}<script defer src="{% static 'benchmarks/js/home-motion.js' %}"></script>{% endif %}

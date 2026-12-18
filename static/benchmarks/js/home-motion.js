@@ -51,7 +51,49 @@
         window.requestAnimationFrame(step);
     }
 
+    // Direction lab: the mode button of the top bar. The inline script of landing_page.html
+    // puts the mode on <html data-mode> before the first paint (stored choice, then the system
+    // setting). A click changes the mode and stores the choice; with no stored choice the mode
+    // follows a change of the system setting.
+    var MODE_KEY = 'brainscore-lab-mode';
+
+    function storedMode() {
+        try {
+            var mode = window.localStorage.getItem(MODE_KEY);
+            return mode === 'dark' || mode === 'light' ? mode : null;
+        } catch (error) {
+            return null;
+        }
+    }
+
+    function modeButton() {
+        var root = document.documentElement;
+        var button = document.querySelector('.landing-mode-toggle');
+        if (!button || !root.hasAttribute('data-mode')) { return; }
+
+        function show(mode) {
+            root.setAttribute('data-mode', mode);
+            var label = mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+            button.setAttribute('aria-label', label);
+            button.setAttribute('title', label);
+        }
+        show(root.getAttribute('data-mode') === 'dark' ? 'dark' : 'light');
+        button.hidden = false;
+        button.addEventListener('click', function () {
+            var mode = root.getAttribute('data-mode') === 'dark' ? 'light' : 'dark';
+            try { window.localStorage.setItem(MODE_KEY, mode); } catch (error) { /* the choice lasts for this page only */ }
+            show(mode);
+        });
+        var system = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+        if (system && system.addEventListener) {
+            system.addEventListener('change', function (event) {
+                if (!storedMode()) { show(event.matches ? 'dark' : 'light'); }
+            });
+        }
+    }
+
     function start() {
+        modeButton();
         var frame = document.querySelector('.landing-frame');
         if (!frame) { return; }
         var sections = Array.prototype.filter.call(frame.children, function (child) {

@@ -1,10 +1,15 @@
-// Direction "lab": a dark blue-green stage for the opening, the bridge from model to brain
-// as its graphic, and translucent cards on a cool surface below.
-// Motion: signals travel from the network (models, blue) to the head art (brain, green),
-// and the gradient of the stage shifts slowly. Both stop while the stage is off screen.
+// Direction "lab": glass cards on a calm blue-green surface, in a dark and a light mode, and a
+// hero graphic that shows what Brain-Score does: one stimulus goes to a model and to a brain,
+// the model predicts the activity of the brain, and the two patterns are compared.
+// Mode: <html data-mode="dark|light">, set before the first paint by the inline script of
+// landing_page.html (stored choice, then the system setting) and changed by the button of the
+// top bar (home-motion.js). The mode covers the homepage, top bar and footer included; the
+// shell pages keep the light look. Without script the system setting selects the mode.
+// Motion: the glow behind the hero shifts slowly, and the hero graphic (designs/_lab_hero.sass)
+// plays its loop. Both stop while the hero is off screen.
 // How a direction is built: see designs/_dashboard.sass.
 
-// Part 1 of 2: tokens.
+// Part 1 of 3: tokens of the direction. They are also the tokens of the light mode.
 [data-design="lab"]
   // green text and green controls on a light surface: the darker step keeps 4.5:1
   --c-green-32: var(--c-green-26)
@@ -33,7 +38,8 @@
   --shadow-3: 0 18px 44px rgba(8, 59, 66, 0.1)
   --shadow-4: 0 18px 44px rgba(8, 59, 66, 0.12)
   --surface-dashboard: radial-gradient(circle at 10% 0%, var(--c-sky-57-a12), transparent 34rem), radial-gradient(circle at 90% 30%, var(--c-green-52-a16), transparent 32rem), linear-gradient(180deg, var(--c-gray-95d) 0%, var(--c-gray-94) 100%)
-  --surface-dashboard-intro: linear-gradient(90deg, var(--c-teal-8) 0%, var(--c-teal-15) 30%, var(--c-teal-19b) 55%, var(--c-teal-15) 80%, var(--c-teal-8) 100%)
+  // the slow glow behind the hero
+  --surface-dashboard-intro: radial-gradient(ellipse at 50% 50%, var(--c-green-52-a16), transparent 58%)
   --surface-button: linear-gradient(105deg, var(--c-green-27), var(--c-sky-28))
   --surface-button-hover: linear-gradient(105deg, var(--c-green-24), var(--c-sky-27c))
   --surface-footer: linear-gradient(90deg, var(--c-teal-8), var(--c-teal-19b))
@@ -46,8 +52,116 @@
   --shell-card-border: var(--c-white-a90)
   --shell-card-filter: blur(14px) saturate(1.25)
   --focus-ring: var(--c-sky-28)
+  // a top bar link under the pointer keeps 4.5:1 on the light bar
+  --c-sky-link: var(--c-sky-28)
 
-// Part 2 of 2: layout, graphic and motion.
+// Part 2 of 3: tokens of the dark mode. They apply to the homepage only (top bar and page),
+// so a shell page keeps the light look. Text and line tokens take their light values and
+// surface tokens their translucent ones, so every part of the page (also a part that a
+// content job adds) reads on the dark surface.
+@mixin lab-dark
+  color-scheme: dark
+  // text
+  --c-ink-gray4: var(--c-white)
+  --c-sky-19: var(--c-white)
+  --c-sky-21: var(--c-white)
+  --c-sky-34: var(--c-gray-87)
+  --c-sky-41: var(--c-gray-87)
+  --c-sky-38: var(--c-teal-77)
+  --c-sky-44: var(--c-teal-77)
+  --c-sky-45: var(--c-teal-77)
+  --c-sky-46: var(--c-teal-77)
+  --c-sky-49: var(--c-teal-77)
+  --c-sky-51: var(--c-teal-77)
+  --c-sky-53: var(--c-teal-77)
+  --c-sky-53b: var(--c-teal-77)
+  --c-sky-53c: var(--c-teal-77)
+  --c-sky-53d: var(--c-teal-77)
+  --c-sky-54: var(--c-teal-77)
+  --c-sky-56: var(--c-teal-77)
+  --c-gray-45: var(--c-teal-77)
+  --c-gray-52: var(--c-teal-77)
+  --c-gray-53: var(--c-teal-77)
+  --c-gray-54: var(--c-teal-77)
+  --c-teal-39: var(--c-teal-77)
+  // links and the blue and green accents
+  --c-sky-link: var(--c-sky-78)
+  --c-sky-28: var(--c-teal-83)
+  --c-sky-32: var(--c-white)
+  --c-sky-34b: var(--c-sky-78)
+  --c-sky-35: var(--c-sky-78)
+  --c-sky-35b: var(--c-sky-78)
+  --c-sky-39: var(--c-sky-78)
+  --c-green-26: var(--c-green-73)
+  --c-green-32: var(--c-green-70)
+  --c-blue-45: var(--c-blue-80)
+  --c-violet-43: var(--c-violet-82)
+  // lines
+  --c-sky-11-a08: var(--c-white-a10)
+  --c-sky-83: var(--c-white-a20)
+  --c-gray-71: var(--c-white-a35)
+  --c-gray-75: var(--c-white-a35)
+  --c-gray-83: var(--c-white-a20)
+  --c-gray-84: var(--c-white-a20)
+  --c-gray-84-a88: var(--c-white-a20)
+  --c-gray-85: var(--c-white-a20)
+  --c-gray-87b: var(--c-white-a10)
+  --c-gray-89: var(--c-white-a15)
+  --c-gray-90: var(--c-white-a12)
+  --c-gray-91: var(--c-white-a12)
+  --c-gray-91c: var(--c-white-a12)
+  // surfaces of small parts: cards inside a card, chips, hover states
+  --c-gray-86: var(--c-white-a20)
+  --c-gray-91b: var(--c-white-a20)
+  --c-gray-93: var(--c-white-a12)
+  --c-gray-94: var(--c-green-70-a16)
+  --c-gray-94b: var(--c-sky-57-a12)
+  --c-gray-95: var(--c-white-a12)
+  --c-gray-95b: var(--c-white-a12)
+  --c-gray-95c: var(--c-white-a10)
+  --c-gray-95d: var(--c-white-a10)
+  --c-gray-96: var(--c-white-a08)
+  --c-gray-96b: var(--c-white-a12)
+  --c-gray-96c: var(--c-white-a07)
+  --c-gray-97: var(--c-white-a07)
+  --c-gray-98: var(--c-white-a07)
+  --c-white-a74: var(--c-white-a08)
+  --c-white-a88: var(--c-teal-8-a88)
+  --c-white-a94: var(--c-white-a07)
+  --c-white-a97: var(--c-teal-15)
+  --shadow-3: none
+  --shadow-4: none
+  // surfaces
+  --surface-dashboard: radial-gradient(circle at 10% 0%, var(--c-sky-57-a12), transparent 34rem), radial-gradient(circle at 92% 14%, var(--c-green-52-a10), transparent 32rem), radial-gradient(circle at 14% 56%, var(--c-sky-57-a07), transparent 36rem), linear-gradient(180deg, var(--c-teal-8) 0%, var(--c-teal-11b) 52%, var(--c-teal-8) 100%)
+  --surface-dashboard-intro: radial-gradient(ellipse at 50% 50%, var(--c-sky-57-a12), transparent 58%)
+  --surface-onboarding: linear-gradient(150deg, var(--c-green-70-a16), var(--c-white-a07))
+  --surface-space: radial-gradient(circle at 48% 42%, var(--c-green-52-a09), transparent 34%), radial-gradient(circle at 58% 58%, var(--c-sky-57-a08), transparent 42%), var(--c-teal-8-a45)
+  --surface-space-is-2d: linear-gradient(var(--c-white-a07) 1px, transparent 1px), linear-gradient(90deg, var(--c-white-a07) 1px, transparent 1px), var(--c-teal-8-a45)
+  --surface-button: linear-gradient(105deg, var(--c-green-64), var(--c-sky-78))
+  --surface-button-hover: linear-gradient(105deg, var(--c-green-73), var(--c-teal-83))
+  --surface-nav: var(--c-teal-8-a72)
+  --surface-nav-menu: var(--c-teal-8)
+  --surface-raised: var(--c-white-a10)
+  --button-ink: var(--c-green-12)
+  --shell-card-surface: var(--c-white-a07)
+  --shell-card-border: var(--c-white-a12)
+  --shell-card-filter: blur(12px)
+  --focus-ring: var(--c-sky-78)
+
+[data-design="lab"][data-mode="dark"]
+  // the page behind the homepage, visible when the window scrolls past an end
+  background-color: var(--c-teal-8)
+
+  .landing-nav, .landing-dashboard
+    @include lab-dark
+
+// no script: the system setting selects the mode
+@media (prefers-color-scheme: dark)
+  [data-design="lab"]:not([data-mode])
+    .landing-nav, .landing-dashboard
+      @include lab-dark
+
+// Part 3 of 3: layout and motion, the same in both modes. The hero graphic is in designs/_lab_hero.sass.
 [data-design="lab"]
   // ---------- focus ----------
   .landing-dashboard, .landing-nav, .app-shell-page .banner, .app-shell-page .left-sidebar
@@ -58,87 +172,80 @@
   .landing-participate, .landing-footer, .app-shell-page .left-sidebar
     --focus-ring: var(--c-sky-78)
 
-  // ---------- the stage: hero and opening row on one dark surface ----------
-  // Inside the stage the text and line tokens take their light values, so every part of
-  // the opening (also a part that a content job adds) reads on the dark surface.
-  // The quotes strip, when it has quotes, lies between the two and is part of the stage.
-  .landing-dashboard__intro, .landing-opening, .home-quotes
-    --c-ink-gray4: var(--c-white)
-    --c-green-32: var(--c-green-70)
-    --c-sky-19: var(--c-white)
-    --c-sky-34: var(--c-gray-87)
-    --c-sky-34b: var(--c-sky-78)
-    --c-sky-35: var(--c-sky-78)
-    --c-sky-39: var(--c-sky-78)
-    --c-sky-41: var(--c-gray-87)
-    --c-sky-49: var(--c-teal-77)
-    --c-sky-54: var(--c-teal-77)
-    --c-sky-56: var(--c-teal-77)
-    --c-gray-53: var(--c-teal-77)
-    --c-gray-89: var(--c-white-a15)
-    --c-gray-91: var(--c-white-a12)
-    --c-gray-91c: var(--c-white-a12)
-    --c-gray-96: var(--c-white-a08)
-    --c-gray-98: var(--c-white-a07)
-    --c-gray-95c: var(--c-white-a10)
-    --c-sky-83: var(--c-white-a20)
-    --c-white-a94: var(--c-white-a07)
-    --focus-ring: var(--c-sky-78)
-    --surface-onboarding: linear-gradient(150deg, var(--c-green-70-a16), var(--c-white-a07))
-    color: var(--c-white)
-    background: var(--surface-dashboard-intro)
-    background-size: 220% 100%
-    animation: lab-shift var(--motion-ambient) ease-in-out infinite alternate
+  // ---------- top bar ----------
+  .landing-nav
+    background: var(--surface-nav)
+    backdrop-filter: blur(14px)
 
+    .navbar-burger
+      color: var(--c-ink-gray4)
+
+  .landing-mode-toggle
+    display: inline-flex
+    flex: 0 0 auto
+    align-items: center
+    align-self: center
+    justify-content: center
+    width: 34px
+    height: 34px
+    margin-left: var(--sp-11)
+    padding: 0
+    cursor: pointer
+    border: var(--bw-1) solid var(--c-gray-75)
+    border-radius: var(--radius-round)
+    background: var(--surface-raised)
+    color: var(--c-ink-gray4)
+    transition: border-color var(--motion-2) ease, color var(--motion-2) ease
+
+    &[hidden]
+      display: none
+
+    &:hover
+      border-color: var(--c-sky-34b)
+      color: var(--c-sky-34b)
+
+  .landing-mode-toggle__icon
+    width: 17px
+    height: 17px
+    fill: none
+    stroke: currentColor
+    stroke-width: 1.8
+    stroke-linecap: round
+    stroke-linejoin: round
+
+  // the button shows the mode that a click gives
+  .landing-mode-toggle__icon--light
+    display: none
+
+  &[data-mode="dark"]
+    .landing-mode-toggle__icon--dark
+      display: none
+
+    .landing-mode-toggle__icon--light
+      display: block
+
+  // ---------- the opening: hero and opening row sit on the page surface ----------
   .landing-dashboard__intro
     grid-template-columns: minmax(0, 1fr) minmax(0, 0.94fr)
     min-height: 0
-    margin-bottom: 0
     border: 0
-    border-radius: var(--radius-12) var(--radius-12) 0 0
+    background-repeat: no-repeat
+    background-size: 150% 150%
     box-shadow: none
+    animation: lab-shift var(--motion-ambient) ease-in-out infinite alternate
 
     &::after
       display: none
 
-  .home-quotes
-    padding: var(--frame-gap) var(--frame-gap) var(--sp-9)
-
-  .home-quotes__card
-    border-right-color: var(--c-white-a15)
-    border-bottom-color: var(--c-white-a15)
-    border-left-color: var(--c-white-a15)
-    background: var(--c-white-a07)
-    box-shadow: none
+  .landing-onboarding
+    border: var(--bw-1) solid var(--c-white-a15)
     backdrop-filter: blur(12px)
-
-  .home-quotes__button
-    border-color: var(--c-white-a20)
-    background: var(--c-white-a10)
-    box-shadow: none
-
-    &:hover
-      border-color: var(--c-sky-78)
-      color: var(--c-white)
-
-  .landing-opening
-    margin-bottom: var(--frame-gap)
-    padding: var(--frame-gap)
-    border-radius: 0 0 var(--radius-12) var(--radius-12)
-
-  .landing-activity, .landing-onboarding
-    border: 1px solid var(--c-white-a15)
-    box-shadow: none
-    backdrop-filter: blur(12px)
-
-  .landing-activity::before
-    opacity: 0.7
 
   .landing-hero__copy
     grid-column: 1
     grid-row: 1
 
-  // the head art and the graphic share one box, so the signals end on the head at each size
+  // the head art and the graphic share one box, so the dot map lies on the head at each size
   .landing-hero__art, .landing-hero__graphic
     position: relative
     grid-column: 2
@@ -162,81 +269,69 @@
       opacity: 0.9
       mask-image: linear-gradient(180deg, black 62%, transparent 100%)
 
+  .landing-hero__graphic
+    z-index: 2
+
   .landing-hero__graphic svg
     display: block
     width: 100%
     height: 100%
 
-  .hero-stop--model
-    stop-color: var(--brand-blue)
-
-  .hero-stop--brain
-    stop-color: var(--brand-green)
-
-  .hero-wire
-    fill: none
-    stroke: var(--c-white-a15)
-    stroke-width: 1
-
-  .hero-bridge
-    fill: none
-    stroke: url(#hero-lab-signal)
-    stroke-width: 2
-    opacity: 0.8
-
-  .hero-node--model
-    fill: var(--c-teal-15)
-    stroke: var(--brand-blue)
-    stroke-width: 2.5
-
-  .hero-node--brain
-    fill: var(--c-white)
-    stroke: var(--c-green-32)
-    stroke-width: 3
-    transform-box: fill-box
-    transform-origin: center
-    animation: lab-arrive var(--motion-pulse) ease-out infinite backwards
-
-  .hero-pulse
-    fill: none
-    stroke-width: 5
-    stroke-linecap: round
-    stroke-dasharray: 4 96
-    stroke-dashoffset: 5
-
-    &.hero-pulse--model
-      stroke: var(--c-sky-78)
-      animation: lab-pulse-model var(--motion-pulse) linear infinite backwards
-
-    &.hero-pulse--bridge
-      stroke: url(#hero-lab-signal)
-      animation: lab-pulse-bridge var(--motion-pulse) linear infinite backwards
-
-  @for $i from 0 through 5
-    .hero-step-#{$i}
-      animation-delay: calc(var(--motion-pulse) / 6 * #{$i})
-
-  // ---------- below the stage: translucent cards ----------
+  // ---------- glass cards ----------
   .landing-panel, .landing-compare-card
-    border-color: var(--c-white-a90)
-    background: var(--c-white-a74)
-    backdrop-filter: blur(14px) saturate(1.25)
+    border-color: var(--shell-card-border)
+    background: var(--shell-card-surface)
+    backdrop-filter: var(--shell-card-filter)
 
   // the cards of the new items and of the blog teaser keep their coloured top edge
   .home-new .home-new__card, .home-blog .home-blog__post
-    border-right-color: var(--c-white-a90)
-    border-bottom-color: var(--c-white-a90)
-    border-left-color: var(--c-white-a90)
-    background: var(--c-white-a74)
-    backdrop-filter: blur(14px) saturate(1.25)
+    border-right-color: var(--shell-card-border)
+    border-bottom-color: var(--shell-card-border)
+    border-left-color: var(--shell-card-border)
+    background: var(--shell-card-surface)
+    backdrop-filter: var(--shell-card-filter)
 
   .home-blog .home-blog__post
-    border-top-color: var(--c-white-a90)
+    border-top-color: var(--shell-card-border)
 
-  .landing-opening .landing-panel
-    border-color: var(--c-white-a15)
-    background: var(--c-white-a07)
-    backdrop-filter: blur(12px)
+  // the quotes strip, when it has quotes: glass cards with their green top edge
+  .home-quotes__card
+    border-right-color: var(--shell-card-border)
+    border-bottom-color: var(--shell-card-border)
+    border-left-color: var(--shell-card-border)
+    background: var(--shell-card-surface)
+    backdrop-filter: var(--shell-card-filter)
+
+  .home-quotes__button
+    border-color: var(--c-gray-75)
+    background: var(--surface-raised)
+    box-shadow: none
+
+  .home-quotes__list:focus-visible
+    outline-color: var(--focus-ring)
+
+  // ---------- controls and dark panels, by token in both modes ----------
+  .landing-button.button:not(.landing-button--outline)
+    color: var(--button-ink)
+
+    &:hover, &:focus
+      color: var(--button-ink)
+
+  // the button of the dark onboarding card is light in both modes
+  .landing-onboarding .landing-button.button
+    color: var(--c-green-12)
+
+  .landing-space-toggle button[aria-pressed="true"], .landing-icon-button
+    background: var(--surface-raised)
+
+  .landing-space__point
+    stroke: var(--surface-raised)
+
+  .landing-participate, .landing-footer
+    border: var(--bw-1) solid var(--c-white-a12)
+
+  .landing-footer
+    border-bottom: 0
 
   // ---------- phone: text first, the graphic as a strip under it ----------
   @media (max-width: 1023px)
@@ -246,17 +341,23 @@
     .landing-hero__copy
       padding-left: 6%
 
+    .landing-nav .navbar-menu
+      background: var(--surface-nav-menu)
+
+    // the logo stays inside the bar: under it lies text, not the hero art of the default look
+    .landing-nav .navbar-item img
+      max-height: 36px
+
+    // the mode button stays in the bar, beside the menu button
+    .landing-mode-toggle
+      position: absolute
+      top: 9px
+      right: 3.5rem
+
   @media (max-width: 760px)
     .landing-dashboard__intro
       grid-template-columns: minmax(0, 1fr)
-      border-radius: var(--radius-10) var(--radius-10) 0 0
-
-    .landing-opening
-      padding: var(--sp-14)
-      border-radius: 0 0 var(--radius-10) var(--radius-10)
-
-    .home-quotes
-      padding: var(--sp-14) var(--sp-14) 0
+      border-radius: var(--radius-10)
 
     .landing-hero__copy
       padding: var(--sp-25) 6% 0
@@ -281,7 +382,7 @@
       grid-column: 1
       grid-row: 2
       width: auto
-      height: 118px
+      height: 170px
 
 // Off screen: every endless animation of the stage stops (home-motion.js sets the class on
 // the hero, the quotes strip and the opening row). This rule is the last animation rule of
@@ -290,40 +391,14 @@
   .is-offscreen, .is-offscreen *
     animation-play-state: paused
 
-// Reduced motion: no loop. The signals rest at the middle of the bridge.
+// Reduced motion: no loop.
 @media (prefers-reduced-motion: reduce)
   [data-design="lab"]
-    .landing-dashboard__intro, .landing-opening, .home-quotes, .hero-node--brain, .hero-pulse
+    .landing-dashboard__intro
       animation: none
-
-    .hero-pulse--model
-      stroke-dashoffset: -60
-
-    .hero-pulse--bridge
-      stroke-dashoffset: -52
 
 @keyframes lab-shift
   from
-    background-position: 0% 0
+    background-position: 0% 40%
   to
-    background-position: 100% 0
-
-@keyframes lab-pulse-model
-  0%
-    stroke-dashoffset: 5
-  42%, 100%
-    stroke-dashoffset: -100
-
-@keyframes lab-pulse-bridge
-  0%, 38%
-    stroke-dashoffset: 5
-  92%, 100%
-    stroke-dashoffset: -100
-
-@keyframes lab-arrive
-  0%, 86%
-    transform: scale(1)
-  93%
-    transform: scale(1.7)
-  100%
-    transform: scale(1)
+    background-position: 100% 60%
