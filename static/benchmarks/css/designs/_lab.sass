@@ -294,6 +294,22 @@
   .home-blog .home-blog__post
     border-top-color: var(--shell-card-border)
 
+  // the quotes strip, when it has quotes: glass cards with their green top edge
+  .home-quotes__card
+    border-right-color: var(--shell-card-border)
+    border-bottom-color: var(--shell-card-border)
+    border-left-color: var(--shell-card-border)
+    background: var(--shell-card-surface)
+    backdrop-filter: var(--shell-card-filter)
+
+  .home-quotes__button
+    border-color: var(--c-gray-75)
+    background: var(--surface-raised)
+    box-shadow: none
+
+  .home-quotes__list:focus-visible
+    outline-color: var(--focus-ring)
+
   // ---------- controls and dark panels, by token in both modes ----------
   .landing-button.button:not(.landing-button--outline)
     color: var(--button-ink)
@@ -365,7 +381,7 @@
       height: 170px
 
 // Off screen: every endless animation of the stage stops (home-motion.js sets the class on
-// the hero and the opening row). This rule is the last animation rule of
+// the hero, the quotes strip and the opening row). This rule is the last animation rule of
 // the direction and outranks the animation shorthands above, which reset the play state.
 [data-design="lab"] .landing-dashboard .landing-frame
   .is-offscreen, .is-offscreen *
