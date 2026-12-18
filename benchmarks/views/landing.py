@@ -27,7 +27,8 @@ _home_new_this_month    optional. new_this_month: dict(title: str ("New in the l
                             the header link "View all N new models" ("... benchmarks")
                             when more exist than are shown;
                             contributors: list[str] (first-time submitters, one line under
-                            the cards), contributors_hidden: int (0 when no name is shown),
+                            the cards), contributors_hidden: int (first-time submitters
+                            without a public name: "+N more", or the count alone),
                             total: int), or {} when empty
 _home_map               benchmark_space: dict(points: list[dict], variance: list[float],
                             benchmarks: list[str], benchmark_total: int, 0 when the leaf

@@ -188,8 +188,9 @@ def new_this_month(models, benchmarks, firsts, now, feed_ids=frozenset()):
 
     First-time submitters (earliest submission inside the window, at least one public model
     in it, not the service account) form one line under the cards. A submitter whose name
-    may not be shown counts in ``contributors_hidden`` ("+N more"); the line shows only
-    when at least one name may be shown, so hidden submitters alone do not make a section.
+    may not be shown counts in ``contributors_hidden``: "+N more" after the names, or the
+    count alone ("1 new submitter") when no name may be shown. The section renders when
+    this line is its only content.
     """
     since = now - WINDOW
     models = [model for model in models if _in_window(model["timestamp"], since, now)]
@@ -208,8 +209,6 @@ def new_this_month(models, benchmarks, firsts, now, feed_ids=frozenset()):
             names.append(model["submitter"])
         else:
             hidden += 1
-    if not names:
-        hidden = 0
 
     items = (new_benchmarks[:NEW_ITEMS_SHOWN]
              + [_model_item(model) for model in shown_models[:NEW_ITEMS_SHOWN]])

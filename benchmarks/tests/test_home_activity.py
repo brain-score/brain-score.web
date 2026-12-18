@@ -226,14 +226,24 @@ class NewInThirtyDaysTests(SimpleTestCase):
         self.assertEqual(section["contributors"], ["New Person", "Edge Person"])
         self.assertEqual(section["contributors_hidden"], 2)
 
-    def test_hidden_submitters_alone_make_no_line_and_no_section(self):
+    def test_hidden_submitters_alone_keep_their_count(self):
         models = [_model(1, NOW, submitter_id=13, submitter=None)]
-        section = new_this_month(models, [], {13: NOW}, NOW, feed_ids={1})
-        self.assertEqual(section, {})
         section = new_this_month(models, [], {13: NOW}, NOW)
         self.assertEqual(section["contributors"], [])
-        self.assertEqual(section["contributors_hidden"], 0)
+        self.assertEqual(section["contributors_hidden"], 1)
+        self.assertEqual(section["total"], 2)
+
+    def test_a_hidden_submitter_whose_model_is_in_the_feed_makes_a_section(self):
+        models = [_model(1, NOW, submitter_id=13, submitter=None)]
+        section = new_this_month(models, [], {13: NOW}, NOW, feed_ids={1})
+        self.assertEqual(section["items"], [])
+        self.assertEqual(section["contributors"], [])
+        self.assertEqual(section["contributors_hidden"], 1)
         self.assertEqual(section["total"], 1)
+        html = render_to_string("benchmarks/home/_home_new_this_month.html", {"new_this_month": section})
+        self.assertIn("New in the last 30 days", html)
+        self.assertNotIn("home-new__grid", html)
+        self.assertIn("1 new submitter<", html)
 
     def test_a_named_first_time_submitter_alone_makes_a_section(self):
         models = [_model(1, NOW, submitter_id=11, submitter="New Person")]
@@ -328,12 +338,18 @@ class ActivityPartialTests(SimpleTestCase):
         self.assertEqual(html.count('<li class="home-new__card'), 4)
         self.assertNotIn("new benchmarks", html)
 
-    def test_only_hidden_submitters_show_no_line(self):
+    def test_only_hidden_submitters(self):
         section = new_this_month([_model(1, NOW, submitter_id=12, submitter=None)], [], {12: NOW}, NOW)
         html = render_to_string("benchmarks/home/_home_new_this_month.html", {"new_this_month": section})
-        self.assertIn("home-new__card--model", html)
-        self.assertNotIn("First-time submitters", html)
+        self.assertIn("1 new submitter<", html)
         self.assertNotIn(" more<", html)
+
+    def test_two_hidden_submitters_use_the_plural(self):
+        section = new_this_month([_model(1, NOW, submitter_id=12, submitter=None),
+                                  _model(2, NOW, submitter_id=13, submitter=None)],
+                                 [], {12: NOW, 13: NOW}, NOW)
+        html = render_to_string("benchmarks/home/_home_new_this_month.html", {"new_this_month": section})
+        self.assertIn("2 new submitters<", html)
 
     def test_benchmark_without_link_or_domain(self):
         section = new_this_month([], [_news(date(2031, 3, 2), text="Plain text", slug=None)], {}, NOW)

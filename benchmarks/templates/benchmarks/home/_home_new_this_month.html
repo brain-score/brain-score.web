@@ -27,10 +27,10 @@
         {% endfor %}
     </ul>
     {% endif %}
-    {% if new_this_month.contributors %}
+    {% if new_this_month.contributors or new_this_month.contributors_hidden %}
     <p class="home-new__contributors">
         <span class="home-new__contributors-label">First-time submitters:</span>
-        {% for name in new_this_month.contributors %}<span class="home-new__person">{{ name }}</span>{% if not forloop.last or new_this_month.contributors_hidden %}, {% endif %}{% endfor %}{% if new_this_month.contributors_hidden %}<span class="home-new__person home-new__person--more">+{{ new_this_month.contributors_hidden }} more</span>{% endif %}
+        {% for name in new_this_month.contributors %}<span class="home-new__person">{{ name }}</span>{% if not forloop.last or new_this_month.contributors_hidden %}, {% endif %}{% endfor %}{% if new_this_month.contributors_hidden %}<span class="home-new__person home-new__person--more">{% if new_this_month.contributors %}+{{ new_this_month.contributors_hidden }} more{% else %}{{ new_this_month.contributors_hidden }} new submitter{{ new_this_month.contributors_hidden|pluralize }}{% endif %}</span>{% endif %}
     </p>
     {% endif %}
 </section>
