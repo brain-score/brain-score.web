@@ -1,5 +1,6 @@
 {% comment %}Hero: wordmark, summary and the model-to-brain bridge. No context keys. Contract: benchmarks/views/landing.py.
-A design direction may lay one graphic (home/hero/_<name>.html) over the head art; site_design names the direction.{% endcomment %}
+A design direction may lay one graphic (home/hero/_<name>.html) over the head art; site_design names the direction.
+The motion script loads only while a direction is active (site_design_active).{% endcomment %}
 {% load static %}
 <header class="landing-dashboard__intro">
     <div class="landing-hero__copy">
@@ -25,4 +26,4 @@ A design direction may lay one graphic (home/hero/_<name>.html) over the head ar
     </picture>
     {% if site_design == "editorial" %}{% include "benchmarks/home/hero/_editorial.html" %}{% elif site_design == "lab" %}{% include "benchmarks/home/hero/_lab.html" %}{% endif %}
 </header>
-<script defer src="{% static 'benchmarks/js/home-motion.js' %}"></script>
+{% if site_design_active %}<script defer src="{% static 'benchmarks/js/home-motion.js' %}"></script>{% endif %}

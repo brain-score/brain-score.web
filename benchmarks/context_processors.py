@@ -45,12 +45,15 @@ def benchmark_tutorials(request):
 # (templates/benchmarks/home/hero/_<name>.html, included by home/_home_hero.html). Add a
 # name here only when its stylesheet exists.
 DESIGNS = ("dashboard", "editorial", "lab")
-DEFAULT_DESIGN = "dashboard"
+# The value of data-design when no direction is active. It is not a direction: no skin
+# selector matches it, so the page is the default look and loads no direction script.
+DEFAULT_DESIGN = "default"
 
 
 def design_name(request):
-    """The direction for this request: ``?design=<name>`` counts only when
-    settings.DEBUG or settings.HOME_DESIGN_SWITCH is true; unknown names fall back."""
+    """The direction for this request. A direction is active only when settings.DEBUG or
+    settings.HOME_DESIGN_SWITCH is true and ``?design=<name>`` names one of DESIGNS; in
+    every other case (production, no parameter, unknown name) this is DEFAULT_DESIGN."""
     from django.conf import settings
 
     choice = request.GET.get("design") if request is not None else None
@@ -61,4 +64,5 @@ def design_name(request):
 
 
 def site_design(request):
-    return {"site_design": design_name(request)}
+    name = design_name(request)
+    return {"site_design": name, "site_design_active": name != DEFAULT_DESIGN}

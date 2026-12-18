@@ -6,8 +6,8 @@
 //
 // A design direction is one block of overrides scoped by [data-design="<name>"] (the
 // <html> element carries it; benchmarks.context_processors.site_design) plus an optional
-// layout file: see designs/_stub.sass. The default direction, dashboard (PR 582), is the
-// :root values below and needs no block. A direction never overrides a --brand-* token.
+// layout file: see designs/_dashboard.sass. The default look (PR 582) is the :root values
+// below; the page then carries the value "default", which no direction block matches. A direction never overrides a --brand-* token.
 
 :root
   // ---------- brand: fixed values ----------
