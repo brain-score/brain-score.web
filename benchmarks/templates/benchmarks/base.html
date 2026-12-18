@@ -30,8 +30,7 @@
 
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
 
-    <!-- Force desktop site, even on mobile -->
-    {% block viewport %}<meta name="viewport" content="width=1024">{% endblock %}
+    {% block viewport %}<meta name="viewport" content="width=device-width, initial-scale=1">{% endblock %}
 
     {% compress css %}
         <link type="text/x-sass" rel="stylesheet" href="{% static "/benchmarks/css/main.sass" %}" charset="utf-8">
@@ -74,7 +73,6 @@
     <script defer src="{% static "/benchmarks/js/countdown.js" %}"></script>
     <script defer src="{% static "/benchmarks/js/collapsible_faq.js" %}"></script>
     <script defer src="{% static "/benchmarks/js/download_csv.js" %}"></script>
-    <script defer src="{% static "/benchmarks/js/mobile_warning.js" %}"></script>
     <script defer src="{% static "/benchmarks/js/code_hover.js" %}"></script>
     <script defer src="{% static "/benchmarks/js/hide_rows.js" %}"></script>
     <script defer src="{% static "/benchmarks/js/image-comparison.js" %}"></script>
@@ -122,13 +120,6 @@
 </head>
 
 <body class="{% block body_class %}{% endblock %}">
-    <div id="mobile-warning-modal" class="mobile-warning-modal is-hidden">
-        <div class="modal-content">
-          <p>You're viewing Brain-Score on a mobile device. For the best experience — featuring interactive benchmarks and
-              detailed visualizations — we recommend using a desktop. You can still proceed with the mobile version below.</p>
-          <button id="dismiss-modal-btn" class="button button-primary">Proceed with Mobile Version</button>
-        </div>
-    </div>
     <main>
         <div id="main-content" class="main-content">
             {% block main %}{% endblock %}
