@@ -61,8 +61,7 @@
   // ---------- the stage: hero and opening row on one dark surface ----------
   // Inside the stage the text and line tokens take their light values, so every part of
   // the opening (also a part that a content job adds) reads on the dark surface.
-  // The quotes strip, when it has quotes, lies between the two and is part of the stage.
-  .landing-dashboard__intro, .landing-opening, .home-quotes
+  .landing-dashboard__intro, .landing-opening
     --c-ink-gray4: var(--c-white)
     --c-green-32: var(--c-green-70)
     --c-sky-19: var(--c-white)
@@ -100,26 +99,6 @@
 
     &::after
       display: none
-
-  .home-quotes
-    padding: var(--frame-gap) var(--frame-gap) var(--sp-9)
-
-  .home-quotes__card
-    border-right-color: var(--c-white-a15)
-    border-bottom-color: var(--c-white-a15)
-    border-left-color: var(--c-white-a15)
-    background: var(--c-white-a07)
-    box-shadow: none
-    backdrop-filter: blur(12px)
-
-  .home-quotes__button
-    border-color: var(--c-white-a20)
-    background: var(--c-white-a10)
-    box-shadow: none
-
-    &:hover
-      border-color: var(--c-sky-78)
-      color: var(--c-white)
 
   .landing-opening
     margin-bottom: var(--frame-gap)
@@ -255,9 +234,6 @@
       padding: var(--sp-14)
       border-radius: 0 0 var(--radius-10) var(--radius-10)
 
-    .home-quotes
-      padding: var(--sp-14) var(--sp-14) 0
-
     .landing-hero__copy
       padding: var(--sp-25) 6% 0
 
@@ -284,7 +260,7 @@
       height: 118px
 
 // Off screen: every endless animation of the stage stops (home-motion.js sets the class on
-// the hero, the quotes strip and the opening row). This rule is the last animation rule of
+// the hero and the opening row). This rule is the last animation rule of
 // the direction and outranks the animation shorthands above, which reset the play state.
 [data-design="lab"] .landing-dashboard .landing-frame
   .is-offscreen, .is-offscreen *
@@ -293,7 +269,7 @@
 // Reduced motion: no loop. The signals rest at the middle of the bridge.
 @media (prefers-reduced-motion: reduce)
   [data-design="lab"]
-    .landing-dashboard__intro, .landing-opening, .home-quotes, .hero-node--brain, .hero-pulse
+    .landing-dashboard__intro, .landing-opening, .hero-node--brain, .hero-pulse
       animation: none
 
     .hero-pulse--model
