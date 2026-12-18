@@ -327,7 +327,7 @@ def build_model_card_metadata(model, domain='vision'):
     catalog_entry, site = result
     lineage = catalog_entry['lineage']
     same_architecture = None
-    if not site['has_recorded_parent']:  # a hidden private parent still counts
+    if site is not None and not site['has_recorded_parent']:  # a hidden private parent still counts
         same_architecture = metadata_repository.same_architecture(
             name, domain, site['public_models'], site['first_parents'],
             exclude={related['identifier'].lower() for related in lineage['related_models']})

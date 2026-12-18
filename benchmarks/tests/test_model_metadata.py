@@ -841,7 +841,8 @@ class SameArchitecturePageTests(TestCase):
                              ('zzsa_alexnet_record', True), ('zzsa_alexnet_other', True),
                              ('zzsa_kid_epsilon', True), ('zzsa_plain_model', True),
                              ('zzsa_alexnet_kid2', True), ('zzsa_secret_kid', False),
-                             ('zzsa_public_top', True), ('zzsa_secret_mid', False), ('zzsa_grandkid', True)]:
+                             ('zzsa_public_top', True), ('zzsa_secret_mid', False), ('zzsa_grandkid', True),
+                             ('zzsa_grandkid_ext', True), ('zzsa_grandkid_null', True)]:
             model = Model.objects.create(name=name, owner=owner, public=public)
             cls.site[name] = model
             Score.objects.create(model=model, benchmark=benchmark, score_ceiled=0.5,
@@ -853,7 +854,10 @@ class SameArchitecturePageTests(TestCase):
                 ('zzsa_alexnet_kid2', 'zzsa_alexnet_record', 'x'),
                 ('zzsa_secret_kid', 'zzsa_resnet50_child', 'zzsa_resnet50_child'),
                 ('zzsa_public_top', None, None), ('zzsa_secret_mid', 'zzsa_public_top', 'zzsa_public_top'),
-                ('zzsa_grandkid', 'zzsa_secret_mid', 'zzsa_secret_mid')]:
+                ('zzsa_grandkid', 'zzsa_secret_mid', 'zzsa_secret_mid'),
+                # the displayed parent name is a private-only model, the identifier is not a site page
+                ('zzsa_grandkid_ext', 'external-distinct-id', 'zzsa_secret_mid'),
+                ('zzsa_grandkid_null', None, 'zzsa_secret_mid')]:
             record = ModelMetadataRecord.objects.create(domain='vision', identifier=name, display_name=name)
             if base_name:
                 ModelMetadataRelationship.objects.create(record=record, ordinal=0, base_identifier=base_identifier,
@@ -933,7 +937,9 @@ class SameArchitecturePageTests(TestCase):
             for page, present, absent in [
                     ('zzsa_resnet50_child', ['ResNet 50', 'zzsa_barlow_delta'],
                      ['zzsa_resnet50_hiddenpriv', 'zzsa_secret_kid']),
-                    ('zzsa_grandkid', [], ['zzsa_secret_mid', 'zzsa_public_top'])]:
+                    ('zzsa_grandkid', [], ['zzsa_secret_mid', 'zzsa_public_top']),
+                    ('zzsa_grandkid_ext', [], ['zzsa_secret_mid', 'zzsa_public_top', 'external-distinct-id']),
+                    ('zzsa_grandkid_null', [], ['zzsa_secret_mid', 'zzsa_public_top'])]:
                 with self.subTest(viewer=viewer, page=page):
                     cache.clear()
                     self.client.logout()
@@ -944,8 +950,9 @@ class SameArchitecturePageTests(TestCase):
                         self.assertIn(name, html)
                     for name in absent:
                         self.assertNotIn(name, html)
-                    if page == 'zzsa_grandkid':
-                        self.assertNotIn('data-model-lineage', html)  # only a private parent: no card
+                    if page.startswith('zzsa_grandkid'):
+                        soup = BeautifulSoup(html, 'html.parser')
+                        self.assertEqual(soup.select('.mc-lineage-ancestor'), [])  # chain stops
                         self.assertNotIn('Same architecture', html)
 
     def test_recorded_parent_page_needs_no_more_queries_than_the_metadata_read(self):
@@ -960,6 +967,41 @@ class SameArchitecturePageTests(TestCase):
         ids = {row['identifier']: row['model_card_id'] for row in built['lineage']['related_models']}
         self.assertEqual(ids['zzsa_barlow_delta'], self.site['zzsa_barlow_delta'].pk)
         self.assertTrue(all(ids.values()))  # public pages only
+
+    @staticmethod
+    def failing(match):
+        from django.db import DatabaseError
+
+        def wrapper(execute, sql, params, many, context):
+            if match(sql):
+                raise DatabaseError('simulated failure')
+            return execute(sql, params, many, context)
+        return wrapper
+
+    def test_site_page_failure_serves_curated_page_without_lineage(self):
+        from django.db import connection
+        site_query = self.failing(lambda sql: 'mv_final_model_context' in sql and 'UNION' in sql)
+        names = ('zzsa_resnet50_child', 'zzsa_alexnet_record', 'zzsa_grandkid')
+        ModelMetadataRecord.objects.filter(identifier__in=names).update(
+            architecture_description='zzsa curated architecture')
+        for name in names:
+            with self.subTest(name=name):
+                cache.clear()
+                with connection.execute_wrapper(site_query), \
+                        self.assertLogs('benchmarks.model_metadata.repository', 'ERROR') as logs:
+                    html = self.page(name)
+                self.assertIn('Could not read site model pages', logs.output[0])
+                self.assertIn('zzsa curated architecture', html)  # the curated record, not the fallback
+                self.assertNotIn('Submission metadata', html)
+                self.assertNotIn('data-model-lineage', html)
+                for hidden in ('zzsa_resnet50_hiddenpriv', 'zzsa_secret_kid', 'zzsa_secret_mid', 'Same architecture'):
+                    self.assertNotIn(hidden, html)
+
+    def test_failing_primary_record_read_still_raises(self):
+        from django.db import DatabaseError, connection
+        record_read = self.failing(lambda sql: '"brainscore_model_metadata"' in sql and 'LIMIT 1' in sql)
+        with connection.execute_wrapper(record_read), self.assertRaises(DatabaseError):
+            build_model_card_metadata(self.site['zzsa_resnet50_child'])
 
     def test_model_with_neither_list_has_no_lineage_card(self):
         self.assertNotIn('data-model-lineage', self.page('zzsa_plain_model'))
