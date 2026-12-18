@@ -41,8 +41,10 @@ def benchmark_tutorials(request):
 
 # Design directions: a direction is a token override block scoped by
 # [data-design="<name>"] (static/benchmarks/css/_design_tokens.sass) plus an optional
-# layout file. Add a name here only when its stylesheet exists.
-DESIGNS = ("dashboard",)
+# layout file (static/benchmarks/css/designs/_<name>.sass) and an optional hero graphic
+# (templates/benchmarks/home/hero/_<name>.html, included by home/_home_hero.html). Add a
+# name here only when its stylesheet exists.
+DESIGNS = ("dashboard", "editorial", "lab")
 DEFAULT_DESIGN = "dashboard"
 
 

@@ -1,0 +1,290 @@
+// Direction "lab": a dark blue-green stage for the opening, the bridge from model to brain
+// as its graphic, and translucent cards on a cool surface below.
+// Motion: signals travel from the network (models, blue) to the head art (brain, green),
+// and the gradient of the stage shifts slowly. Both stop while the stage is off screen.
+// How a direction is built: see designs/_dashboard.sass.
+
+// Part 1 of 2: tokens.
+[data-design="lab"]
+  // green text and green controls on a light surface: the darker step keeps 4.5:1
+  --c-green-32: var(--c-green-26)
+  // small grey and blue text: the darker steps keep 4.5:1 on white and on the tinted cards
+  --c-gray-45: var(--c-sky-38b)
+  --c-gray-52: var(--c-sky-41)
+  --c-gray-53: var(--c-sky-41)
+  --c-gray-54: var(--c-sky-41)
+  --c-sky-49: var(--c-sky-41)
+  --c-sky-51: var(--c-sky-41)
+  --c-sky-53: var(--c-sky-41)
+  --c-sky-53b: var(--c-sky-41)
+  --c-sky-53c: var(--c-sky-41)
+  --c-sky-53d: var(--c-sky-41)
+  --c-sky-54: var(--c-sky-41)
+  --c-sky-56: var(--c-sky-41)
+  --c-sky-34b: var(--c-sky-28)
+  --c-sky-35: var(--c-sky-28)
+  --c-sky-35b: var(--c-sky-28)
+  --c-sky-39: var(--c-sky-28)
+  --radius-5: 10px
+  --radius-6: 12px
+  --radius-8: 18px
+  --radius-11: 28px
+  --radius-12: 28px
+  --shadow-3: 0 18px 44px rgba(8, 59, 66, 0.1)
+  --shadow-4: 0 18px 44px rgba(8, 59, 66, 0.12)
+  --surface-dashboard: radial-gradient(circle at 10% 0%, var(--c-sky-57-a12), transparent 34rem), radial-gradient(circle at 90% 30%, var(--c-green-52-a16), transparent 32rem), linear-gradient(180deg, var(--c-gray-95d) 0%, var(--c-gray-94) 100%)
+  --surface-dashboard-intro: linear-gradient(90deg, var(--c-teal-8) 0%, var(--c-teal-15) 30%, var(--c-teal-19b) 55%, var(--c-teal-15) 80%, var(--c-teal-8) 100%)
+  --surface-button: linear-gradient(105deg, var(--c-green-27), var(--c-sky-28))
+  --surface-button-hover: linear-gradient(105deg, var(--c-green-24), var(--c-sky-27c))
+  --surface-footer: linear-gradient(90deg, var(--c-teal-8), var(--c-teal-19b))
+  --surface-shell-app-shell-page: linear-gradient(180deg, var(--c-teal-8) 0, var(--c-teal-19b) 124px, transparent 124px), radial-gradient(circle at 12% 18%, var(--c-sky-57-a12), transparent 34rem), radial-gradient(circle at 90% 34%, var(--c-green-52-a16), transparent 32rem), var(--c-gray-95d)
+  --surface-shell-left-sidebar: linear-gradient(180deg, var(--c-teal-8) 0%, var(--c-teal-15) 58%, var(--c-teal-19b) 100%)
+  --surface-shell-gradient-after: transparent
+  --shell-banner-surface: var(--c-white-a96)
+  --shell-banner-border: var(--c-white-a45)
+  --shell-card-surface: var(--c-white-a74)
+  --shell-card-border: var(--c-white-a90)
+  --shell-card-filter: blur(14px) saturate(1.25)
+  --focus-ring: var(--c-sky-28)
+
+// Part 2 of 2: layout, graphic and motion.
+[data-design="lab"]
+  // ---------- focus ----------
+  .landing-dashboard, .landing-nav, .app-shell-page .banner, .app-shell-page .left-sidebar
+    a:focus-visible, button:focus-visible, select:focus-visible, .button:focus-visible
+      outline: 2px solid var(--focus-ring)
+      outline-offset: 2px
+
+  .landing-participate, .landing-footer, .app-shell-page .left-sidebar
+    --focus-ring: var(--c-sky-78)
+
+  // ---------- the stage: hero and opening row on one dark surface ----------
+  // Inside the stage the text and line tokens take their light values, so every part of
+  // the opening (also a part that a content job adds) reads on the dark surface.
+  .landing-dashboard__intro, .landing-opening
+    --c-ink-gray4: var(--c-white)
+    --c-green-32: var(--c-green-70)
+    --c-sky-19: var(--c-white)
+    --c-sky-34: var(--c-gray-87)
+    --c-sky-34b: var(--c-sky-78)
+    --c-sky-35: var(--c-sky-78)
+    --c-sky-39: var(--c-sky-78)
+    --c-sky-41: var(--c-gray-87)
+    --c-sky-49: var(--c-teal-77)
+    --c-sky-54: var(--c-teal-77)
+    --c-sky-56: var(--c-teal-77)
+    --c-gray-53: var(--c-teal-77)
+    --c-gray-89: var(--c-white-a15)
+    --c-gray-91: var(--c-white-a12)
+    --c-gray-91c: var(--c-white-a12)
+    --c-gray-96: var(--c-white-a08)
+    --c-gray-98: var(--c-white-a07)
+    --c-gray-95c: var(--c-white-a10)
+    --c-sky-83: var(--c-white-a20)
+    --c-white-a94: var(--c-white-a07)
+    --focus-ring: var(--c-sky-78)
+    --surface-onboarding: linear-gradient(150deg, var(--c-green-70-a16), var(--c-white-a07))
+    color: var(--c-white)
+    background: var(--surface-dashboard-intro)
+    background-size: 220% 100%
+    animation: lab-shift var(--motion-ambient) ease-in-out infinite alternate
+
+    &.is-offscreen, &.is-offscreen *
+      animation-play-state: paused
+
+  .landing-dashboard__intro
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.94fr)
+    min-height: 0
+    margin-bottom: 0
+    border: 0
+    border-radius: var(--radius-12) var(--radius-12) 0 0
+    box-shadow: none
+
+    &::after
+      display: none
+
+  .landing-opening
+    margin-bottom: var(--frame-gap)
+    padding: var(--frame-gap)
+    border-radius: 0 0 var(--radius-12) var(--radius-12)
+
+  .landing-activity, .landing-onboarding
+    border: 1px solid var(--c-white-a15)
+    box-shadow: none
+    backdrop-filter: blur(12px)
+
+  .landing-activity::before
+    opacity: 0.7
+
+  .landing-hero__copy
+    grid-column: 1
+    grid-row: 1
+
+  // the head art and the graphic share one box, so the signals end on the head at each size
+  .landing-hero__art, .landing-hero__graphic
+    position: relative
+    grid-column: 2
+    grid-row: 1
+    align-self: end
+    justify-self: end
+    width: 100%
+    max-width: 670px
+    min-height: 0
+    aspect-ratio: 670 / 400
+
+  .landing-hero__art
+    &::before
+      display: none
+
+    img
+      top: 0
+      right: 0
+      bottom: auto
+      height: 100%
+      opacity: 0.9
+      mask-image: linear-gradient(180deg, black 62%, transparent 100%)
+
+  .landing-hero__graphic svg
+    display: block
+    width: 100%
+    height: 100%
+
+  .hero-stop--model
+    stop-color: var(--brand-blue)
+
+  .hero-stop--brain
+    stop-color: var(--brand-green)
+
+  .hero-wire
+    fill: none
+    stroke: var(--c-white-a15)
+    stroke-width: 1
+
+  .hero-bridge
+    fill: none
+    stroke: url(#hero-lab-signal)
+    stroke-width: 2
+    opacity: 0.8
+
+  .hero-node--model
+    fill: var(--c-teal-15)
+    stroke: var(--brand-blue)
+    stroke-width: 2.5
+
+  .hero-node--brain
+    fill: var(--c-white)
+    stroke: var(--c-green-32)
+    stroke-width: 3
+    transform-box: fill-box
+    transform-origin: center
+    animation: lab-arrive var(--motion-pulse) ease-out infinite backwards
+
+  .hero-pulse
+    fill: none
+    stroke-width: 5
+    stroke-linecap: round
+    stroke-dasharray: 4 96
+    stroke-dashoffset: 5
+
+    &.hero-pulse--model
+      stroke: var(--c-sky-78)
+      animation: lab-pulse-model var(--motion-pulse) linear infinite backwards
+
+    &.hero-pulse--bridge
+      stroke: url(#hero-lab-signal)
+      animation: lab-pulse-bridge var(--motion-pulse) linear infinite backwards
+
+  @for $i from 0 through 5
+    .hero-step-#{$i}
+      animation-delay: calc(var(--motion-pulse) / 6 * #{$i})
+
+  // ---------- below the stage: translucent cards ----------
+  .landing-panel, .landing-compare-card
+    border-color: var(--c-white-a90)
+    background: var(--c-white-a74)
+    backdrop-filter: blur(14px) saturate(1.25)
+
+  .landing-opening .landing-panel
+    border-color: var(--c-white-a15)
+    background: var(--c-white-a07)
+    backdrop-filter: blur(12px)
+
+  // ---------- phone: text first, the graphic as a strip under it ----------
+  @media (max-width: 1023px)
+    .landing-dashboard__intro
+      grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr)
+
+    .landing-hero__copy
+      padding-left: 6%
+
+  @media (max-width: 760px)
+    .landing-dashboard__intro
+      grid-template-columns: minmax(0, 1fr)
+      border-radius: var(--radius-10) var(--radius-10) 0 0
+
+    .landing-opening
+      padding: var(--sp-14)
+      border-radius: 0 0 var(--radius-10) var(--radius-10)
+
+    .landing-hero__copy
+      padding: var(--sp-25) 6% 0
+
+    .landing-hero__wordmark
+      width: 200px
+      margin-bottom: var(--sp-14)
+
+    .landing-hero__summary
+      margin-top: var(--sp-9) !important
+      font-size: var(--fs-24)
+      line-height: 1.55
+
+    .landing-bridge
+      display: none
+
+    .landing-hero__art, .landing-hero__graphic
+      position: relative
+      right: auto
+      bottom: auto
+      left: auto
+      grid-column: 1
+      grid-row: 2
+      width: auto
+      height: 118px
+
+// Reduced motion: no loop. The signals rest at the middle of the bridge.
+@media (prefers-reduced-motion: reduce)
+  [data-design="lab"]
+    .landing-dashboard__intro, .landing-opening, .hero-node--brain, .hero-pulse
+      animation: none
+
+    .hero-pulse--model
+      stroke-dashoffset: -60
+
+    .hero-pulse--bridge
+      stroke-dashoffset: -52
+
+@keyframes lab-shift
+  from
+    background-position: 0% 0
+  to
+    background-position: 100% 0
+
+@keyframes lab-pulse-model
+  0%
+    stroke-dashoffset: 5
+  42%, 100%
+    stroke-dashoffset: -100
+
+@keyframes lab-pulse-bridge
+  0%, 38%
+    stroke-dashoffset: 5
+  92%, 100%
+    stroke-dashoffset: -100
+
+@keyframes lab-arrive
+  0%, 86%
+    transform: scale(1)
+  93%
+    transform: scale(1.7)
+  100%
+    transform: scale(1)
