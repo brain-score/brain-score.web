@@ -312,3 +312,20 @@ test('client name rule matches the server rule on hidden and cleaned names', () 
   assert.equal(champion.publicSubmitterName('---'), null);
   assert.equal(champion.publicSubmitterName(42), null);
 });
+
+test('ordinary rows keep "Anonymous User" as sent; the champion row shows no anonymous name', () => {
+  const rows = [
+    { id: 11, rank: 1, public: true, model: { id: 11, name: 'top', submitter: 'Anonymous User' } },
+    { id: 12, rank: 2, public: true, model: { id: 12, name: 'second', submitter: 'Anonymous User' } },
+    { id: 13, rank: 3, public: true, model: { id: 13, name: 'third', submitter: null } },
+  ];
+  const { window } = load({ rows });
+  assert.equal(submitterOf(renderModel(window, rows[0])), null);
+  const ordinary = submitterOf(renderModel(window, rows[1]));
+  assert.equal(ordinary.className, 'model-submitter');
+  assert.equal(ordinary.textContent, 'Anonymous User');
+  assert.equal(submitterOf(renderModel(window, rows[2])), null);
+  // A search that keeps rank 1 removes the mark: the row looks as on the feature branch.
+  window.currentSearchQuery = 'top';
+  assert.equal(submitterOf(renderModel(window, rows[0])).textContent, 'Anonymous User');
+});

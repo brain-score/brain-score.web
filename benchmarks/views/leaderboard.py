@@ -12,7 +12,7 @@ from django.shortcuts import render
 from ..benchmark_metadata.filters import (REGION_ORDER, SPECIES_ORDER, filter_entry, options,
                                          public_data_value)
 from ..models import Model
-from ..public_names import public_display_name
+from ..public_names import has_at_sign, public_display_name
 from ..utils import cache_get_context, cache_page_for_public_only, load_news
 from .index import get_context, get_datetime_range
 
@@ -23,13 +23,19 @@ LEADERBOARD_CACHE_PREFIX = "leaderboard-names2"
 
 
 def leaderboard_submitter_name(submitter):
-    """The submitter name a leaderboard row may show (benchmarks.public_names), or None.
-    The account email, when the row data holds it, only feeds the check: it is never sent."""
+    """The submitter name a leaderboard row may show, or None.
+    A name in the form of an email address (benchmarks.public_names), or equal to the
+    account email or its exact domain, gives None. Every other name, "Anonymous User"
+    included, is sent as stored. The email only feeds the check: it is never sent."""
     if not isinstance(submitter, dict):
         return None
+    name = submitter.get('display_name')
     email = submitter.get('email')
-    return public_display_name(submitter.get('display_name'),
-                               email if isinstance(email, str) else None)
+    if public_display_name(name, email if isinstance(email, str) else None) is not None:
+        return name
+    if has_at_sign(name) or public_display_name(name) is not None:
+        return None  # address form, or equal to the account email or its domain
+    return name  # missing, anonymous or no letter: as stored, no address in it
 
 
 def strip_version(identifier):

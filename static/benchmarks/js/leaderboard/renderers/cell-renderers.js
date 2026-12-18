@@ -250,11 +250,23 @@ function championSubmitterName(row) {
   return publicSubmitterName(row && row.model && row.model.submitter);
 }
 
+// Submitter text of an ordinary row: as sent ("Anonymous User" included), unless it holds
+// an at sign in any form. A second guard: the server already sends null for those.
+function ordinarySubmitterName(row) {
+  const name = row && row.model && row.model.submitter;
+  if (!name || typeof name !== 'string') return null;
+  const mapped = name
+    .replace(/[\u{E0020}-\u{E007E}]/gu, ch => String.fromCodePoint(ch.codePointAt(0) - 0xE0000))
+    .normalize('NFKC');
+  return mapped.includes('@') ? null : name;
+}
+
 window.LeaderboardChampion = {
   findChampionId,
   isRankingFiltered,
   isChampionRow,
   championSubmitterName,
   publicSubmitterName,
+  ordinarySubmitterName,
   RankCellRenderer
 };

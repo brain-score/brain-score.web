@@ -52,6 +52,11 @@ def public_display_name(name, email=None):
     return clean
 
 
+def has_at_sign(name):
+    """True when the name holds an at sign in any form that public_display_name hides."""
+    return name is not None and "@" in _mapped(name)
+
+
 def initials(name):
     """Two letters for an avatar from a public name; "" when there is none."""
     if not name:

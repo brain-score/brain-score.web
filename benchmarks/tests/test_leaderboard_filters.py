@@ -54,7 +54,10 @@ class TestLeaderboardSubmitterNames(TestCase):
         'account_email': 'ADA.LAB@MAIL.EXAMPLE.INVALID',
         'account_domain': 'mail.example.invalid',
         'ordinary': 'Ada Lab',
+        'anonymous': 'Anonymous User',
     }
+    # Values as the feature branch sends them (the stored display_name); the rest give None.
+    KEPT = {'model-ordinary': 'Ada Lab', 'model-anonymous': 'Anonymous User'}
 
     def setUp(self):
         cache.clear()
@@ -86,7 +89,7 @@ class TestLeaderboardSubmitterNames(TestCase):
         html = self.fetch(ids)
         names = self.row_data(html)
         expected = {f'model-{case}': None for case in self.CASES}
-        expected['model-ordinary'] = 'Ada Lab'
+        expected.update(self.KEPT)
         self.assertEqual(names, expected)
         lowered = html.lower()
         self.assertNotIn(self.EMAIL, lowered)
