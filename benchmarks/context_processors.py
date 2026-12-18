@@ -6,9 +6,9 @@ supported_domains = ["vision", "language"]
 
 def domain_processor(request):
 
-    # search for domain in request: if none found, default to vision.
+    # search for domain in the request path (not the query string): if none found, default to vision.
     for supported_domain in supported_domains:
-        if supported_domain in request.get_full_path():
+        if supported_domain in request.path:
             return {
                 "domain": supported_domain
             }
