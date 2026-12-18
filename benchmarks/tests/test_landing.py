@@ -176,3 +176,50 @@ class DesignSwitchTests(SimpleTestCase):
     def test_unknown_name_falls_back_to_the_default(self, _):
         self.assertEqual(self._design("?design=nope"), "dashboard")
         self.assertEqual(self._design("?design=stub"), "dashboard")
+
+
+def _homepage_model(model_id, display_name, email=None, scores=None):
+    submitter = {"display_name": display_name}
+    if email is not None:
+        submitter["email"] = email
+    return SimpleNamespace(
+        model_id=model_id, name=f"homepage-model-{model_id}", rank=model_id,
+        scores=[{"benchmark_type_id": "average_vision", "score_ceiled": 0.5}] if scores is None else scores,
+        submitter=submitter, timestamp=None,
+    )
+
+
+class HomepageDataTests(SimpleTestCase):
+    """The real landing_context() through GET /, with the ORM and the cache replaced."""
+
+    def get_home(self, models):
+        with patch("benchmarks.views.landing.cache") as cache, \
+                patch("benchmarks.views.landing.FinalModelContext") as model_context, \
+                patch("benchmarks.views.landing.FinalBenchmarkContext") as benchmark_context:
+            cache.get.return_value = None
+            model_context.objects.filter.return_value.order_by.return_value = models
+            benchmark_context.objects.filter.return_value.values_list.return_value = []
+            benchmark_context.objects.filter.return_value.count.return_value = 0
+            response = self.client.get("/")
+            self.cached = cache.set.call_args[0][1] if cache.set.called else None
+        return response
+
+    @override_settings(DEBUG=False)
+    def test_display_names_without_letters_do_not_break_the_homepage(self):
+        for name in ("___", "   ", "-", ""):
+            with self.subTest(name=name):
+                response = self.get_home([_homepage_model(1, name), _homepage_model(2, "Ada Lovelace")])
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Ada Lovelace")
+                self.assertEqual(self.cached["recent_models"][0]["submitter"], "Brain-Score community")
+
+    @override_settings(DEBUG=False)
+    def test_a_bad_row_is_skipped_and_logged_without_personal_data(self):
+        bad = _homepage_model(7, "Secret Person", scores=5)
+        with self.assertLogs("benchmarks.views.landing", level="WARNING") as logs:
+            response = self.get_home([bad, _homepage_model(2, "Ada Lovelace")])
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ada Lovelace")
+        self.assertNotContains(response, "homepage-model-7")
+        self.assertIn("model 7", "\n".join(logs.output))
+        self.assertNotIn("Secret Person", "\n".join(logs.output))

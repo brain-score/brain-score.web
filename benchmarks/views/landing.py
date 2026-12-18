@@ -37,6 +37,7 @@ A person is shown by display name only, never by email address or email domain.
 """
 import logging
 import math
+import re
 
 from django.core.cache import cache
 from django.db import DatabaseError
@@ -146,10 +147,16 @@ def _orthogonal_vector(dimension, orthogonal_to):
     return _normalize(best) if best is not None else None
 
 
+def _has_word(text):
+    return bool(re.search(r"[^\W_]", text))
+
+
 def _initials(display_name):
     if not display_name or display_name.lower() == "anonymous user":
         return "BS"
-    words = [word for word in display_name.replace("_", " ").split() if word]
+    words = [word for word in display_name.replace("_", " ").split() if _has_word(word)]
+    if not words:
+        return "BS"
     if len(words) > 1:
         return (words[0][0] + words[-1][0]).upper()
     return words[0][:2].upper()
@@ -158,7 +165,8 @@ def _initials(display_name):
 def _submitter_name(model):
     submitter = model.submitter if isinstance(model.submitter, dict) else {}
     display_name = submitter.get("display_name")
-    if not display_name or display_name.lower() == "anonymous user":
+    if (not isinstance(display_name, str) or not _has_word(display_name)
+            or display_name.lower() == "anonymous user"):
         return "Brain-Score community"
     return display_name
 
@@ -176,13 +184,34 @@ def _model_summary(model):
     }
 
 
+def _skip_warning(model, exc):
+    # model id and error type only: the message can hold a submitter's text
+    _logger.warning("Skipped homepage data of model %s: %s",
+                    getattr(model, "model_id", None), type(exc).__name__)
+
+
+def _model_summaries(models):
+    """Summaries of the models that can be summarised; a bad row is skipped, not fatal."""
+    summaries = []
+    for model in models:
+        try:
+            summaries.append(_model_summary(model))
+        except Exception as exc:
+            _skip_warning(model, exc)
+    return summaries
+
+
 def build_benchmark_space(models, leaf_ids=frozenset()):
     """Project complete high-level vision scores onto three principal components."""
     identifiers = [identifier for identifier, _ in PCA_BENCHMARKS]
     rows = []
     for model in models:
-        scores = _score_lookup(model)
-        values = [scores.get(identifier) for identifier in identifiers]
+        try:
+            scores = _score_lookup(model)
+            values = [scores.get(identifier) for identifier in identifiers]
+        except Exception as exc:
+            _skip_warning(model, exc)
+            continue
         if any(value is None for value in values):
             continue
         rows.append((model, values))
@@ -232,7 +261,12 @@ def build_benchmark_space(models, leaf_ids=frozenset()):
     ]
     points = []
     for (model, values), row in zip(rows, standardized):
-        summary = _model_summary(model)
+        try:
+            summary = _model_summary(model)
+            completed = _completed(model, leaf_ids)
+        except Exception as exc:
+            _skip_warning(model, exc)
+            continue
         points.append({
             "id": summary["id"],
             "name": summary["name"],
@@ -241,7 +275,7 @@ def build_benchmark_space(models, leaf_ids=frozenset()):
             "x": round(sum(row[index] * first[index] for index in range(dimension)), 5),
             "y": round(sum(row[index] * second[index] for index in range(dimension)), 5),
             "z": round(sum(row[index] * third[index] for index in range(dimension)), 5),
-            "completed": _completed(model, leaf_ids),
+            "completed": completed,
             "neural": _score_lookup(model).get("neural_vision"),
             "behavior": values[identifiers.index("behavior_vision")],
         })
@@ -312,8 +346,8 @@ def landing_context():
             ).values_list("benchmark_type_id", flat=True)
         )
         dashboard_data = {
-            "recent_models": [_model_summary(model) for model in recent_models],
-            "leaderboard_models": [_model_summary(model) for model in public_models[:5]],
+            "recent_models": _model_summaries(recent_models),
+            "leaderboard_models": _model_summaries(public_models[:5]),
             "benchmark_space": build_benchmark_space(public_models, leaf_ids),
             "public_model_count": len(public_models),
             "benchmark_count": FinalBenchmarkContext.objects.filter(
