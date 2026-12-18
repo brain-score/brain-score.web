@@ -86,7 +86,7 @@ class ReignRuleTests(SimpleTestCase):
         email = 'Hof.Person@Mail.Example.invalid'
         self.assertIsNone(name('hof.person@mail.example.invalid', email))
         self.assertIsNone(name('HOF.PERSON@', email))
-        self.assertIsNone(name('hof.person', email))
+        self.assertEqual(name('hof.person', email), 'hof.person')  # local part alone is shown
         self.assertIsNone(name('mail.example.invalid', email))
         self.assertEqual(name('Hof Person', email), 'Hof Person')
         self.assertEqual(name('Ada'), 'Ada')
@@ -276,7 +276,7 @@ class HallOfFameDatabaseTests(TestCase):
         self.assertEqual(compute_champion_history('hof-tie')['reigns'][0]['model_id'], second.id)
 
     def test_address_like_display_names_are_hidden_and_email_never_cached(self):
-        cases = ['hof-mail0@mail.example.invalid', 'HOF-MAIL1@', 'hof-mail2', 'Mail.Example.Invalid']
+        cases = ['hof-mail0@mail.example.invalid', 'HOF-MAIL1@', 'Mail.Example.Invalid']
         for number, shown in enumerate(cases):
             domain = f'hof-name{number}'
             owner = User.objects.create(email=f'hof-mail{number}@mail.example.invalid', display_name=shown)
@@ -284,6 +284,13 @@ class HallOfFameDatabaseTests(TestCase):
             ModelMonthlyAggregate.objects.create(model=model, domain=domain, month='2099-01', score=0.5)
             self.assertIsNone(champion_history(domain)[0]['submitter'], shown)
             self.assertNotIn('example.invalid', repr(cache.get(hall_of_fame._cache_key(domain))).lower())
+
+    def test_display_name_equal_to_the_email_local_part_is_shown(self):
+        owner = User.objects.create(email='hof-local@mail.example.invalid', display_name='hof-local')
+        model = self.model('HofTestLocal', owner, domain='hof-local')
+        ModelMonthlyAggregate.objects.create(model=model, domain='hof-local', month='2099-01', score=0.5)
+        self.assertEqual(champion_history('hof-local')[0]['submitter'], 'hof-local')
+        self.assertNotIn('example.invalid', repr(cache.get(hall_of_fame._cache_key('hof-local'))).lower())
 
     def test_a_model_needs_a_score_above_zero_to_lead(self):
         model = self.model('HofTestZero', self.ada, domain='hof-zero')

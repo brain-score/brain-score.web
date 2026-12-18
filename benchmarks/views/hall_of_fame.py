@@ -66,15 +66,16 @@ def clear_cache(domain=None):
 def _display_name(name, email=None):
     """The submitter's display name, or ``None`` when it is missing, the
     anonymous placeholder, or address-like: it contains ``@``, or it equals
-    (case-insensitive) the owner's email, its local part, or its domain. The
-    email is only compared, never returned."""
+    (case-insensitive) the owner's full email or exactly its domain. A name
+    equal to the local part alone is shown: the user chose it and the
+    leaderboard shows it. The email is only compared, never returned."""
     name = (name or '').strip()
     if not name or name.lower() in _ANONYMOUS_NAMES or '@' in name:
         return None
     email = (email or '').strip().lower()
     if email:
-        local, _, host = email.partition('@')
-        if name.lower() in {email, local, f'{local}@', host}:
+        host = email.partition('@')[2]
+        if name.lower() in {email, host}:
             return None
     return name
 
