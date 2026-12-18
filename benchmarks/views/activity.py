@@ -16,20 +16,19 @@ Sources
   family), by entry date. No database query.
 - New submitters: submitters of the models above whose earliest submission
   (``brainscore_submission``) falls in the window.
-- Institutions: see ``count_institutions``. Only an integer leaves this module.
 - Blog: ``benchmarks.views.blog.load_blog_posts`` (files, no database).
 
-Queries: 3 here (window models, earliest submissions, institution hosts), plus the
-visibility query that ``landing_context`` shares with the PR 582 lists.
+Queries: 2 here (window models, earliest submissions), plus the visibility query that
+``landing_context`` shares with the PR 582 lists. No email or email domain is read here
+except inside ``current_public_models``, for the name rule.
 """
 import logging
 import re
 from datetime import timedelta, timezone
 
-from django.db.models import Exists, Min, OuterRef, Value
-from django.db.models.functions import Lower, StrIndex, Substr
+from django.db.models import Min
 
-from benchmarks.models import FinalModelContext, Model, Submission, User
+from benchmarks.models import FinalModelContext, Model, Submission
 from benchmarks.public_names import public_display_name
 
 
@@ -37,73 +36,19 @@ _logger = logging.getLogger(__name__)
 
 # The account that runs automatic submissions; it is not a participant.
 SERVICE_ACCOUNT_ID = 2
-NEW_MODELS_SHOWN = 6
+# At most this many cards of each kind in "New in the last 30 days".
+NEW_ITEMS_SHOWN = 4
+# The target of "View all models" in the feed; both "View all N new ..." links use it.
+LEADERBOARD_URL = "/vision/leaderboard/"
 # Rolling windows: from now - WEEK (or WINDOW), inclusive, to now; later rows do not count.
 WEEK = timedelta(days=7)
 WINDOW = timedelta(days=30)
 BLOG_POSTS_SHOWN = 3
 BLOG_SUMMARY_CHARS = 180
 
-# Public mail providers, matched on the first label of the registrable domain
-# ("gmail" matches gmail.com, gmail.co.uk) ...
-PUBLIC_MAIL_NAMES = frozenset({
-    "126", "163", "aliyun", "aol", "daum", "foxmail", "free", "gmail", "gmx", "googlemail",
-    "hanmail", "hotmail", "icloud", "laposte", "libero", "live", "mac", "mail", "me", "msn",
-    "naver", "orange", "outlook", "pm", "proton", "protonmail", "qq", "rambler", "rediffmail",
-    "seznam", "sina", "sohu", "tutanota", "yahoo", "yandex", "yeah", "ymail", "zoho",
-})
-# ... and providers whose name label alone is too general, matched on the whole domain.
-PUBLIC_MAIL_DOMAINS = frozenset({
-    "bk.ru", "freenet.de", "inbox.ru", "list.ru", "mail.ru", "o2.pl", "t-online.de",
-    "web.de", "wp.pl",
-})
-# Second-level labels that are a registry suffix under a two-letter country code
-# (ox.ac.uk, tsinghua.edu.cn, unimelb.edu.au).
-COUNTRY_SECOND_LEVELS = frozenset({"ac", "co", "com", "edu", "gov", "net", "org"})
-
 
 def _plural(count, singular, plural):
     return singular if count == 1 else plural
-
-
-def registrable_domain(host):
-    """The registrable part of a mail host: the last two labels, or the last three when
-    the top label is a two-letter country code and the second-level label is one of
-    COUNTRY_SECOND_LEVELS. cs.stanford.edu -> stanford.edu, ox.ac.uk -> ox.ac.uk,
-    mail.tsinghua.edu.cn -> tsinghua.edu.cn, ethz.ch -> ethz.ch. "" for no host."""
-    labels = [label for label in (host or "").strip().strip(".").lower().split(".") if label]
-    if len(labels) < 2:
-        return ""
-    if len(labels) >= 3 and len(labels[-1]) == 2 and labels[-2] in COUNTRY_SECOND_LEVELS:
-        return ".".join(labels[-3:])
-    return ".".join(labels[-2:])
-
-
-def is_public_mail(domain):
-    return domain in PUBLIC_MAIL_DOMAINS or domain.split(".")[0] in PUBLIC_MAIL_NAMES
-
-
-def count_institutions(hosts):
-    """Distinct registrable domains of ``hosts`` that are not public mail providers."""
-    domains = {registrable_domain(host) for host in hosts}
-    return len({domain for domain in domains if domain and not is_public_mail(domain)})
-
-
-def institution_hosts():
-    """Distinct lower-case mail hosts (the part after "@") of participants: active users with
-    at least one submission, without the service account, staff and superusers (test and
-    team accounts, identified by these flags, not by an address). The database cuts the
-    host from the address, so no full address reaches Python."""
-    host = Lower(Substr("email", StrIndex("email", Value("@")) + 1))
-    return (
-        User.objects.filter(is_active=True, is_staff=False, is_superuser=False,
-                            email__contains="@")
-        .exclude(id=SERVICE_ACCOUNT_ID)
-        .filter(Exists(Submission.objects.filter(submitter=OuterRef("pk"))))
-        .annotate(host=host)
-        .values_list("host", flat=True)
-        .distinct()
-    )
 
 
 def _aware(value):
@@ -167,6 +112,7 @@ def first_submissions(submitter_ids):
 
 
 _ADDED = re.compile(r"\s+benchmarks?\s+added\.?$", re.IGNORECASE)
+_LEADERBOARD_LINK = re.compile(r"^/([a-z]+)/leaderboard(?:[/?#]|$)")
 
 
 def _in_window(timestamp, since, now):
@@ -185,17 +131,12 @@ def benchmark_news(news, since, until):
     return sorted(entries, key=lambda entry: entry["date"], reverse=True)
 
 
-def _benchmark_item(entry):
-    name = _ADDED.sub("", entry["text"]).strip() or entry["text"]
-    return {"name": name, "url": entry.get("link"), "date": entry["date"]}
-
-
-def activity_stats(models, benchmarks, institutions, now):
+def activity_stats(models, benchmarks, now):
     """The numbers row: a list of dict(value: int, label: str, link: str | None).
 
     Models: "N new models in the last 7 days" when N > 0, and "M new models in the last
     30 days" when M is larger than N. Benchmarks: ``news.yaml`` entries of the last 30 days.
-    Institutions: the count of ``count_institutions``. An item whose value is 0 is left out.
+    An item whose value is 0 is left out, so the row is empty when all are 0.
     """
     week = sum(1 for model in models if _in_window(model["timestamp"], now - WEEK, now))
     month = sum(1 for model in models if _in_window(model["timestamp"], now - WINDOW, now))
@@ -212,22 +153,44 @@ def activity_stats(models, benchmarks, institutions, now):
         count = len(recent_benchmarks)
         stats.append({"value": count, "link": recent_benchmarks[0].get("link"), "label": _plural(
             count, "new benchmark in the last 30 days", "new benchmarks in the last 30 days")})
-    if institutions:
-        stats.append({"value": institutions, "link": None, "label": _plural(
-            institutions, "institution participating", "institutions participating")})
     return stats
+
+
+def _domain_of_link(url):
+    """The domain of a leaderboard link ("/vision/leaderboard?new=x" -> "vision"), else None."""
+    match = _LEADERBOARD_LINK.match(url or "")
+    return match.group(1) if match else None
+
+
+def _benchmark_item(entry):
+    name = _ADDED.sub("", entry["text"]).strip() or entry["text"]
+    url = entry.get("link")
+    return {"kind": "benchmark", "name": name, "domain": _domain_of_link(url), "url": url,
+            "date": entry["date"]}
+
+
+def _model_item(model):
+    return {"kind": "model", "name": model["name"], "domain": model["domain"],
+            "url": f"/model/{model['domain']}/{model['id']}", "date": model["timestamp"].date()}
 
 
 def new_this_month(models, benchmarks, firsts, now, feed_ids=frozenset()):
     """The "New in the last 30 days" section (context key ``new_this_month``), or {} when
     it has nothing to show.
 
-    Items of the window ``now - 30 days`` to ``now``: public models (newest first, at most
-    NEW_MODELS_SHOWN, without the models that the "New model submissions" feed already
-    shows), benchmark families of ``news.yaml`` and first-time submitters (earliest
-    submission inside the window, at least one public model in it, not the service
-    account). A submitter whose name may not be shown counts in ``contributors_hidden``
-    ("+N more").
+    Items of the window ``now - 30 days`` to ``now``, as one list of equal cards:
+    benchmark families of ``news.yaml`` first, then public models, newest first inside
+    each kind, at most NEW_ITEMS_SHOWN of each kind. Models that the "New model
+    submissions" feed already shows are left out. When more models (or benchmarks) exist
+    than are shown, ``more_models`` (``more_benchmarks``) holds the count of the window and
+    the link of "View all N new models": LEADERBOARD_URL, the target of "View all models".
+    A benchmark's domain comes from its leaderboard link; None when the link has none.
+
+    First-time submitters (earliest submission inside the window, at least one public model
+    in it, not the service account) form one line under the cards. A submitter whose name
+    may not be shown counts in ``contributors_hidden``: "+N more" after the names, or the
+    count alone ("1 new submitter") when no name may be shown. The section renders when
+    this line is its only content.
     """
     since = now - WINDOW
     models = [model for model in models if _in_window(model["timestamp"], since, now)]
@@ -247,18 +210,18 @@ def new_this_month(models, benchmarks, firsts, now, feed_ids=frozenset()):
         else:
             hidden += 1
 
-    total = len(shown_models) + len(new_benchmarks) + len(names) + hidden
+    items = (new_benchmarks[:NEW_ITEMS_SHOWN]
+             + [_model_item(model) for model in shown_models[:NEW_ITEMS_SHOWN]])
+    total = len(items) + len(names) + hidden
     if not total:
         return {}
     return {
         "title": f"New in the last {WINDOW.days} days",
-        "models": [
-            {"id": model["id"], "name": model["name"], "domain": model["domain"],
-             "url": f"/model/{model['domain']}/{model['id']}", "submitter": model["submitter"],
-             "date": model["timestamp"].date()}
-            for model in shown_models[:NEW_MODELS_SHOWN]
-        ],
-        "benchmarks": new_benchmarks,
+        "items": items,
+        "more_models": ({"count": len(models), "url": LEADERBOARD_URL}
+                        if len(shown_models) > NEW_ITEMS_SHOWN else None),
+        "more_benchmarks": ({"count": len(new_benchmarks), "url": LEADERBOARD_URL}
+                            if len(new_benchmarks) > NEW_ITEMS_SHOWN else None),
         "contributors": names,
         "contributors_hidden": hidden,
         "total": total,
@@ -308,10 +271,9 @@ def build_activity(now, news, current=None, feed_ids=frozenset()):
             current = current_public_models()
         models = recent_public_models(now - WINDOW, now, current)
         firsts = first_submissions(model["submitter_id"] for model in models)
-        institutions = count_institutions(institution_hosts())
     except Exception as exc:
         _logger.warning("Could not build homepage activity data: %s", type(exc).__name__)
         return activity
-    activity["activity_stats"] = activity_stats(models, news, institutions, now)
+    activity["activity_stats"] = activity_stats(models, news, now)
     activity["new_this_month"] = new_this_month(models, news, firsts, now, feed_ids)
     return activity

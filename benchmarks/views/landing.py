@@ -19,10 +19,16 @@ _home_activity          news_items: list[dict(text: str, link: str | None, date:
                             follows the number ("3" + "new models in the last 7 days")
 _home_onboarding        none (sits beside _home_activity in the opening row)
 _home_new_this_month    optional. new_this_month: dict(title: str ("New in the last 30
-                            days"), models: list[dict(id: int,
-                            name: str, domain: str, url: str, submitter: str | None,
-                            date: date)], benchmarks: list[dict(name: str, url: str | None,
-                            date: date)], contributors: list[str], contributors_hidden: int,
+                            days"), items: list[dict(kind: "benchmark" | "model",
+                            name: str, domain: str | None, url: str | None, date: date)],
+                            one grid of equal cards, benchmarks first, then models, newest
+                            first inside each kind, at most 4 of each;
+                            more_models, more_benchmarks: dict(count: int, url: str) | None,
+                            the header link "View all N new models" ("... benchmarks")
+                            when more exist than are shown;
+                            contributors: list[str] (first-time submitters, one line under
+                            the cards), contributors_hidden: int (first-time submitters
+                            without a public name: "+N more", or the count alone),
                             total: int), or {} when empty
 _home_map               benchmark_space: dict(points: list[dict], variance: list[float],
                             benchmarks: list[str], benchmark_total: int, 0 when the leaf
