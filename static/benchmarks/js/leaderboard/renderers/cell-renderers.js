@@ -77,9 +77,9 @@ PublicToggleCellRenderer.prototype.handleToggle = function(params) {
       toggleButton.setAttribute('aria-pressed', newPublicStatus ? 'true' : 'false');
       toggleButton.title = newPublicStatus ? 'Make private' : 'Make public';
 
-      // Trigger AG-Grid refresh
+      // Redraw the row: rank mark and row class depend on its visibility
       if (window.globalGridApi) {
-        window.globalGridApi.refreshCells({ rowNodes: [params.node] });
+        window.globalGridApi.redrawRows({ rowNodes: [params.node] });
       }
     }
 
@@ -143,29 +143,41 @@ function isLeaderboardRowPublic(row) {
 }
 
 // Id of the unique public rank-1 row in the unfiltered data, or null (absent or tied).
+// Only the rank-1 lookup is cached; visibility is read on every call because the profile
+// toggle changes `public` in place.
 function findChampionId() {
   const data = window.DJANGO_DATA || {};
   // A profile view without public models ranks only the owner's models: no public #1 there.
   if (data.is_profile_view && !data.include_public) return null;
   const rows = window.originalRowData || data.row_data || [];
   if (findChampionId.rows !== rows) {
-    const topRows = rows.filter(row => row && row.rank === 1);
     findChampionId.rows = rows;
-    findChampionId.id = (topRows.length === 1 && isLeaderboardRowPublic(topRows[0])) ? topRows[0].id : null;
+    findChampionId.topRows = rows.filter(row => row && row.rank === 1);
   }
-  return findChampionId.id;
+  const topRows = findChampionId.topRows;
+  return (topRows.length === 1 && isLeaderboardRowPublic(topRows[0])) ? topRows[0].id : null;
 }
 
+// The wayback values the page starts with, exactly as the filter code sets them.
+// Vision (URL state loaded) uses the full datetime range; the slider alone (language)
+// starts at the range start and the UTC midnight of the last day, read from its date input.
+function waybackDefaults(ranges) {
+  if (window.LeaderboardURLState) return { min: ranges.min_unix, max: ranges.max_unix };
+  const lastDay = new Date(ranges.max_unix * 1000).toISOString().split('T')[0];
+  return { min: ranges.min_unix, max: Math.floor(new Date(lastDay).getTime() / 1000) };
+}
+
+// Inactive only at the default values (or after reset, which clears them); any other
+// cutoff hides the mark, also when no row disappears.
 function isWaybackFilterActive() {
   const filters = window.activeFilters || {};
   const minTimestamp = filters.min_wayback_timestamp;
   const maxTimestamp = filters.max_wayback_timestamp;
-  if (!minTimestamp || !maxTimestamp) return false;
+  if (minTimestamp == null && maxTimestamp == null) return false;
   const ranges = (window.filterOptions && window.filterOptions.datetime_range) || {};
   if (ranges.min_unix == null || ranges.max_unix == null) return true;
-  // The date inputs have day resolution: an end date on the last day is the full range.
-  const DAY_SECONDS = 86400;
-  return minTimestamp > ranges.min_unix || maxTimestamp < ranges.max_unix - DAY_SECONDS;
+  const defaults = waybackDefaults(ranges);
+  return !(minTimestamp === defaults.min && maxTimestamp === defaults.max);
 }
 
 function isRankingFiltered() {
@@ -187,7 +199,8 @@ function isRankingFiltered() {
 }
 
 function isChampionRow(row) {
-  if (!row || row.rank !== 1) return false;
+  // The rendered row can be a filtered copy: check its own visibility too.
+  if (!row || row.rank !== 1 || !isLeaderboardRowPublic(row)) return false;
   const championId = findChampionId();
   return championId !== null && row.id === championId && !isRankingFiltered();
 }
@@ -215,11 +228,13 @@ RankCellRenderer.prototype.getGui = function() {
   return this.eGui;
 };
 
-// Submitter name shown on the champion row; none for a missing or anonymous submitter.
+// Submitter name shown on the champion row; none for a missing or anonymous submitter,
+// and none for text that has the form of an email address (any "@", also full-width).
 function championSubmitterName(row) {
   const name = row && row.model && row.model.submitter;
   if (typeof name !== 'string' || !name.trim()) return null;
   if (name.trim().toLowerCase() === 'anonymous user') return null;
+  if (/[@\uFF20\uFE6B]/.test(name)) return null;
   return name.trim();
 }
 
