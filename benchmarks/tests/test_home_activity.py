@@ -5,7 +5,10 @@ import json
 import uuid
 from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest import skipIf
 from unittest.mock import patch
+
+from django.conf import settings
 
 from django.core.cache import cache
 from django.core.cache.backends.base import DEFAULT_TIMEOUT
@@ -413,6 +416,11 @@ class ActivityRows(TestCase):
             cursor.execute("SELECT refresh_all_materialized_views()")
 
 
+# Refreshes the materialized views: never on the shared web_tests database under Jenkins.
+# The Model metadata workflow runs these classes on a disposable PostgreSQL.
+@skipIf(settings.TEST_RUNNER.endswith('ExistingDatabaseTestRunner'),
+        'Run materialized view tests with web.metadata_test_settings on disposable PostgreSQL')
+@override_settings(ROOT_URLCONF='benchmarks.urls')
 class ActivityDatabaseTests(ActivityRows):
     def test_models_and_first_submissions(self):
         new = _user("New Researcher", f"cs.u{self.tag}.edu")
@@ -580,7 +588,6 @@ class ActivityDatabaseTests(ActivityRows):
 
     @override_settings(CACHES=LOCAL_CACHE)
     def test_leaderboard_cache_refresh_starts_a_new_generation(self):
-        from django.conf import settings
         cache.clear()
         generation = home_cache.read_generation()[1]
         home_cache.write_payload(generation, {"recent_models": []})
@@ -601,7 +608,7 @@ class ActivityDatabaseTests(ActivityRows):
         self.assertNotIn("unavailable", "\n".join(logs.output))
 
 
-@override_settings(CACHES=LOCAL_CACHE)
+@override_settings(CACHES=LOCAL_CACHE, ROOT_URLCONF='benchmarks.urls')
 class EmptyHomepageTests(TestCase):
     def test_homepage_without_activity_renders_no_empty_section(self):
         cache.clear()
@@ -677,6 +684,11 @@ REDIS_IGNORING = {"default": {
     "OPTIONS": {"CLIENT_CLASS": "django_redis.client.DefaultClient", "IGNORE_EXCEPTIONS": True}}}
 
 
+# Refreshes the materialized views: never on the shared web_tests database under Jenkins.
+# The Model metadata workflow runs these classes on a disposable PostgreSQL.
+@skipIf(settings.TEST_RUNNER.endswith('ExistingDatabaseTestRunner'),
+        'Run materialized view tests with web.metadata_test_settings on disposable PostgreSQL')
+@override_settings(ROOT_URLCONF='benchmarks.urls')
 @override_settings(CACHES=REDIS_IGNORING)
 class RedisOutageTests(ActivityRows):
     """The production backend policy: RedisCache with IGNORE_EXCEPTIONS, errors injected in
