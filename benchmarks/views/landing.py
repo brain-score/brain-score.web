@@ -1,3 +1,40 @@
+"""Homepage view and its content contract.
+
+The homepage (benchmarks/landing_page.html) is layout only: it includes one partial per
+section from benchmarks/templates/benchmarks/home/. A partial holds structure and semantic
+class names; colour, type, spacing, radius, shadow and motion come from the design tokens
+(static/benchmarks/css/_design_tokens.sass), so a design direction never changes a partial.
+Feature work fills a partial and its keys in ``landing_context()``; it does not edit a
+skin file. A partial marked "optional" renders nothing while its keys are absent or empty.
+
+Partial                 Context keys and types
+----------------------  --------------------------------------------------------------------
+_home_hero              none
+_home_activity          news_items: list[dict(text: str, link: str | None, date: date | None,
+                            kind: str)], first 3 shown;
+                        recent_models: list[model summary] (see below);
+                        activity_stats (optional): list[dict(label: str, value: int | str)]
+_home_onboarding        none (sits beside _home_activity in the opening row)
+_home_new_this_month    optional. new_this_month: list[dict(kind: "model" | "benchmark" |
+                            "contributor", name: str, url: str | None, date: date | None)]
+_home_map               benchmark_space: dict(points: list[dict], variance: list[float],
+                            benchmarks: list[str], benchmark_total: int), written as JSON
+                            for static/benchmarks/js/landing-dashboard.js; hosts
+                            _home_leaderboard beside the map
+_home_leaderboard       leaderboard_models: list[model summary];
+                        public_model_count: int | None; benchmark_count: int | None
+_home_compare           none
+_home_quotes            optional. quotes: list[dict(quote: str, name: str,
+                            institution: str | None, photo: static path str | None,
+                            initials: str)]
+_home_blog              optional. blog_posts: list[dict(title: str, url: str,
+                            date: date | None, summary: str | None)]
+_home_participate       none
+
+Model summary (``_model_summary``): dict(id: int, name: str, rank: int | None,
+score: float | None, timestamp: datetime | None, submitter: str, initials: str).
+A person is shown by display name only, never by email address or email domain.
+"""
 import logging
 import math
 
@@ -241,6 +278,11 @@ def landing_context():
         "benchmark_space": {"points": [], "variance": [0, 0, 0], "benchmarks": []},
         "public_model_count": None,
         "benchmark_count": None,
+        # filled by later feature jobs; the partials render nothing while these are empty
+        "activity_stats": [],
+        "new_this_month": [],
+        "quotes": [],
+        "blog_posts": [],
     }
     cached_data = None
     try:

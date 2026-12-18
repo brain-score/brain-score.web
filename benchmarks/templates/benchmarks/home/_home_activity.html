@@ -1,0 +1,54 @@
+{% comment %}Latest updates (news_items) and new model submissions (recent_models); activity_stats is an optional numbers row. Contract: benchmarks/views/landing.py.{% endcomment %}
+<div class="landing-panel landing-panel--bridge landing-activity">
+    <div class="landing-section-heading">
+        <div>
+            <p class="landing-eyebrow">Live from the community</p>
+            <h2>Latest updates</h2>
+        </div>
+        <a href="/blog/">Read the blog <span aria-hidden="true">&rarr;</span></a>
+    </div>
+    {% if activity_stats %}
+    <dl class="landing-stats">
+        {% for stat in activity_stats %}
+        <div class="landing-stats__item"><dt>{{ stat.label }}</dt><dd>{{ stat.value }}</dd></div>
+        {% endfor %}
+    </dl>
+    {% endif %}
+
+    <div class="landing-update-grid">
+        {% for item in news_items|slice:":3" %}
+        <article class="landing-update-card">
+            <div class="landing-update-card__meta">
+                <span class="landing-tag landing-tag--{{ item.kind|lower }}">{{ item.kind }}</span>
+                {% if item.date %}<time datetime="{{ item.date|date:'Y-m-d' }}">{{ item.date|date:"M j" }}</time>{% endif %}
+            </div>
+            {% if item.link %}
+            <a href="{{ item.link }}">{{ item.text }}</a>
+            {% else %}
+            <span>{{ item.text }}</span>
+            {% endif %}
+        </article>
+        {% empty %}
+        <p class="landing-empty">New platform updates will appear here.</p>
+        {% endfor %}
+    </div>
+
+    <div class="landing-submissions-heading">
+        <h3>New model submissions</h3>
+        <a href="/vision/leaderboard/">View all models</a>
+    </div>
+    <div class="landing-submission-list">
+        {% for model in recent_models %}
+        <a class="landing-submission" href="/model/vision/{{ model.id }}">
+            <span class="landing-avatar" aria-hidden="true">{{ model.initials }}</span>
+            <span class="landing-submission__body">
+                <strong>{{ model.name }}</strong>
+                <span>{{ model.submitter }}</span>
+            </span>
+            {% if model.timestamp %}<time datetime="{{ model.timestamp|date:'c' }}">{{ model.timestamp|date:"M j" }}</time>{% endif %}
+        </a>
+        {% empty %}
+        <p class="landing-empty">Recent public submissions will appear here.</p>
+        {% endfor %}
+    </div>
+</div>
