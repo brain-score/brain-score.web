@@ -1,0 +1,24 @@
+{% comment %}Researcher quotes (quotes). Renders nothing while the key is absent or empty. Contract: benchmarks/views/landing.py.{% endcomment %}
+{% load static %}
+{% if quotes %}
+<section class="landing-quotes" aria-labelledby="landing-quotes-title">
+    <div class="landing-section-heading landing-section-heading--wide">
+        <div>
+            <p class="landing-eyebrow">Community</p>
+            <h2 id="landing-quotes-title">Who's using it</h2>
+        </div>
+    </div>
+    <div class="landing-quotes__list">
+        {% for item in quotes %}
+        <figure class="landing-quote">
+            <blockquote class="landing-quote__text">{{ item.quote }}</blockquote>
+            <figcaption class="landing-quote__person">
+                {% if item.photo %}<img class="landing-quote__photo" src="{% static item.photo %}" alt="" loading="lazy">{% else %}<span class="landing-avatar" aria-hidden="true">{{ item.initials }}</span>{% endif %}
+                <span class="landing-quote__name">{{ item.name }}</span>
+                {% if item.institution %}<span class="landing-quote__institution">{{ item.institution }}</span>{% endif %}
+            </figcaption>
+        </figure>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}

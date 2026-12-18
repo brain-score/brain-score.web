@@ -1,0 +1,21 @@
+{% comment %}Blog teaser (blog_posts). Renders nothing while the key is absent or empty. Contract: benchmarks/views/landing.py.{% endcomment %}
+{% if blog_posts %}
+<section class="landing-blog" aria-labelledby="landing-blog-title">
+    <div class="landing-section-heading landing-section-heading--wide">
+        <div>
+            <p class="landing-eyebrow">Stories</p>
+            <h2 id="landing-blog-title">Latest from the blog</h2>
+        </div>
+        <a href="/blog/">Read the blog <span aria-hidden="true">&rarr;</span></a>
+    </div>
+    <div class="landing-blog__list">
+        {% for post in blog_posts %}
+        <article class="landing-blog__post">
+            {% if post.date %}<time datetime="{{ post.date|date:'Y-m-d' }}">{{ post.date|date:"M j, Y" }}</time>{% endif %}
+            <h3><a href="{{ post.url }}">{{ post.title }}</a></h3>
+            {% if post.summary %}<p>{{ post.summary }}</p>{% endif %}
+        </article>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}

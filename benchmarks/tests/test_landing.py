@@ -1,0 +1,300 @@
+import math
+import re
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from django.template.loader import render_to_string
+from django.test import SimpleTestCase, override_settings
+
+from benchmarks.views.landing import PCA_BENCHMARKS, build_benchmark_space
+
+
+def _model(model_id, values, rank=None):
+    scores = [
+        {"benchmark_type_id": identifier, "score_ceiled": value}
+        for (identifier, _), value in zip(PCA_BENCHMARKS, values)
+    ]
+    scores.append({"benchmark_type_id": "average_vision", "score_ceiled": sum(values) / len(values)})
+    return SimpleNamespace(
+        model_id=model_id,
+        name=f"model-{model_id}",
+        rank=rank or model_id,
+        scores=scores,
+        submitter={"display_name": "Test Researcher"},
+        timestamp=None,
+    )
+
+
+class BenchmarkSpaceTests(SimpleTestCase):
+    def test_projects_complete_models_onto_three_components(self):
+        models = [
+            _model(1, [0.20, 0.24, 0.30, 0.35, 0.40]),
+            _model(2, [0.23, 0.28, 0.31, 0.39, 0.42]),
+            _model(3, [0.31, 0.25, 0.38, 0.44, 0.36]),
+            _model(4, [0.37, 0.34, 0.45, 0.48, 0.50]),
+            _model(5, [0.42, 0.39, 0.40, 0.52, 0.47]),
+            _model(6, [0.48, 0.45, 0.54, 0.58, 0.56]),
+        ]
+
+        projection = build_benchmark_space(models)
+
+        self.assertEqual(len(projection["points"]), len(models))
+        self.assertEqual(projection["benchmarks"], ["V1", "V2", "V4", "IT", "Behavior"])
+        self.assertTrue(all(math.isfinite(point["x"]) for point in projection["points"]))
+        self.assertTrue(all(math.isfinite(point["y"]) for point in projection["points"]))
+        self.assertTrue(all(math.isfinite(point["z"]) for point in projection["points"]))
+        self.assertEqual(len(projection["variance"]), 3)
+        self.assertGreater(projection["variance"][0], 0)
+        self.assertGreaterEqual(projection["variance"][0], projection["variance"][1])
+        self.assertGreaterEqual(projection["variance"][1], projection["variance"][2])
+
+    def test_excludes_models_without_complete_nonzero_branch_scores(self):
+        complete = _model(1, [0.20, 0.24, 0.30, 0.35, 0.40])
+        second = _model(2, [0.25, 0.29, 0.36, 0.41, 0.46])
+        third = _model(3, [0.32, 0.37, 0.42, 0.48, 0.52])
+        incomplete = _model(4, [0.35, 0.39, 0, 0.50, 0.55])
+
+        projection = build_benchmark_space([complete, second, third, incomplete])
+
+        self.assertEqual([point["id"] for point in projection["points"]], [1, 2, 3])
+
+    def test_reports_leaf_benchmark_completion_counts(self):
+        models = [
+            _model(1, [0.20, 0.24, 0.30, 0.35, 0.40]),
+            _model(2, [0.25, 0.29, 0.36, 0.41, 0.46]),
+            _model(3, [0.32, 0.37, 0.42, 0.48, 0.52]),
+        ]
+        models[0].scores += [
+            {"benchmark_type_id": "leaf-a", "score_ceiled": "0"},
+            {"benchmark_type_id": "leaf-b", "score_ceiled": "X"},
+        ]
+        models[1].scores += [
+            {"benchmark_type_id": "leaf-a", "score_ceiled": ".3"},
+            {"benchmark_type_id": "leaf-b", "score_ceiled": ".4"},
+        ]
+
+        projection = build_benchmark_space(models, {"leaf-a", "leaf-b"})
+
+        self.assertEqual([point["completed"] for point in projection["points"]], [1, 2, 0])
+        self.assertEqual(projection["benchmark_total"], 2)
+        self.assertEqual(projection["points"][0]["behavior"], 0.40)
+
+
+class LandingPageTests(SimpleTestCase):
+    @patch("benchmarks.views.landing.landing_context")
+    def test_homepage_exposes_dashboard_entry_points(self, context):
+        context.return_value = {
+            "comparison_data": "[]",
+            "news_items": [],
+            "recent_models": [],
+            "leaderboard_models": [],
+            "benchmark_space": {"points": [], "variance": [0, 0, 0], "benchmarks": []},
+            "public_model_count": None,
+            "benchmark_count": None,
+        }
+
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Latest updates")
+        self.assertContains(response, "The 2D benchmark space")
+        self.assertContains(response, 'data-space-mode="2d"')
+        self.assertContains(response, "Compare benchmarks")
+        self.assertContains(response, "Compare models")
+        self.assertContains(response, "Run locally")
+
+
+HOME_PARTIALS = (
+    "_home_hero", "_home_activity", "_home_onboarding", "_home_new_this_month", "_home_map",
+    "_home_leaderboard", "_home_compare", "_home_quotes", "_home_blog", "_home_participate",
+)
+OPTIONAL_PARTIALS = ("_home_new_this_month", "_home_quotes", "_home_blog")
+TEMPLATES = Path(__file__).resolve().parent.parent / "templates" / "benchmarks" / "home"
+CSS = Path(__file__).resolve().parents[2] / "static" / "benchmarks" / "css"
+
+
+class HomePartialTests(SimpleTestCase):
+    def test_each_partial_renders_with_an_empty_context(self):
+        for name in HOME_PARTIALS:
+            with self.subTest(partial=name):
+                render_to_string(f"benchmarks/home/{name}.html", {})
+
+    def test_optional_partials_render_nothing_while_their_keys_are_empty(self):
+        for name in OPTIONAL_PARTIALS:
+            for context in ({}, {"new_this_month": [], "quotes": [], "blog_posts": []}):
+                with self.subTest(partial=name, context=context):
+                    self.assertEqual(render_to_string(f"benchmarks/home/{name}.html", context).strip(), "")
+
+    def test_optional_partials_render_their_items(self):
+        html = render_to_string("benchmarks/home/_home_new_this_month.html", {
+            "new_this_month": [{"kind": "benchmark", "name": "Example2026", "url": "/b/", "date": None}]})
+        self.assertIn("Example2026", html)
+        html = render_to_string("benchmarks/home/_home_quotes.html", {
+            "quotes": [{"quote": "Useful.", "name": "A Researcher", "institution": None,
+                        "photo": None, "initials": "AR"}]})
+        self.assertIn("Useful.", html)
+        self.assertIn("AR", html)
+        html = render_to_string("benchmarks/home/_home_blog.html", {
+            "blog_posts": [{"title": "A post", "url": "/blog/a-post/", "date": None, "summary": None}]})
+        self.assertIn('href="/blog/a-post/"', html)
+
+    def test_partials_hold_no_inline_style(self):
+        for path in TEMPLATES.glob("_home_*.html"):
+            with self.subTest(partial=path.name):
+                self.assertNotIn("style=", path.read_text())
+
+    def test_no_direction_overrides_a_brand_token(self):
+        for path in (CSS / "designs").glob("*.sass"):
+            with self.subTest(direction=path.name):
+                self.assertIsNone(re.search(r"^\s*--brand-[\w-]*\s*:", path.read_text(), re.M))
+
+
+@patch("benchmarks.views.landing.landing_context", return_value={})
+class DesignSwitchTests(SimpleTestCase):
+    def _design(self, query):
+        html = self.client.get("/" + query).content.decode()
+        return re.search(r'<html[^>]*data-design="([^"]+)"', html).group(1)
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
+    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "x"))
+    def test_parameter_is_ignored_with_the_switch_off(self, _):
+        self.assertEqual(self._design(""), "dashboard")
+        self.assertEqual(self._design("?design=x"), "dashboard")
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
+    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "x"))
+    def test_parameter_is_honoured_with_the_switch_on(self, _):
+        self.assertEqual(self._design("?design=x"), "x")
+
+    @override_settings(DEBUG=True, HOME_DESIGN_SWITCH=False)
+    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "x"))
+    def test_parameter_is_honoured_in_debug(self, _):
+        self.assertEqual(self._design("?design=x"), "x")
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
+    def test_unknown_name_falls_back_to_the_default(self, _):
+        self.assertEqual(self._design("?design=nope"), "dashboard")
+        self.assertEqual(self._design("?design=stub"), "dashboard")
+
+
+def _homepage_model(model_id, display_name, email=None, scores=None):
+    submitter = {"display_name": display_name}
+    if email is not None:
+        submitter["email"] = email
+    return SimpleNamespace(
+        model_id=model_id, name=f"homepage-model-{model_id}", rank=model_id,
+        scores=[{"benchmark_type_id": "average_vision", "score_ceiled": 0.5}] if scores is None else scores,
+        submitter=submitter, timestamp=None,
+    )
+
+
+class HomepageDataTests(SimpleTestCase):
+    """The real landing_context() through GET /, with the ORM and the cache replaced."""
+
+    def get_home(self, models):
+        with patch("benchmarks.views.landing.cache") as cache, \
+                patch("benchmarks.views.landing.FinalModelContext") as model_context, \
+                patch("benchmarks.views.landing.FinalBenchmarkContext") as benchmark_context:
+            cache.get.return_value = None
+            model_context.objects.filter.return_value.order_by.return_value = models
+            benchmark_context.objects.filter.return_value.values_list.return_value = []
+            benchmark_context.objects.filter.return_value.count.return_value = 0
+            response = self.client.get("/")
+            self.cached = cache.set.call_args[0][1] if cache.set.called else None
+        return response
+
+    @override_settings(DEBUG=False)
+    def test_display_names_without_letters_do_not_break_the_homepage(self):
+        for name in ("___", "   ", "-", ""):
+            with self.subTest(name=name):
+                response = self.get_home([_homepage_model(1, name), _homepage_model(2, "Ada Lovelace")])
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, "Ada Lovelace")
+                self.assertEqual(self.cached["recent_models"][0]["submitter"], "Brain-Score community")
+
+    @override_settings(DEBUG=False)
+    def test_a_bad_row_is_skipped_and_logged_without_personal_data(self):
+        bad = _homepage_model(7, "Secret Person", scores=5)
+        with self.assertLogs("benchmarks.views.landing", level="WARNING") as logs:
+            response = self.get_home([bad, _homepage_model(2, "Ada Lovelace")])
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Ada Lovelace")
+        self.assertNotContains(response, "homepage-model-7")
+        self.assertIn("model 7", "\n".join(logs.output))
+        self.assertNotIn("Secret Person", "\n".join(logs.output))
+
+    @override_settings(DEBUG=False)
+    def test_unsafe_names_reach_neither_list_nor_the_cache(self):
+        unsafe = [
+            _homepage_model(1, "ada@example.org"),
+            _homepage_model(2, "ada \uff20 example . org"),
+            _homepage_model(3, "example.org", email="ada@example.org"),
+            _homepage_model(4, "ada@example.org", email="ada@example.org"),
+            _homepage_model(5, "Anonymous User"),
+        ]
+        response = self.get_home(unsafe)
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertNotIn("example", html)
+        for key in ("recent_models", "leaderboard_models"):
+            for summary in self.cached[key]:
+                with self.subTest(list=key, model=summary["id"]):
+                    self.assertEqual(summary["submitter"], "Brain-Score community")
+                    self.assertEqual(summary["initials"], "BS")
+
+    @override_settings(DEBUG=False)
+    def test_invisible_at_signs_reach_neither_list_nor_the_cache(self):
+        response = self.get_home([
+            _homepage_model(1, "ada\U000e0040example.invalid", email="ada@example.invalid"),
+            _homepage_model(2, "ada\u200b@\u200dexample.invalid"),
+        ])
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("example", response.content.decode())
+        for key in ("recent_models", "leaderboard_models"):
+            for summary in self.cached[key]:
+                with self.subTest(list=key, model=summary["id"]):
+                    self.assertEqual(summary["submitter"], "Brain-Score community")
+                    self.assertEqual(summary["initials"], "BS")
+
+    @override_settings(DEBUG=False)
+    def test_the_local_part_alone_is_shown_in_both_lists(self):
+        self.get_home([_homepage_model(1, "ada", email="ada@example.org")])
+        self.assertEqual(self.cached["recent_models"][0]["submitter"], "ada")
+        self.assertEqual(self.cached["leaderboard_models"][0]["initials"], "AD")
+
+    def test_summaries_use_a_new_cache_key(self):
+        with patch("benchmarks.views.landing.cache") as cache, \
+                patch("benchmarks.views.landing.FinalModelContext") as model_context, \
+                patch("benchmarks.views.landing.FinalBenchmarkContext"):
+            cache.get.return_value = None
+            model_context.objects.filter.return_value.order_by.return_value = []
+            from benchmarks.views.landing import landing_context
+            landing_context()
+        self.assertEqual(cache.get.call_args[0][0], "landing_dashboard_data_v8")
+        self.assertEqual(cache.set.call_args[0][0], "landing_dashboard_data_v8")
+
+
+class BenchmarkTotalTests(SimpleTestCase):
+    def test_small_sample_reports_the_leaf_count(self):
+        models = [_model(1, [0.20, 0.24, 0.30, 0.35, 0.40]), _model(2, [0.25, 0.29, 0.36, 0.41, 0.46])]
+        projection = build_benchmark_space(models, {"leaf-a", "leaf-b"})
+        self.assertEqual(projection["points"], [])
+        self.assertEqual(projection["benchmark_total"], 2)
+
+    def test_degenerate_scores_report_the_leaf_count(self):
+        models = [_model(index, [0.3, 0.3, 0.3, 0.3, 0.3]) for index in range(1, 5)]
+        projection = build_benchmark_space(models, {"leaf-a", "leaf-b", "leaf-c"})
+        self.assertEqual(projection["points"], [])
+        self.assertEqual(projection["benchmark_total"], 3)
+
+    def test_database_fallback_reports_zero(self):
+        from django.db import DatabaseError
+        from benchmarks.views.landing import landing_context
+        with patch("benchmarks.views.landing.cache") as cache, \
+                patch("benchmarks.views.landing.FinalModelContext") as model_context:
+            cache.get.return_value = None
+            model_context.objects.filter.side_effect = DatabaseError("unavailable")
+            context = landing_context()
+        self.assertEqual(context["benchmark_space"]["benchmark_total"], 0)
+        self.assertEqual(context["benchmark_space"]["points"], [])

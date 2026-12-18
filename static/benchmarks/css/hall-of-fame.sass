@@ -4,17 +4,18 @@
     max-width: 75ch
     margin: 0 0 var(--frame-gap)
     font-size: var(--text-s)
-    color: $brainscore_gray4
+    color: var(--c-ink-gray4)
 
-  .hof-current
-    border-left: 6px solid $brainscore_blue
+  // element plus two classes: outranks the app shell's ".box:not(.banner)" border
+  section.box.hof-current
+    border-left: 6px solid var(--brand-blue)
   .hof-eyebrow
     margin: 0 0 var(--space-2)
     font-size: var(--text-xs)
     font-weight: 700
     letter-spacing: 0.06em
     text-transform: uppercase
-    color: $brainscore_gray4
+    color: var(--c-ink-gray4)
   .hof-current .hof-reign-name a
     font-size: var(--title-box)
     font-weight: 700
@@ -46,7 +47,7 @@
     gap: var(--space-1) var(--space-5)
     margin-top: var(--space-1)
     font-size: var(--text-s)
-    color: $brainscore_gray4
+    color: var(--c-ink-gray4)
   .hof-score
     font-variant-numeric: tabular-nums
 
