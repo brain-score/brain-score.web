@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from django.core.cache import cache, caches
 from django.template.loader import render_to_string
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
 
 from benchmarks.models import Model, User
@@ -40,6 +40,7 @@ class TestChampionViewFlags(SimpleTestCase):
         self.assertIn('is_profile_view: false\n', self.render({}))
 
 
+@override_settings(ROOT_URLCONF='benchmarks.urls')
 class TestLeaderboardSubmitterNames(TestCase):
     """No leaderboard row carries a submitter name in the form of an email address, and the
     account email never reaches the response. The view's context source is replaced by fake
