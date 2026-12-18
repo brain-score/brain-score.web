@@ -6,10 +6,11 @@ with the real rows of a populated test database.
 
 from contextlib import contextmanager
 from types import SimpleNamespace
-from unittest import skipUnless
+from unittest import skipIf, skipUnless
 from unittest.mock import patch
 
 from bs4 import BeautifulSoup
+from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
 from django.test import TestCase, override_settings
@@ -50,6 +51,8 @@ def document(name=EDITED, lineage=None, verified=False):
 
 
 @skipUnless(metadata_available(), "Install core with metadata support")
+@skipIf(settings.TEST_RUNNER.endswith("ExistingDatabaseTestRunner"),
+        "Run materialized view tests with web.metadata_test_settings on disposable PostgreSQL")
 @override_settings(
     MODEL_METADATA_REPOSITORIES=REGISTRY,
     MODEL_METADATA_EDIT_ENABLED=True,
