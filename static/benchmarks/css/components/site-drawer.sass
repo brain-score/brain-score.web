@@ -1,0 +1,148 @@
+// Narrow screens (768 px and less, Bulma "mobile"): the app pages get a top bar with a menu
+// button, and the left menu becomes a drawer (js/mobile-nav.js). The top bar, the close
+// button and the backdrop are not shown on wider screens, so those pages do not change.
+$site-narrow: 768px
+
+.site-topbar, .site-drawer-close, .site-drawer-backdrop
+  display: none
+
+@media (max-width: $site-narrow)
+  .site-topbar
+    position: sticky
+    top: 0
+    z-index: 900
+    display: flex
+    align-items: center
+    gap: var(--sp-9)
+    height: 56px
+    padding: 0 var(--sp-9)
+    background: $brainscore_gray4
+    background: var(--surface-shell-left-sidebar)
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18)
+
+  .site-topbar__menu, .site-drawer-close
+    display: inline-flex
+    align-items: center
+    justify-content: center
+    width: 44px
+    height: 44px
+    padding: 0
+    border: 0
+    border-radius: var(--radius-5)
+    background: transparent
+    color: var(--c-gray-88)
+    cursor: pointer
+    // not "all": a transition of the inherited visibility keeps the close button hidden,
+    // and so not focusable, for a moment after the drawer opens
+    transition: background-color var(--motion-3) ease, color var(--motion-3) ease
+
+    &:hover, &:focus-visible
+      background: rgba(255, 255, 255, 0.12)
+      color: var(--c-white)
+
+    &:focus-visible
+      outline: 2px solid var(--c-green-73)
+      outline-offset: 1px
+
+    svg
+      width: 24px
+      height: 24px
+
+  .site-topbar__logo
+    display: inline-flex
+    align-items: center
+    min-height: 44px
+    padding: 0 var(--sp-3)
+
+    img
+      display: block
+      height: 34px
+      width: auto
+
+  // the left menu as a drawer from the left edge
+  .left-sidebar, .left-sidebar.collapsed
+    right: auto
+    width: min(300px, 86vw)
+    overflow-y: auto
+    overscroll-behavior: contain
+    transform: translateX(-100%)
+    visibility: hidden
+    transition: transform 0.25s ease, visibility 0s linear 0.25s
+
+    &.is-open
+      transform: none
+      visibility: visible
+      transition: transform 0.25s ease
+
+    .sidebar-toggle
+      display: none
+
+    a span
+      display: inline
+
+    .dropdown
+      display: block
+      width: auto
+
+    // hover menus do not work on a touch screen: the Tutorials link opens its page
+    .dropdown-content
+      display: none !important
+
+    a.brainscore-logo
+      margin: var(--sp-9) 0 var(--sp-11)
+
+      img
+        width: 64px
+
+  .site-drawer-close
+    position: absolute
+    top: var(--sp-9)
+    right: var(--sp-9)
+    z-index: 1
+
+  .site-drawer-backdrop:not([hidden])
+    position: fixed
+    inset: 0
+    z-index: 999
+    display: block
+    background: rgba(0, 0, 0, 0.45)
+
+  html.site-drawer-open
+    overflow: hidden
+
+  #reportIssueText, .left-sidebar.collapsed #reportIssueText
+    position: static
+    display: flex
+    align-items: center
+    min-height: 44px
+    margin: var(--sp-11) 0 var(--sp-9)
+    padding-left: 20px
+
+    span
+      display: inline
+
+    i
+      display: none
+
+  // the content takes the whole width under the top bar
+  .frame-area, .frame-area.sidebar-collapsed
+    margin-left: 0
+
+  .content-container, .content-container.sidebar-collapsed
+    width: auto
+    margin-left: 0
+    margin-right: 0
+    padding-inline: 12px
+
+  // the page heading box of the pages outside the page frame: less padding, smaller title
+  .app-shell-page :not(.frame-container) > .banner.box.gradient
+    margin: var(--sp-9) 0 var(--sp-18)
+    padding: var(--sp-23) var(--sp-18)
+
+    h1
+      font-size: 1.75rem
+
+  // the GitHub and X links above the content: 44 px touch targets
+  .app-shell-page .social-icons a, .app-shell-page .frame-container > .social-icons a
+    width: 44px
+    height: 44px
