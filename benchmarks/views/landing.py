@@ -46,8 +46,10 @@ _home_quotes            optional. quotes: list[dict(quote: str, name: str,
                             a static row, 4 or more rotate
                             (static/benchmarks/js/home-quotes.js). Only when the setting
                             HOME_QUOTES_ENABLED is true (web/settings.py, default False);
-                            when it is false the file is not read, quotes is [] and the
-                            cached payload never holds quotes
+                            when it is false the file is not read and quotes is [].
+                            Never in the shared landing cache: read on every request,
+                            cache hit or miss, through the per-process memo of
+                            load_testimonials (keyed by file path, mtime and size)
 _home_blog              optional. blog_posts: list[dict(title: str, url: str,
                             date: date | None, summary: str | None)]
 _home_participate       none
@@ -373,23 +375,12 @@ def landing_context(now=None):
     cached_data = None
     if cache_ok:
         cache_ok, cached_data = read_payload(generation)
-    quotes_enabled = getattr(settings, "HOME_QUOTES_ENABLED", False)
     if cached_data:
         context.update(cached_data)
-        if not quotes_enabled:
-            # a payload written while the switch was on must not show quotes now
-            context["quotes"] = []
+        context["quotes"] = _current_quotes()
         return context
 
-    # The quotes come from a file, not the database: they are cached with the rest and still
-    # shown when the database query below fails. Switch off: the file is not read.
-    quotes = []
-    if quotes_enabled:
-        try:
-            quotes = load_testimonials()
-        except Exception as exc:
-            _logger.warning("Could not load homepage quotes: %s", type(exc).__name__)
-    context["quotes"] = quotes
+    context["quotes"] = _current_quotes()
 
     try:
         current = current_public_models()
@@ -413,7 +404,6 @@ def landing_context(now=None):
         )
         recent_summaries = _model_summaries(recent_models)
         dashboard_data = {
-            "quotes": quotes,
             "recent_models": recent_summaries,
             "leaderboard_models": _model_summaries(public_models[:5]),
             "benchmark_space": build_benchmark_space(public_models, leaf_ids),
@@ -437,6 +427,19 @@ def landing_context(now=None):
         _logger.warning("Could not build landing dashboard data: %s", type(exc).__name__)
         context["blog_posts"] = blog_teaser()
     return context
+
+
+def _current_quotes():
+    """The quotes of this request, never from the shared cache: the file and the switch
+    change only with a deploy, and the shared cache outlives a deploy. Switch off: [] and
+    the file is not read. load_testimonials memoises the parsed file inside the process."""
+    if not getattr(settings, "HOME_QUOTES_ENABLED", False):
+        return []
+    try:
+        return load_testimonials()
+    except Exception as exc:
+        _logger.warning("Could not load homepage quotes: %s", type(exc).__name__)
+        return []
 
 
 class LandingPage(View):

@@ -42,6 +42,9 @@ class TestimonialFileMixin:
         patcher = patch.object(utils, "TESTIMONIALS_FILE", self.path)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # each test starts and ends with an empty per-process memo of load_testimonials
+        utils._testimonials_memo.clear()
+        self.addCleanup(utils._testimonials_memo.clear)
 
     def write(self, text):
         with open(self.path, "w", encoding="utf-8") as handle:
@@ -273,7 +276,7 @@ class HomepageQuotesTests(TestimonialFileMixin, SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "home-quotes")
         self.assertNotContains(response, "Who's using Brain-Score")
-        self.assertEqual(self.cached["quotes"], [])
+        self.assertNotIn("quotes", self.cached)
 
     def test_quotes_sit_after_the_hero_and_before_the_latest_updates(self):
         self.write_entries([sample(number) for number in range(1, 7)])
@@ -284,7 +287,7 @@ class HomepageQuotesTests(TestimonialFileMixin, SimpleTestCase):
         updates = html.index("Latest updates")
         self.assertLess(hero, quotes)
         self.assertLess(quotes, updates)
-        self.assertEqual(len(self.cached["quotes"]), 6)
+        self.assertNotIn("quotes", self.cached)
 
     def test_quotes_still_show_when_the_database_fails(self):
         self.write_entries([sample(1), sample(2)])
@@ -298,15 +301,16 @@ class HomepageQuotesTests(TestimonialFileMixin, SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, "home-quotes")
 
-    def test_cached_quotes_are_served_without_reading_the_file(self):
-        cached = {"quotes": [{"quote": "Cached sample quote.", "name": "Sample Researcher",
-                              "institution": "Example University", "role": None,
-                              "photo": None, "link": None, "initials": "SR"}]}
-        with FakeHomeCache(cached=cached), \
-                patch("benchmarks.views.landing.load_testimonials") as loader:
+    def test_a_cache_hit_reads_the_quotes_from_the_file_not_the_payload(self):
+        self.write_entries([sample(1)])
+        stale = {"benchmark_count": 0,
+                 "quotes": [{"quote": "Stale sample quote.", "name": "Stale Researcher",
+                             "institution": "Example University", "role": None,
+                             "photo": None, "link": None, "initials": "SR"}]}
+        with FakeHomeCache(cached=stale):
             response = self.client.get("/")
-        loader.assert_not_called()
-        self.assertContains(response, "Cached sample quote.")
+        self.assertNotContains(response, "Stale")
+        self.assertContains(response, "Sample Researcher 1")
 
 
 TEXT_FIELDS = ("name", "institution", "quote", "role", "photo", "link")
@@ -426,7 +430,9 @@ class BadContentHomepageTests(TestimonialFileMixin, SimpleTestCase):
         return response, cached
 
     def from_cache(self, quotes):
-        with FakeHomeCache(cached={"quotes": quotes}):
+        """A warm cache; the quotes reach the view through the loader, as on every request."""
+        with FakeHomeCache(cached={"benchmark_count": 0}), \
+                patch("benchmarks.views.landing.load_testimonials", return_value=quotes):
             return self.client.get("/")
 
     def test_lone_surrogates_in_each_field_on_a_cold_request(self):
@@ -437,7 +443,7 @@ class BadContentHomepageTests(TestimonialFileMixin, SimpleTestCase):
                     response, cached = self.cold()
                 self.assertEqual(response.status_code, 200)
                 self.assertNotContains(response, "home-quotes")
-                self.assertEqual(cached["quotes"], [])
+                self.assertNotIn("quotes", cached)
 
     def test_lone_surrogates_in_each_field_on_a_cache_hit(self):
         for field in ("name", "institution", "quote", "role", "link", "initials"):
@@ -506,7 +512,7 @@ class QuotesSwitchTests(TestimonialFileMixin, SimpleTestCase):
         self.assertNotContains(response, "home-quotes")
         self.assertNotContains(response, "Who's using Brain-Score")
         self.assertNotContains(response, "Sample Researcher")
-        self.assertEqual(cached["quotes"], [])
+        self.assertNotIn("quotes", cached)
 
     def test_switch_off_hides_quotes_of_a_payload_cached_while_it_was_on(self):
         cached = {"quotes": [{"quote": "Cached sample quote.", "name": "Sample Researcher",
@@ -525,4 +531,157 @@ class QuotesSwitchTests(TestimonialFileMixin, SimpleTestCase):
         self.assertContains(response, "Who's using Brain-Score")
         self.assertContains(response, "Sample Researcher 4")
         self.assertContains(response, "benchmarks/js/home-quotes.js")
-        self.assertEqual(len(cached["quotes"]), 4)
+        self.assertNotIn("quotes", cached)
+
+
+LOCAL_CACHE = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                           "LOCATION": "home-quotes-persistent"}}
+
+
+@override_settings(DEBUG=False, CACHES=LOCAL_CACHE)
+class PersistentCacheQuotesTests(TestimonialFileMixin, SimpleTestCase):
+    """GET / with the real landing cache (benchmarks.home_cache) on one local memory cache that
+    persists across the requests of a test; no cache mock and no cache clear between steps.
+    Only the ORM is replaced."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import caches
+        self.cache = caches["default"]
+        self.cache.clear()
+        self.addCleanup(self.cache.clear)
+
+    def get_home(self):
+        with patch("benchmarks.views.landing.current_public_models", return_value={}), \
+                patch("benchmarks.views.landing.build_activity", return_value={}), \
+                patch("benchmarks.views.landing.FinalModelContext") as model_context, \
+                patch("benchmarks.views.landing.FinalBenchmarkContext") as benchmark_context:
+            model_context.objects.filter.return_value.order_by.return_value = []
+            benchmark_context.objects.filter.return_value.values_list.return_value = []
+            benchmark_context.objects.filter.return_value.count.return_value = 0
+            response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def payload(self):
+        from benchmarks import home_cache
+        ok, generation = home_cache.read_generation()
+        self.assertTrue(ok)
+        return home_cache.read_payload(generation)[1]
+
+    def assert_no_quotes(self, response, *texts):
+        self.assertNotContains(response, "home-quotes")
+        self.assertNotContains(response, "Who's using Brain-Score")
+        for text in texts:
+            self.assertNotContains(response, text)
+
+    def test_off_to_on_shows_the_section_on_the_first_request_after_the_change(self):
+        self.write_entries([sample(number) for number in range(1, 5)])
+        with override_settings(HOME_QUOTES_ENABLED=False):
+            self.assert_no_quotes(self.get_home(), "Sample Researcher")
+        payload = self.payload()
+        self.assertIsNotNone(payload)
+        self.assertNotIn("quotes", payload)
+        with override_settings(HOME_QUOTES_ENABLED=True):
+            response = self.get_home()
+        self.assertContains(response, "Who's using Brain-Score")
+        self.assertContains(response, "Sample Researcher 4")
+        self.assertContains(response, "benchmarks/js/home-quotes.js")
+        self.assertNotIn("quotes", self.payload())
+
+    def test_withdrawn_consent_never_shows_again_after_off_and_on(self):
+        entries = [sample(number) for number in range(1, 5)]
+        self.write_entries(entries)
+        with override_settings(HOME_QUOTES_ENABLED=True):
+            response = self.get_home()
+        self.assertContains(response, "Sample quote number 3 for tests only.")
+        self.assertContains(response, "benchmarks/js/home-quotes.js")
+        self.write_entries([dict(entry, consent="no") for entry in entries])
+        with override_settings(HOME_QUOTES_ENABLED=False):
+            self.assert_no_quotes(self.get_home(), "Sample Researcher", "home-quotes.js")
+        with override_settings(HOME_QUOTES_ENABLED=True):
+            self.assert_no_quotes(self.get_home(), "Sample Researcher", "Sample quote number",
+                                  "home-quotes.js")
+        self.assertNotIn("quotes", self.payload())
+
+    def test_a_changed_file_shows_on_the_next_request_with_a_warm_cache(self):
+        self.write_entries([sample(number) for number in range(1, 5)])
+        with override_settings(HOME_QUOTES_ENABLED=True):
+            self.assertContains(self.get_home(), "Sample Researcher 4")
+            self.assertIsNotNone(self.payload())
+            self.write_entries([sample(number) for number in range(1, 4)])
+            response = self.get_home()
+        self.assertContains(response, "Sample Researcher 3")
+        self.assertNotContains(response, "Sample Researcher 4")
+        # three quotes form a static row: no rotation script
+        self.assertNotContains(response, "home-quotes.js")
+
+    def test_switch_off_reads_no_file_on_a_miss_and_on_a_hit(self):
+        self.write_entries([sample(1)])
+        with override_settings(HOME_QUOTES_ENABLED=False), \
+                patch("benchmarks.views.landing.load_testimonials") as loader, \
+                patch.object(utils, "_load_testimonials") as parser:
+            self.assertIsNone(self.payload())
+            self.get_home()
+            self.assertIsNotNone(self.payload())
+            self.get_home()
+        loader.assert_not_called()
+        parser.assert_not_called()
+
+
+class TestimonialMemoTests(TestimonialFileMixin, SimpleTestCase):
+    """load_testimonials parses the file once per (path, mtime, size) inside the process."""
+
+    def test_an_unchanged_file_is_not_parsed_again(self):
+        self.write_entries([sample(1), sample(2)])
+        with patch.object(utils.yaml, "safe_load", wraps=yaml.safe_load) as parser:
+            first = load_testimonials()
+            second = load_testimonials()
+            third = load_testimonials()
+        self.assertEqual(parser.call_count, 1)
+        self.assertEqual(len(first), 2)
+        self.assertEqual(first, second)
+        self.assertEqual(first, third)
+
+    def test_a_changed_file_is_parsed_again(self):
+        self.write_entries([sample(1), sample(2)])
+        with patch.object(utils.yaml, "safe_load", wraps=yaml.safe_load) as parser:
+            self.assertEqual(len(load_testimonials()), 2)
+            self.write_entries([sample(1)])
+            self.assertEqual([entry["name"] for entry in load_testimonials()],
+                             ["Sample Researcher 1"])
+        self.assertEqual(parser.call_count, 2)
+
+    def test_a_same_size_change_is_parsed_again(self):
+        self.write_entries([sample(1)])
+        self.assertEqual(load_testimonials()[0]["name"], "Sample Researcher 1")
+        self.write_entries([sample(2)])
+        stat = os.stat(self.path)
+        os.utime(self.path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+        self.assertEqual(load_testimonials()[0]["name"], "Sample Researcher 2")
+
+    def test_a_missing_file_gives_an_empty_list(self):
+        self.write_entries([sample(1)])
+        self.assertEqual(len(load_testimonials()), 1)
+        os.remove(self.path)
+        self.assertEqual(load_testimonials(), [])
+
+    def test_the_memo_holds_only_entries_with_consent(self):
+        self.write_entries([sample(1), sample(2, consent="no")])
+        self.assertEqual([entry["name"] for entry in load_testimonials()],
+                         ["Sample Researcher 1"])
+        (_, entries), = utils._testimonials_memo.values()
+        self.assertEqual([entry["name"] for entry in entries], ["Sample Researcher 1"])
+
+    def test_a_caller_cannot_change_the_memo(self):
+        self.write_entries([sample(1)])
+        load_testimonials()[0]["name"] = "Changed"
+        self.assertEqual(load_testimonials()[0]["name"], "Sample Researcher 1")
+
+    def test_broken_yaml_is_not_parsed_again_and_gives_an_empty_list(self):
+        self.write("- name: [unclosed\n")
+        with patch.object(utils.yaml, "safe_load", wraps=yaml.safe_load) as parser, \
+                self.assertLogs("benchmarks.utils", level="WARNING"):
+            self.assertEqual(load_testimonials(), [])
+            self.assertEqual(load_testimonials(), [])
+        self.assertEqual(parser.call_count, 1)

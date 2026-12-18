@@ -21,8 +21,9 @@
 #
 # Do not put an email address in any field.
 #
-# 1 to 3 entries show as a static row; 4 or more rotate (4 to 6 is best). The homepage cache
-# keeps the old list for up to 15 minutes after a deploy.
+# 1 to 3 entries show as a static row; 4 or more rotate (4 to 6 is best). The quotes are not
+# kept in the shared homepage cache: a deploy that changes this file or the switch shows the
+# new state on the next request (to withdraw a quote, remove its entry and deploy).
 #
 # Example (remove the leading "# " to use it):
 # - name: Sample Researcher

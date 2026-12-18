@@ -184,8 +184,17 @@ def _load_testimonials():
     return entries
 
 
+_testimonials_memo = {}
+_testimonials_lock = threading.Lock()
+
+
 def load_testimonials():
     """Load the homepage quotes from ``testimonials.yaml``, in file order. Never raises.
+
+    The result is memoised inside the process, keyed by the file's path, modification time
+    and size: an unchanged file is not parsed again, a changed file is, a missing file gives
+    an empty list. The memo holds only validated entries with consent (or an empty list for
+    a file that could not be read); it is not shared between processes. Callers get copies.
 
     Each returned entry is a dict with ``quote``, ``name`` (passed through
     ``public_display_name``), ``institution``, ``initials``, and ``role``, ``photo`` (a static
@@ -194,11 +203,26 @@ def load_testimonials():
     an empty list; any error while the file is read, parsed or checked (broken YAML, a
     malformed date such as 2026-19-52) gives an empty list and one warning.
     """
+    path = TESTIMONIALS_FILE
     try:
-        return _load_testimonials()
+        stat = os.stat(path)
+    except FileNotFoundError:
+        return []
     except Exception as exc:
         logger.warning("Could not load testimonials.yaml: %s", type(exc).__name__)
         return []
+    signature = (stat.st_mtime_ns, stat.st_size)
+    with _testimonials_lock:
+        memo = _testimonials_memo.get(path)
+        if memo is None or memo[0] != signature:
+            try:
+                entries = _load_testimonials()
+            except Exception as exc:
+                logger.warning("Could not load testimonials.yaml: %s", type(exc).__name__)
+                entries = []
+            memo = (signature, entries)
+            _testimonials_memo[path] = memo
+    return [dict(entry) for entry in memo[1]]
 
 
 def cache_page_for_public_only(timeout: int, key_prefix: Optional[str] = None):

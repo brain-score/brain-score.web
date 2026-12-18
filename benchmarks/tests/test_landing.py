@@ -373,7 +373,7 @@ class HomepageDataTests(SimpleTestCase):
 
     def test_summaries_use_a_new_cache_key(self):
         from benchmarks.home_cache import payload_key
-        self.assertEqual(payload_key("abc"), "landing_dashboard_data_v13:abc")
+        self.assertEqual(payload_key("abc"), "landing_dashboard_data_v14:abc")
         with patch("benchmarks.views.landing.read_generation", return_value=(True, "abc")), \
                 patch("benchmarks.views.landing.read_payload", return_value=(True, None)) as read, \
                 patch("benchmarks.views.landing.write_payload", return_value=True) as write, \
