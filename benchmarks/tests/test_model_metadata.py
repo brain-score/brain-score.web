@@ -301,6 +301,18 @@ class MetadataTests(TestCase):
         linked = repository.with_model_card_ids(card, {'EXTERNAL': 12, 'test-parent': 13})
         self.assertEqual(linked['lineage']['ancestors'][0]['model_card_id'], 12)
 
+    def test_lineage_name_only_siblings_from_database(self):
+        for name, base_identifier, base_name in [('test-ln-a', None, 'Test-LN Parent'),
+                                                 ('test-ln-b', None, 'test_ln parent'),
+                                                 ('test-ln-c', 'test-ln-parent', 'Parent')]:
+            record = ModelMetadataRecord.objects.create(domain='vision', identifier=name, display_name=name)
+            ModelMetadataRelationship.objects.create(
+                record=record, ordinal=0, base_identifier=base_identifier, base_name=base_name,
+                relationship='variant_of')
+        card = repository.get_model_metadata('vision', 'test-ln-a')
+        related = [row['identifier'] for row in card['lineage']['related_models']]
+        self.assertEqual(sorted(related), ['test-ln-b', 'test-ln-c'])
+
     def test_complete_page_preserves_original_metadata_layout(self):
         model = SimpleNamespace(name='resnet-50-robust', domain='vision', public=True,
                                 model_id=1, id=1, user=None, submitter=None, scores=[],
@@ -471,11 +483,12 @@ class PublicLineageTests(TestCase):
         with connection.cursor() as cursor:
             cursor.execute('SELECT refresh_all_materialized_views()')
 
-    def test_public_external_base_resolves_but_private_sibling_does_not_link(self):
+    def test_public_external_base_resolves_and_private_sibling_is_absent(self):
         card = build_model_card_metadata(self.site_models['child'])
         self.assertEqual(card['lineage']['ancestors'][0]['model_card_id'],
                          self.site_models['External-Base'].pk)
-        self.assertIsNone(card['lineage']['related_models'][0]['model_card_id'])
+        self.assertEqual(card['lineage']['related_models'], [])
+        self.assertEqual(card['lineage']['hidden_related_count'], 0)
 
     def test_private_page_does_not_render_curated_metadata_for_anonymous_users(self):
         response = self.client.get(f'/model/vision/{self.site_models["private-sibling"].pk}')
@@ -701,3 +714,388 @@ class LicenseLabelTests(SimpleTestCase):
         self.assertEqual(labels[0]['scope'], 'Code license')
         self.assertFalse(labels[0]['uncertain'])
         self.assertTrue(license_labels('Submission code: MIT (assumed)')[0]['uncertain'])
+
+
+class LineageSiblingTests(SimpleTestCase):
+    """Sibling grouping by parent identifier, or by normalized parent name."""
+
+    def lineage(self, parents, identifier):
+        models, relationships = {}, {}
+        for name, base_identifier, base_name in parents:
+            key = ('vision', name.lower())
+            models[key] = {'identifier': name, 'display_name': name}
+            if base_identifier is not None or base_name is not None:
+                relationships[key] = {'base_identifier': base_identifier or '',
+                                      'base_name': base_name or '', 'relationship': 'variant_of'}
+        repository._attach_lineage(models, relationships)
+        self.models = models
+        return models[('vision', identifier.lower())]['lineage']
+
+    def related(self, parents, identifier):
+        return [row['identifier'] for row in self.lineage(parents, identifier)['related_models']]
+
+    def test_identifiers_match_exactly_not_by_normalized_form(self):
+        parents = [('a', 'resnet-50', 'ResNet-50'), ('b', 'RESNET-50', 'x'), ('c', 'resnet_50', 'ResNet-50')]
+        self.assertEqual(self.related(parents, 'a'), ['b'])
+        self.assertEqual(self.related(parents, 'c'), [])
+
+    def test_name_only_parents_join_by_normalized_name(self):
+        parents = [('a', None, 'ResNet-50'), ('b', None, 'resnet 50'), ('c', 'resnet-50', 'Other'),
+                   ('d', None, 'ResNet-101'), ('e', None, 'ResNet-50 SimCLR (Chen 2020)'),
+                   ('f', None, 'ShuffleNetV2 x1.0'), ('g', None, 'shufflenet_v2 x10'),
+                   ('h', None, ' - '), ('i', None, '_')]
+        self.assertEqual(sorted(self.related(parents, 'a')), ['b', 'c'])
+        self.assertEqual(sorted(self.related(parents, 'c')), ['a', 'b'])
+        self.assertEqual(self.related(parents, 'd'), [])
+        self.assertEqual(self.related(parents, 'e'), [])
+        self.assertEqual(self.related(parents, 'f'), [])
+        self.assertEqual(self.related(parents, 'h'), [])
+
+    def test_siblings_are_symmetric(self):
+        parents = [('a', None, 'ResNet-50'), ('b', 'resnet-50', ''), ('c', 'RESNET_50', ''),
+                   ('d', None, 'resnet 50'), ('e', 'Resnet-50', '')]
+        for name, *_ in parents:
+            for other in self.related(parents, name):
+                self.assertIn(name, self.related(parents, other), (name, other))
+        self.assertNotIn('c', self.related(parents, 'b'))
+        self.assertIn('c', self.related(parents, 'a'))
+
+    def test_parent_name_creates_no_child_or_ancestor_link(self):
+        parents = [('resnet-50', None, None), ('a', None, 'ResNet-50'), ('b', None, 'resnet-50')]
+        lineage = self.lineage(parents, 'a')
+        self.assertEqual(lineage['ancestors'], [
+            {'identifier': '', 'display_name': 'ResNet-50', 'has_metadata': False}])
+        self.assertEqual(self.models[('vision', 'resnet-50')]['lineage']['related_models'], [])
+        self.assertEqual(self.related(parents, 'a'), ['b'])
+
+    def test_children_first_then_siblings_by_identifier_similarity(self):
+        parents = [('resnet-50-robust', 'resnet-50', ''), ('zz-child', 'resnet-50-robust', ''),
+                   ('aa-child', 'resnet-50-robust', ''), ('alexnet', None, 'ResNet 50'),
+                   ('resnet-50-robust-v2', None, 'ResNet-50'), ('resnet-50-ssl', 'resnet-50', '')]
+        self.assertEqual(self.related(parents, 'resnet-50-robust'), [
+            'aa-child', 'zz-child', 'resnet-50-robust-v2', 'resnet-50-ssl', 'alexnet'])
+
+
+class SameArchitectureListTests(SimpleTestCase):
+    """The name-derived "Same architecture" list (rules 3 and 4)."""
+
+    def members(self, name, public_models, first_parents=None):
+        return repository.same_architecture(name, 'vision', public_models, first_parents or {})
+
+    def test_members_by_name_key_or_by_recorded_parent(self):
+        same = self.members('resnet50_new', [
+            ('resnet50_new', 1), ('resnet50_other', 2), ('resnet101_x', 3), ('CE-Barlow_lmda_01', 4),
+            ('CE-MMCR_lmda_01', 5), ('alexnet', 6), ('Resnet50_Other', 7)],
+            {'ce-barlow_lmda_01': (None, 'ResNet-50'), 'ce-mmcr_lmda_01': ('resnet-101', 'ResNet-101'),
+             'alexnet': ('resnet-50', 'ResNet-50 SimCLR')})
+        self.assertEqual(same['key'], 'resnet50')
+        self.assertEqual(same['label'], 'ResNet-50')
+        self.assertEqual(sorted((row['display_name'], row['model_card_id']) for row in same['models']),
+                         [('CE-Barlow_lmda_01', 4), ('resnet50_other', 2)])  # alexnet: own key differs
+
+    def test_order_by_name_similarity_and_hidden_count(self):
+        names = ['resnet50_st_wzc_seed2', 'resnet50_ewcon_wzc', 'resnet50_st_wzc_seed1', 'resnet50_aaa',
+                 'resnet50_st_wzc_seed3']
+        same = self.members('resnet50_st_wzc_seed0', [(name, index) for index, name in enumerate(names)])
+        self.assertEqual([row['display_name'] for row in same['models']][:3], [
+            'resnet50_st_wzc_seed1', 'resnet50_st_wzc_seed2', 'resnet50_st_wzc_seed3'])
+        self.assertEqual(same['hidden_count'], 2)
+
+    def test_no_list_without_key_members_or_vision_domain(self):
+        self.assertIsNone(self.members('CE-Barlow_lmda_01', [('resnet50', 1)]))
+        self.assertIsNone(self.members('resnet50_a', [('resnet50_a', 1), ('resnet101', 2)]))
+
+    def test_parent_admits_only_a_name_without_a_different_key(self):
+        same = self.members('resnet50_new', [('voneresnet-50', 1), ('CE-Barlow_lmda_01', 2), ('resnet50_b', 3)],
+                            {'voneresnet-50': ('resnet-50', 'ResNet-50'), 'ce-barlow_lmda_01': (None, 'ResNet-50'),
+                             'resnet50_b': (None, 'ResNet-50')})
+        self.assertEqual([row['display_name'] for row in same['models']], ['resnet50_b', 'CE-Barlow_lmda_01'])
+
+    def test_models_listed_as_related_variants_are_not_repeated(self):
+        same = repository.same_architecture('resnet50_new', 'vision', [('resnet50_a', 1), ('ResNet50_B', 2)], {},
+                                            exclude={'resnet50_b'})
+        self.assertEqual([row['display_name'] for row in same['models']], ['resnet50_a'])
+        self.assertIsNone(repository.same_architecture('resnet50_a', 'language', [('resnet50_b', 2)], {}))
+
+
+@skipIf(settings.TEST_RUNNER.endswith('ExistingDatabaseTestRunner'),
+        'Run metadata database tests with web.metadata_test_settings on disposable PostgreSQL')
+class SameArchitecturePageTests(TestCase):
+    """Rules 2, 5 and 6 on rendered pages. Names are unique so that real rows do not collide."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from django.db import connection
+        from django.utils import timezone
+        from benchmarks.models import BenchmarkInstance, BenchmarkType, Model, Score, User
+        # The project's User is inactive by default; an inactive account is anonymous after login.
+        owner = User.objects.create(email='same-architecture-test@example.invalid', is_active=True)
+        kind, _ = BenchmarkType.objects.get_or_create(
+            identifier='average_vision', defaults=dict(owner=owner, visible=True))
+        leaf = BenchmarkType.objects.create(identifier='zzsa-same-architecture-leaf', owner=owner,
+                                            visible=True, parent=kind)
+        benchmark = BenchmarkInstance.objects.create(benchmark_type=leaf, version=0)
+        cls.site = {}
+        for name, public in [('zzsa_resnet50_new', True), ('zzsa_resnet50_beta', True),
+                             ('zzsa_resnet50_hiddenpriv', False), ('zzsa_resnet101_gamma', True),
+                             ('zzsa_barlow_delta', True), ('zzsa_resnet50_child', True),
+                             ('zzsa_alexnet_record', True), ('zzsa_alexnet_other', True),
+                             ('zzsa_kid_epsilon', True), ('zzsa_plain_model', True),
+                             ('zzsa_alexnet_kid2', True), ('zzsa_secret_kid', False),
+                             ('zzsa_public_top', True), ('zzsa_secret_mid', False), ('zzsa_grandkid', True),
+                             ('zzsa_grandkid_ext', True), ('zzsa_grandkid_null', True),
+                             ('zzsa_resnet50_ownprivate', False)]:
+            model = Model.objects.create(name=name, owner=owner, public=public)
+            cls.site[name] = model
+            Score.objects.create(model=model, benchmark=benchmark, score_ceiled=0.5,
+                                 start_timestamp=timezone.now())
+        for name, base_identifier, base_name in [
+                ('zzsa_barlow_delta', None, 'ResNet-50'), ('zzsa_resnet50_child', None, 'ResNet 50'),
+                ('zzsa_alexnet_record', None, None), ('zzsa_kid_epsilon', 'zzsa_alexnet_record', 'x'),
+                ('zzsa_resnet50_hiddenpriv', None, 'ResNet-50'),
+                ('zzsa_alexnet_kid2', 'zzsa_alexnet_record', 'x'),
+                ('zzsa_secret_kid', 'zzsa_resnet50_child', 'zzsa_resnet50_child'),
+                ('zzsa_public_top', None, None), ('zzsa_secret_mid', 'zzsa_public_top', 'zzsa_public_top'),
+                ('zzsa_grandkid', 'zzsa_secret_mid', 'zzsa_secret_mid'),
+                # the displayed parent name is a private-only model, the identifier is not a site page
+                ('zzsa_grandkid_ext', 'external-distinct-id', 'zzsa_secret_mid'),
+                ('zzsa_grandkid_null', None, 'zzsa_secret_mid')]:
+            record = ModelMetadataRecord.objects.create(domain='vision', identifier=name, display_name=name)
+            if base_name:
+                ModelMetadataRelationship.objects.create(record=record, ordinal=0, base_identifier=base_identifier,
+                                                         base_name=base_name, relationship='variant_of')
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT refresh_all_materialized_views()')
+
+    def setUp(self):
+        cache.clear()
+
+    def page(self, name, user=None):
+        response = self.client.get(f'/model/vision/{self.site[name].pk}')
+        self.assertEqual(response.status_code, 200)
+        request_user = response.wsgi_request.user
+        if user is None:
+            self.assertFalse(request_user.is_authenticated)
+        else:  # the request really runs as this account
+            self.assertTrue(request_user.is_authenticated)
+            self.assertEqual(request_user.pk, user.pk)
+        return response.content.decode()
+
+    def visit(self, name, user):
+        cache.clear()
+        self.client.logout()
+        if user:
+            self.client.force_login(user)
+        return self.page(name, user)
+
+    def test_new_submission_without_record_gets_the_list_without_private_models(self):
+        html = self.page('zzsa_resnet50_new')
+        soup = BeautifulSoup(html, 'html.parser')
+        card = soup.select_one('[data-model-lineage]')
+        self.assertIn('Same architecture: ResNet-50', card.get_text(' ', strip=True))
+        self.assertIn('Grouped by model name', card.get_text(' ', strip=True))
+        names = [link.get_text(strip=True) for link in card.select(
+            '#model-lineage-same-architecture .mc-lineage-related-name')]
+        for member in ('zzsa_resnet50_beta', 'zzsa_barlow_delta', 'zzsa_resnet50_child'):
+            self.assertIn(member, names)
+            self.assertIn(f'/model/vision/{self.site[member].pk}', html)
+        self.assertNotIn('zzsa_resnet50_new', names)
+        self.assertNotIn('zzsa_resnet101_gamma', names)
+        self.assertNotIn('zzsa_resnet50_hiddenpriv', html)
+        private_id = self.site['zzsa_resnet50_hiddenpriv'].pk
+        self.assertNotIn(f'/model/vision/{private_id}"', html)
+        self.assertNotIn(f'model_b={private_id}"', html)
+        self.assertIsNone(card.select_one('#model-lineage-same-architecture .mc-tag'))
+        self.assertIsNotNone(card.select_one('#model-lineage-same-architecture .mc-lineage-compare'))
+        self.assertIsNone(card.select_one('.mc-lineage-tree'))
+
+    def test_recorded_parent_shows_no_list(self):
+        html = self.page('zzsa_resnet50_child')
+        self.assertNotIn('Same architecture', html)
+        self.assertIn('data-model-lineage', html)
+
+    def test_record_without_parent_shows_children_and_list_together(self):
+        soup = BeautifulSoup(self.page('zzsa_alexnet_record'), 'html.parser')
+        card = soup.select_one('[data-model-lineage]')
+        variants = [row.get_text(strip=True) for row in card.select(
+            '#model-lineage-related-variants .mc-lineage-related-name')]
+        same = [row.get_text(strip=True) for row in card.select(
+            '#model-lineage-same-architecture .mc-lineage-related-name')]
+        self.assertEqual(variants, ['zzsa_alexnet_kid2', 'zzsa_kid_epsilon'])
+        self.assertIn('zzsa_alexnet_other', same)
+        self.assertNotIn('zzsa_alexnet_kid2', same)  # already under Related variants
+        self.assertIn('Same architecture: AlexNet', card.get_text(' ', strip=True))
+        self.assertIsNotNone(card.select_one('#model-lineage-related-variants a[href]'))
+
+    def test_at_most_one_more_query(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        for name in ('zzsa_resnet50_new', 'zzsa_alexnet_record'):
+            with self.subTest(name=name):
+                with CaptureQueriesContext(connection) as queries:
+                    card = build_model_card_metadata(self.site[name])
+                self.assertIsNotNone(card['lineage']['same_architecture'])
+                with patch('benchmarks.views.model.architecture_for_name', return_value=None), \
+                        CaptureQueriesContext(connection) as without:
+                    build_model_card_metadata(self.site[name])
+                self.assertLessEqual(len(queries) - len(without), 1)
+
+    def viewers(self):
+        from benchmarks.models import User
+        owner = self.site['zzsa_resnet50_hiddenpriv'].owner
+        other, _ = User.objects.get_or_create(email='zzsa-other@example.invalid', defaults=dict(is_active=True))
+        admin, _ = User.objects.get_or_create(email='zzsa-admin@example.invalid',
+                                              defaults=dict(is_superuser=True, is_staff=True, is_active=True))
+        return [('anonymous', None), ('other account', other), ('owner', owner), ('superuser', admin)]
+
+    def test_private_relatives_are_absent_for_every_viewer(self):
+        for viewer, user in self.viewers():
+            for page, present, absent in [
+                    ('zzsa_resnet50_child', ['ResNet 50', 'zzsa_barlow_delta'],
+                     ['zzsa_resnet50_hiddenpriv', 'zzsa_secret_kid']),
+                    ('zzsa_grandkid', [], ['zzsa_secret_mid', 'zzsa_public_top']),
+                    ('zzsa_grandkid_ext', [], ['zzsa_secret_mid', 'zzsa_public_top', 'external-distinct-id']),
+                    ('zzsa_grandkid_null', [], ['zzsa_secret_mid', 'zzsa_public_top'])]:
+                with self.subTest(viewer=viewer, page=page):
+                    html = self.visit(page, user)
+                    for name in present:
+                        self.assertIn(name, html)
+                    for name in absent:
+                        self.assertNotIn(name, html)
+                    if page.startswith('zzsa_grandkid'):
+                        soup = BeautifulSoup(html, 'html.parser')
+                        self.assertEqual(soup.select('.mc-lineage-ancestor'), [])  # chain stops
+                        self.assertNotIn('Same architecture', html)
+
+    def test_recorded_parent_page_needs_no_more_queries_than_the_metadata_read(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        child = self.site['zzsa_resnet50_child']
+        with CaptureQueriesContext(connection) as metadata_only:
+            repository.get_model_metadata('vision', child.name)
+        with CaptureQueriesContext(connection) as card:
+            built = build_model_card_metadata(child)
+        self.assertEqual(len(card), len(metadata_only))
+        ids = {row['identifier']: row['model_card_id'] for row in built['lineage']['related_models']}
+        self.assertEqual(ids['zzsa_barlow_delta'], self.site['zzsa_barlow_delta'].pk)
+        self.assertTrue(all(ids.values()))  # public pages only
+
+    def viewer_pages(self, name):
+        for viewer, user in self.viewers():
+            yield viewer, self.visit(name, user)
+
+    def test_record_labels_equal_to_private_names_show_the_identifier(self):
+        records = ModelMetadataRecord.objects
+        for sibling_label in ('zzsa_secret_mid', ' ZZSA_Secret_Mid ', 'zzsa_secret_mid\t'):
+            records.filter(identifier='zzsa_barlow_delta').update(display_name=sibling_label)
+            records.filter(identifier='zzsa_resnet50_child').update(display_name=sibling_label.replace('mid', 'kid'))
+            for viewer, html in self.viewer_pages('zzsa_resnet50_child'):
+                with self.subTest(label=sibling_label, viewer=viewer):
+                    self.assertNotIn('secret', html.lower())  # text, hidden rows and compare attributes
+                    soup = BeautifulSoup(html, 'html.parser')
+                    self.assertEqual(soup.select_one('.mc-lineage-current').get_text(strip=True),
+                                     'zzsa_resnet50_child')
+                    link = soup.find('a', href=f'/model/vision/{self.site["zzsa_barlow_delta"].pk}')
+                    self.assertEqual(link.get_text(strip=True), 'zzsa_barlow_delta')
+                    self.assertIn('Compare with zzsa_barlow_delta', html)
+
+    def test_normal_labels_are_unchanged(self):
+        ModelMetadataRecord.objects.filter(identifier='zzsa_barlow_delta').update(display_name='Barlow Delta Label')
+        ModelMetadataRecord.objects.filter(identifier='zzsa_resnet50_child').update(display_name='Child Label')
+        for viewer, html in self.viewer_pages('zzsa_resnet50_child'):
+            with self.subTest(viewer=viewer):
+                soup = BeautifulSoup(html, 'html.parser')
+                self.assertEqual(soup.select_one('.mc-lineage-current').get_text(strip=True), 'Child Label')
+                self.assertIn('Barlow Delta Label', html)
+                self.assertIn('Compare with Barlow Delta Label', html)
+
+    def test_linked_ancestor_label(self):
+        relationship = ModelMetadataRelationship.objects.filter(record__identifier='zzsa_kid_epsilon')
+        for base_name, shown in (('AlexNet Record Label', True), (' ZZSA_SECRET_MID ', False)):
+            relationship.update(base_name=base_name)
+            for viewer, html in self.viewer_pages('zzsa_kid_epsilon'):
+                with self.subTest(base_name=base_name, viewer=viewer):
+                    soup = BeautifulSoup(html, 'html.parser')
+                    ancestors = soup.select('.mc-lineage-ancestor a')
+                    if shown:
+                        self.assertEqual([(a.get_text(strip=True), a['href']) for a in ancestors], [(
+                            base_name, f'/model/vision/{self.site["zzsa_alexnet_record"].pk}')])
+                    else:
+                        self.assertEqual(soup.select('.mc-lineage-ancestor'), [])
+                        self.assertNotIn('secret', html.lower())
+
+    def test_private_model_page_shows_the_card_only_to_its_owner_and_a_superuser(self):
+        from benchmarks.models import Model
+        public_ids = set(Model.objects.filter(public=True).values_list('pk', flat=True))  # also real rows
+        private = {model.name: model for model in Model.objects.filter(public=False)}
+        for page in ('zzsa_resnet50_hiddenpriv', 'zzsa_resnet50_ownprivate'):
+            for viewer, user in self.viewers():
+                with self.subTest(page=page, viewer=viewer):
+                    html = self.visit(page, user)
+                    soup = BeautifulSoup(html, 'html.parser')
+                    card = soup.select_one('[data-model-lineage]')
+                    if viewer in ('anonymous', 'other account'):
+                        self.assertNotIn('data-model-metadata', html)
+                        self.assertIsNone(card)
+                        for model in private.values():
+                            self.assertNotIn(f'model_a={model.pk}&', html)
+                            self.assertNotIn(f'model_b={model.pk}"', html)
+                        continue
+                    # owner and superuser: the card of the owner's own model, public relatives only
+                    self.assertIsNotNone(card)
+                    if page == 'zzsa_resnet50_hiddenpriv':  # recorded parent: related rows, no list
+                        self.assertEqual(card.select_one('.mc-lineage-current').get_text(strip=True), page)
+                        self.assertIsNone(card.select_one('#model-lineage-same-architecture'))
+                        rows = card.select('#model-lineage-related-variants .mc-lineage-related-name')
+                    else:  # no record, no parent: only the name-derived list
+                        self.assertIsNone(card.select_one('.mc-lineage-tree'))
+                        rows = card.select('#model-lineage-same-architecture .mc-lineage-related-name')
+                    self.assertTrue(rows)
+                    for row in rows:
+                        self.assertNotIn(row.get_text(strip=True), set(private) - {page})
+                        self.assertIn(int(row['href'].rsplit('/', 1)[1]), public_ids)
+                    labels = {node.get_text(strip=True) for node in card.select(
+                        '.mc-lineage-current, .mc-lineage-ancestor, .mc-lineage-related-name')}
+                    for link in card.select('.mc-lineage-compare'):
+                        self.assertIn(int(link['href'].rsplit('model_b=', 1)[1]), public_ids)
+                        labels.update(link[attribute].removeprefix('Compare with ') for attribute in ('title', 'aria-label'))
+                    # exact labels: real public names such as bp_resnet50_julios contain private names
+                    self.assertFalse(labels & (set(private) - {page}))
+
+    @staticmethod
+    def failing(match):
+        from django.db import DatabaseError
+
+        def wrapper(execute, sql, params, many, context):
+            if match(sql):
+                raise DatabaseError('simulated failure')
+            return execute(sql, params, many, context)
+        return wrapper
+
+    def test_site_page_failure_serves_curated_page_without_lineage(self):
+        from django.db import connection
+        site_query = self.failing(lambda sql: 'mv_final_model_context' in sql and 'UNION' in sql)
+        names = ('zzsa_resnet50_child', 'zzsa_alexnet_record', 'zzsa_grandkid')
+        ModelMetadataRecord.objects.filter(identifier__in=names).update(
+            architecture_description='zzsa curated architecture')
+        for name in names:
+            with self.subTest(name=name):
+                cache.clear()
+                with connection.execute_wrapper(site_query), \
+                        self.assertLogs('benchmarks.model_metadata.repository', 'ERROR') as logs:
+                    html = self.page(name)
+                self.assertIn('Could not read site model pages', logs.output[0])
+                self.assertIn('zzsa curated architecture', html)  # the curated record, not the fallback
+                self.assertNotIn('Submission metadata', html)
+                self.assertNotIn('data-model-lineage', html)
+                for hidden in ('zzsa_resnet50_hiddenpriv', 'zzsa_secret_kid', 'zzsa_secret_mid', 'Same architecture'):
+                    self.assertNotIn(hidden, html)
+
+    def test_failing_primary_record_read_still_raises(self):
+        from django.db import DatabaseError, connection
+        record_read = self.failing(lambda sql: '"brainscore_model_metadata"' in sql and 'LIMIT 1' in sql)
+        with connection.execute_wrapper(record_read), self.assertRaises(DatabaseError):
+            build_model_card_metadata(self.site['zzsa_resnet50_child'])
+
+    def test_model_with_neither_list_has_no_lineage_card(self):
+        self.assertNotIn('data-model-lineage', self.page('zzsa_plain_model'))

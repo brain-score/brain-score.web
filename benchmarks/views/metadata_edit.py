@@ -227,8 +227,11 @@ def edit(request, domain, id):
             raise ProposalError(
                 "Metadata changed while you were editing. Reload before submitting."
             )
+        from benchmarks.model_metadata.lineage_suggestions import editor_lineage
+
         form, groups, changes = make_editor(
-            entry, request.POST if submitting else None
+            entry, request.POST if submitting else None,
+            lineage=editor_lineage(entry, domain, model.name),
         )
         if submitting:
             changed = changes()

@@ -8,19 +8,49 @@ Lineage rules (implemented in ``_attach_lineage``):
   a cycle would form. A parent does not need its own catalog record: the
   relationship keeps a human-readable ``base_name`` either way, and shared
   synthetic identifiers (e.g. ``resnet-50``) still group families.
-* **Siblings** — models that share this model's ``base_identifier`` (same
-  parent). Shown under "Related variants".
+* **Siblings** — models of the same domain whose first parent matches this
+  model's first parent. Two ``base_identifier`` values match exactly
+  (case-insensitive). If one or both parents have only a ``base_name``, the
+  parents match on a normalized key (lower case, spaces, hyphens and
+  underscores removed), taken from the identifier when present, else the
+  name. An empty key matches nothing. Shown under "Related variants".
 * **Children** — models whose ``base_identifier`` is this model's identifier
-  (this model *is* their parent). Also shown under "Related variants".
+  (this model *is* their parent). A ``base_name`` never creates a child or an
+  ancestor link. Shown under "Related variants", before siblings.
+* Siblings are ordered by ``difflib`` similarity of their identifier to this
+  model's identifier (highest first), then by display name. This only orders
+  the list; it never adds a model.
 * A model is never its own relative; relationship labels (variant / fine-tuned
   / derived) always describe the related model's link to *its* base.
+* **Public pages only** (when site pages are known, as on the model page):
+  children and siblings are listed only if they have a public model page in the
+  domain. An ancestor is shown if it has a public page, or if no site model of
+  that name exists (the recorded parent text, e.g. "ResNet-50"). An ancestor
+  whose identifier or displayed name is only a private site model is hidden,
+  and the chain stops there. Every other label on the card (current row,
+  related rows) that equals a private-only site model name (case and outer
+  spaces ignored) is printed as the record identifier. If the site pages cannot be read, the model page
+  shows no lineage at all: names are never shown when visibility is unknown.
+* **Same architecture** (``same_architecture``) — only for a model with no
+  recorded parent: public models of the same domain whose name gives the same
+  architecture key (``name_architecture``), or whose recorded first parent,
+  normalized as for siblings, equals that key; a model whose own name gives a
+  different key does not enter by its parent. Models already under "Related
+  variants" are not repeated. The group comes from the name, not from a
+  recorded relationship. Ordered like siblings, by name.
 """
+import logging
+import re
 from collections import Counter, defaultdict
 from copy import deepcopy
+from difflib import SequenceMatcher
 
 from benchmarks.metadata_display import confidence_dot, overall_confidence
 
 from .licenses import license_labels
+from .name_architecture import architecture_for_name
+
+_logger = logging.getLogger(__name__)
 
 SCHEMA_VERSION = '2.0'
 INITIAL_RELATED_MODELS = 3
@@ -160,11 +190,34 @@ def _build_metadata(row):
     }
 
 
-def _attach_lineage(models, relationships, model_keys=None):
+def _parent_name_key(value):
+    return re.sub(r'[\s_-]+', '', value.lower())
+
+
+def _attach_lineage(models, relationships, model_keys=None, site_pages=None):
+    """``site_pages`` (lower-case site model name -> lowest public page id, or
+    ``None`` for a private-only model) limits the lineage to public pages."""
+    private_only = set() if site_pages is None else (
+        {name.strip() for name, page in site_pages.items() if page is None}
+        - {name.strip() for name, page in site_pages.items() if page is not None})
+
+    def is_private(name):
+        return (name or '').strip().lower() in private_only
+
+    def label(display_name, identifier):
+        """Every printed model label: a private-only site model name shows as the identifier."""
+        return identifier if is_private(display_name) else display_name
+
     children_by_base = defaultdict(list)
+    # normalized parent key -> [(model key, parent has an identifier)]
+    siblings_by_name = defaultdict(list)
     for model_key, relationship in relationships.items():
-        if relationship['base_identifier']:
-            children_by_base[(model_key[0], relationship['base_identifier'].lower())].append(model_key)
+        base_identifier = relationship['base_identifier']
+        if base_identifier:
+            children_by_base[(model_key[0], base_identifier.lower())].append(model_key)
+        name_key = _parent_name_key(base_identifier or relationship['base_name'] or '')
+        if name_key:
+            siblings_by_name[(model_key[0], name_key)].append((model_key, bool(base_identifier)))
 
     for model_key in models if model_keys is None else model_keys:
         model = models[model_key]
@@ -181,6 +234,8 @@ def _attach_lineage(models, relationships, model_keys=None):
             if base_key in visited:
                 break
             base_model = models.get(base_key) if base_key else None
+            if is_private(base_identifier) or is_private(relationship['base_name']):
+                break  # only a private site model: hide it and everything above it
             ancestors.append({
                 'identifier': base_identifier,
                 'display_name': relationship['base_name'],
@@ -193,21 +248,36 @@ def _attach_lineage(models, relationships, model_keys=None):
         ancestors.reverse()
 
         # related variants: children (I am their parent) + siblings (same parent)
-        related_keys = set(children_by_base.get((domain, identifier), []))
+        child_keys = set(children_by_base.get((domain, identifier), []))
+        sibling_keys = set()
         own_relationship = relationships.get(model_key)
-        if own_relationship and own_relationship['base_identifier']:
-            related_keys.update(children_by_base[(domain, own_relationship['base_identifier'].lower())])
-        related_keys.discard(model_key)
+        if own_relationship:
+            own_base = own_relationship['base_identifier']
+            if own_base:
+                sibling_keys.update(children_by_base.get((domain, own_base.lower()), []))
+            name_key = _parent_name_key(own_base or own_relationship['base_name'] or '')
+            sibling_keys.update(key for key, has_identifier in siblings_by_name.get((domain, name_key), [])
+                                if not (own_base and has_identifier))
+        child_keys.discard(model_key)
+        sibling_keys -= child_keys | {model_key}
+        if site_pages is not None:
+            child_keys = {key for key in child_keys if site_pages.get(key[1]) is not None}
+            sibling_keys = {key for key in sibling_keys if site_pages.get(key[1]) is not None}
+
+        def by_name(key):
+            return models[key]['display_name'].casefold(), models[key]['identifier']
+
+        def by_similarity(key):
+            ratio = SequenceMatcher(None, identifier, models[key]['identifier'].lower()).ratio()
+            return (-ratio,) + by_name(key)
 
         related = []
-        for related_key in sorted(
-                related_keys,
-                key=lambda key: (models[key]['display_name'].casefold(), models[key]['identifier'])):
+        for related_key in sorted(child_keys, key=by_name) + sorted(sibling_keys, key=by_similarity):
             related_model = models[related_key]
             relationship = relationships[related_key]
             related.append({
                 'identifier': related_model['identifier'],
-                'display_name': related_model['display_name'],
+                'display_name': label(related_model['display_name'], related_model['identifier']),
                 'relationship': relationship['relationship'],
                 'relationship_display': RELATIONSHIP_LABELS.get(
                     relationship['relationship'], 'Related'),
@@ -215,11 +285,54 @@ def _attach_lineage(models, relationships, model_keys=None):
 
         model['lineage'] = {
             'ancestors': ancestors,
-            'current': {'identifier': model['identifier'], 'display_name': model['display_name']},
+            'current': {'identifier': model['identifier'],
+                        'display_name': label(model['display_name'], model['identifier'])},
             'related_models': related,
             'hidden_related_count': max(0, len(related) - INITIAL_RELATED_MODELS),
             'has_relationships': bool(ancestors or related),
         }
+
+
+def same_architecture(name, domain, public_models, first_parents, exclude=()):
+    """Public models that share the architecture that ``name`` gives, or ``None``.
+
+    ``public_models`` holds ``(name, model_card_id)`` for the public models of
+    ``domain``; ``first_parents`` maps a lower-case record identifier to its first
+    parent ``(base_identifier, base_name)``. ``exclude`` holds lower-case names
+    already listed on the card. The caller checks that the model has no recorded
+    parent.
+    """
+    architecture = architecture_for_name(name, domain)
+    if architecture is None:
+        return None
+    own = name.lower()
+    members = {}
+    for member_name, model_card_id in public_models:
+        lower = member_name.lower()
+        if lower == own or lower in exclude:
+            continue
+        member = architecture_for_name(member_name, domain)
+        base_identifier, base_name = first_parents.get(lower, (None, None))
+        by_name = member is not None and member.key == architecture.key
+        by_parent = member is None and _parent_name_key(base_identifier or base_name or '') == architecture.key
+        if by_name or by_parent:
+            if lower not in members or model_card_id < members[lower]['model_card_id']:
+                members[lower] = {'display_name': member_name, 'model_card_id': model_card_id}
+    if not members:
+        return None
+
+    def by_similarity(item):
+        lower, member = item
+        return (-SequenceMatcher(None, own, lower).ratio(), member['display_name'].casefold(),
+                member['model_card_id'])
+
+    models = [member for _, member in sorted(members.items(), key=by_similarity)]
+    return {
+        'key': architecture.key,
+        'label': architecture.label,
+        'models': models,
+        'hidden_count': max(0, len(models) - INITIAL_RELATED_MODELS),
+    }
 
 
 def _build_catalog(tables):
@@ -323,6 +436,77 @@ def _database_row(record):
 
 def get_model_metadata(domain, identifier):
     """Read current database values; missing records use the submission fallback."""
+    result = _read_model_metadata(domain, identifier, site=False)
+    return result and result[0]
+
+
+def get_model_card_metadata(domain, identifier):
+    """``get_model_metadata`` for the model page: ``(metadata, site)`` or ``None``.
+
+    The lineage lists public model pages only (see the module rules) and carries
+    their page ids in ``lineage['model_card_ids']``. ``site`` holds what the
+    "Same architecture" list needs: ``has_recorded_parent``, ``public_models``
+    (``(name, page id)``) and ``first_parents``. Same number of queries as
+    ``get_model_metadata``. If the site pages cannot be read, the error is logged,
+    the lineage is empty and ``site`` is ``None``.
+    """
+    return _read_model_metadata(domain, identifier, site=True)
+
+
+def _family_and_site_pages(domain):
+    """Records of the domain and, in the same query, its site model pages."""
+    from django.db.models import BooleanField, CharField, F, IntegerField, Value
+    from benchmarks.models import FinalModelContext, ModelMetadataRecord
+
+    columns = ('row_domain', 'row_identifier', 'row_display_name', 'row_page', 'row_public')
+    records = ModelMetadataRecord.objects.filter(domain__iexact=domain).annotate(
+        row_domain=F('domain'), row_identifier=F('identifier'), row_display_name=F('display_name'),
+        row_page=Value(None, output_field=IntegerField()),
+        row_public=Value(None, output_field=BooleanField())).values_list(*columns)
+    pages = FinalModelContext.objects.filter(domain=domain).annotate(
+        row_domain=F('domain'), row_identifier=F('name'),
+        row_display_name=Value(None, output_field=CharField()), row_page=F('model_id'),
+        row_public=F('public')).values_list(*columns)
+    family, site_pages, public_models = {}, {}, []
+    for row_domain, row_identifier, display_name, page, public in records.union(pages, all=True):
+        if page is None:
+            row = {'domain': row_domain, 'identifier': row_identifier, 'display_name': display_name}
+            family[_model_key(row)] = row
+            continue
+        name = row_identifier.lower()
+        site_pages.setdefault(name, None)  # None: only private pages
+        if public:
+            public_models.append((row_identifier, page))
+            if site_pages[name] is None or page < site_pages[name]:
+                site_pages[name] = page
+    return family, site_pages, public_models
+
+
+def _optional_family_and_site_pages(domain):
+    """``_family_and_site_pages``, or ``None`` (logged) when it cannot be read.
+
+    Pages run in autocommit mode, so a failed query leaves the connection usable,
+    as for the page-id lookup on ``master``; no savepoint, no extra query.
+    """
+    try:
+        return _family_and_site_pages(domain)
+    except Exception:  # lineage is optional; the curated page is served without it
+        _logger.exception("Could not read site model pages; the lineage card is left out")
+        return None
+
+
+def _empty_lineage(metadata):
+    return {
+        'ancestors': [],
+        'current': {'identifier': metadata['identifier'], 'display_name': metadata['display_name']},
+        'related_models': [],
+        'hidden_related_count': 0,
+        'has_relationships': False,
+        'model_card_ids': {},
+    }
+
+
+def _read_model_metadata(domain, identifier, site):
     from benchmarks.models import ModelMetadataRecord, ModelMetadataRelationship
 
     if not identifier:
@@ -341,8 +525,16 @@ def get_model_metadata(domain, identifier):
     key = _model_key(tables['models'][0])
     metadata = _build_catalog(tables)[key]
     # Only identifiers and names are needed for the rest of the lineage graph.
-    family = {_model_key(row): row for row in ModelMetadataRecord.objects.filter(
-        domain__iexact=domain).values('domain', 'identifier', 'display_name')}
+    if site:
+        site_read = _optional_family_and_site_pages(domain)
+        if site_read is None:  # visibility unknown: curated metadata without any lineage
+            metadata['lineage'] = _empty_lineage(metadata)
+            return metadata, None
+        family, site_pages, public_models = site_read
+    else:
+        family = {_model_key(row): row for row in ModelMetadataRecord.objects.filter(
+            domain__iexact=domain).values('domain', 'identifier', 'display_name')}
+        site_pages = None
     family[key] = metadata
     relationships = {}
     for row in ModelMetadataRelationship.objects.filter(
@@ -351,8 +543,18 @@ def get_model_metadata(domain, identifier):
         relationships[(row.pop('record__domain').lower(), row.pop('record__identifier').lower())] = row
     for entry in family.values():
         entry['display_name'] = entry['display_name'] or entry['identifier']
-    _attach_lineage(family, relationships, model_keys=[key])
-    return metadata
+    _attach_lineage(family, relationships, model_keys=[key], site_pages=site_pages)
+    if not site:
+        return metadata, None
+    metadata['lineage']['model_card_ids'] = {
+        name.lower(): site_pages[name.lower()] for name in lineage_identifiers(metadata)
+        if site_pages.get(name.lower()) is not None}
+    return metadata, {
+        'has_recorded_parent': key in relationships,
+        'public_models': public_models,
+        'first_parents': {identifier: (row['base_identifier'], row['base_name'])
+                          for (_, identifier), row in relationships.items()},
+    }
 
 
 def with_model_card_ids(metadata, model_ids_by_identifier):
