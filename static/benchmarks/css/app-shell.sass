@@ -1,15 +1,15 @@
 // Shared visual language for the primary Brain-Score application pages.
 .app-shell-page
   min-height: 100vh
-  color: #263a47
-  background: radial-gradient(circle at 9% 4%, rgba(69, 198, 118, 0.08), transparent 26rem), radial-gradient(circle at 92% 25%, rgba(71, 183, 222, 0.07), transparent 30rem), #fbfdfc
+  color: var(--c-sky-21)
+  background: var(--surface-shell-app-shell-page)
 
   #main-content
     min-height: 100vh
 
   .content-container
-    padding-top: 1px
-    padding-bottom: 48px
+    padding-top: var(--sp-1)
+    padding-bottom: var(--sp-38)
 
   .social-icons
     align-items: center
@@ -21,31 +21,31 @@
       justify-content: center
       width: 30px
       height: 30px
-      margin-left: 8px
-      border: 1px solid #d7e4de
-      border-radius: 7px
-      background: rgba(255, 255, 255, 0.9)
-      color: #58706b
-      transition: color 150ms ease, border-color 150ms ease, transform 150ms ease
+      margin-left: var(--sp-9)
+      border: 1px solid var(--c-gray-87d)
+      border-radius: var(--radius-4)
+      background: var(--c-white-a90)
+      color: var(--c-teal-39)
+      transition: color var(--motion-3) ease, border-color var(--motion-3) ease, transform var(--motion-3) ease
 
       &:hover, &:focus
-        border-color: #168b4b
-        color: #168b4b
+        border-color: var(--c-green-32)
+        color: var(--c-green-32)
         outline: none
         transform: translateY(-1px)
 
       i.fa-brands
-        font-size: 1.15rem
+        font-size: var(--fs-28)
 
   .banner.box.gradient
     position: relative
     overflow: hidden
-    margin: 14px 0 24px
-    padding: 27px 30px
-    border: 1px solid #dce8e2
-    border-radius: 12px
-    background: rgba(255, 255, 255, 0.94)
-    box-shadow: 0 12px 32px rgba(0, 27, 54, 0.07)
+    margin: var(--sp-16) 0 var(--sp-27)
+    padding: var(--sp-30) var(--sp-32)
+    border: 1px solid var(--c-gray-89)
+    border-radius: var(--radius-8)
+    background: var(--c-white-a94)
+    box-shadow: var(--shadow-4)
 
     &::before
       content: ''
@@ -55,7 +55,7 @@
       left: 0
       z-index: 2
       height: 4px
-      background: linear-gradient(90deg, $brainscore_blue, $brainscore_green)
+      background: var(--surface-shell-gradient-before)
 
     &::after
       content: ''
@@ -65,171 +65,171 @@
       width: 220px
       height: 180px
       pointer-events: none
-      border-radius: 50%
-      background: radial-gradient(circle, rgba(71, 183, 222, 0.12), transparent 68%)
+      border-radius: var(--radius-round)
+      background: var(--surface-shell-gradient-after)
 
     h1, h2, h3, h4, h5
       position: relative
       z-index: 1
       margin: 0
-      color: #203442
+      color: var(--c-sky-19)
       line-height: 1.15
       letter-spacing: -0.025em
 
     h1
-      font-size: clamp(1.8rem, 2.5vw, 2.55rem)
-      font-weight: 700
+      font-size: var(--fs-shell-title)
+      font-weight: var(--fw-bold)
 
     p
       position: relative
       z-index: 1
       max-width: 850px
-      margin-top: 8px
-      color: #5b6b78
-      font-size: 0.9rem
+      margin-top: var(--sp-9)
+      color: var(--c-sky-41)
+      font-size: var(--fs-25)
       line-height: 1.6
 
   &.app-shell-page--model .banner.box.gradient::before
-    background: $brainscore_blue
+    background: var(--brand-blue)
 
   &.app-shell-page--brain .banner.box.gradient::before
-    background: $brainscore_green
+    background: var(--brand-green)
 
   .box:not(.banner)
-    border: 1px solid #dce8e2
-    border-radius: 12px
-    background-color: rgba(255, 255, 255, 0.96)
-    box-shadow: 0 10px 28px rgba(0, 27, 54, 0.055)
+    border: 1px solid var(--c-gray-89)
+    border-radius: var(--radius-8)
+    background-color: var(--c-white-a96)
+    box-shadow: var(--shadow-3)
 
   .title, .subtitle
-    color: #263a47
+    color: var(--c-sky-21)
     letter-spacing: -0.015em
 
   a:not(.button):not(.tag)
-    transition: color 140ms ease
+    transition: color var(--motion-2) ease
 
   .button
-    border-radius: 8px
-    font-weight: 700
+    border-radius: var(--radius-5)
+    font-weight: var(--fw-bold)
     box-shadow: none
-    transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease, background 150ms ease
+    transition: transform var(--motion-3) ease, box-shadow var(--motion-3) ease, border-color var(--motion-3) ease, background var(--motion-3) ease
 
     &:hover, &:focus
       transform: translateY(-1px)
 
     &.is-primary, &.button-primary
-      border-color: #168b4b
-      background: #168b4b
-      color: white
+      border-color: var(--c-green-32)
+      background: var(--c-green-32)
+      color: var(--c-white)
 
       &:hover, &:focus
-        border-color: #10783e
-        background: #10783e
-        box-shadow: 0 7px 18px rgba(22, 139, 75, 0.18)
+        border-color: var(--c-green-27)
+        background: var(--c-green-27)
+        box-shadow: var(--shadow-13)
 
     &.is-outlined, &.button-ghost
-      border-color: #b7c7c0
-      background: white
-      color: #116b3b
+      border-color: var(--c-gray-75)
+      background: var(--c-white)
+      color: var(--c-green-24)
 
       &:hover, &:focus
-        border-color: #168b4b
-        background: #f4fbf7
-        color: #116b3b
+        border-color: var(--c-green-32)
+        background: var(--c-gray-97b)
+        color: var(--c-green-24)
 
   .input, .textarea, .select select, select
-    border-color: #cbdad3
-    border-radius: 7px
-    color: #334a55
+    border-color: var(--c-gray-83)
+    border-radius: var(--radius-4)
+    color: var(--c-sky-27)
     box-shadow: none
 
     &:hover
-      border-color: #9ebbb0
+      border-color: var(--c-green-68b)
 
     &:focus
-      border-color: #168b4b
-      box-shadow: 0 0 0 2px rgba(22, 139, 75, 0.12)
+      border-color: var(--c-green-32)
+      box-shadow: var(--shadow-2)
 
   .tabs
-    margin-bottom: 22px
+    margin-bottom: var(--sp-25)
 
     a
-      color: #65767f
-      font-weight: 700
+      color: var(--c-sky-45b)
+      font-weight: var(--fw-bold)
 
     li.is-active a
-      border-color: #168b4b
-      color: #116b3b
+      border-color: var(--c-green-32)
+      color: var(--c-green-24)
 
     &.is-boxed li.is-active a
-      border-bottom-color: white
-      background: white
+      border-bottom-color: var(--c-white)
+      background: var(--c-white)
 
   .notification
-    border: 1px solid #dce8e2
-    border-radius: 9px
+    border: 1px solid var(--c-gray-89)
+    border-radius: var(--radius-6)
     box-shadow: none
 
   .tag
-    border-radius: 999px
+    border-radius: var(--radius-pill)
 
   .table
-    border-radius: 9px
-    color: #344b57
+    border-radius: var(--radius-6)
+    color: var(--c-sky-27b)
 
     thead th
-      border-color: #dfe9e4
-      color: #52656f
-      font-size: 0.72rem
+      border-color: var(--c-gray-89b)
+      color: var(--c-sky-38b)
+      font-size: var(--fs-13)
       letter-spacing: 0.04em
       text-transform: uppercase
 
     td
-      border-color: #e8efeb
+      border-color: var(--c-gray-92b)
 
   .info-section .box .title
-    color: #168b4b
+    color: var(--c-green-32)
 
   .left-sidebar
-    border-right: 1px solid rgba(128, 230, 167, 0.16)
-    background: linear-gradient(180deg, #062d32 0%, #083b42 58%, #0b4e56 100%)
-    box-shadow: 8px 0 28px rgba(0, 27, 54, 0.1)
+    border-right: 1px solid var(--c-green-70-a16)
+    background: var(--surface-shell-left-sidebar)
+    box-shadow: var(--shadow-16)
 
     .sidebar-toggle
-      border-bottom-color: rgba(255, 255, 255, 0.12)
+      border-bottom-color: var(--c-white-a12)
 
       .toggle-btn
-        border-radius: 7px
-        color: #d5ebe7
+        border-radius: var(--radius-4)
+        color: var(--c-gray-88)
 
         &:hover, &:focus
-          background: rgba(128, 230, 167, 0.12)
-          color: #8aebaf
+          background: var(--c-green-70-a12)
+          color: var(--c-green-73)
           outline: none
 
     > a, > .dropdown > a
-      margin: 3px 10px
-      padding-left: 14px
-      border-radius: 8px
-      color: #d9e9e7
+      margin: var(--sp-3) var(--sp-11)
+      padding-left: var(--sp-16)
+      border-radius: var(--radius-5)
+      color: var(--c-gray-88b)
       line-height: 46px
-      transition: color 140ms ease, background 140ms ease
+      transition: color var(--motion-2) ease, background var(--motion-2) ease
 
       &:hover
-        background: rgba(255, 255, 255, 0.07)
-        color: white
+        background: var(--c-white-a07)
+        color: var(--c-white)
 
       &.selected
         border-right: 0
-        background: rgba(128, 230, 167, 0.14)
-        color: #8aebaf
+        background: var(--c-green-70-a14)
+        color: var(--c-green-73)
 
       img.menu-icon
         width: 31px
         opacity: 0.9
 
     > a.brainscore-logo
-      margin: 23px 10px 25px
+      margin: var(--sp-26) var(--sp-11) var(--sp-28)
       background: transparent
 
     &.collapsed
@@ -238,8 +238,8 @@
         align-items: center
         justify-content: center
         height: 46px
-        margin-right: 8px
-        margin-left: 8px
+        margin-right: var(--sp-9)
+        margin-left: var(--sp-9)
         padding: 0
         line-height: normal
         text-align: center
@@ -249,23 +249,23 @@
 
     .dropdown-content, .nested-dropdown-content
       overflow: hidden
-      border: 1px solid #dce8e2
-      border-radius: 9px
-      background: white
-      box-shadow: 0 14px 34px rgba(0, 27, 54, 0.14)
+      border: 1px solid var(--c-gray-89)
+      border-radius: var(--radius-6)
+      background: var(--c-white)
+      box-shadow: var(--shadow-6)
 
       a
-        color: #344b57
+        color: var(--c-sky-27b)
 
         &:hover
-          background: #f1f8f4
-          color: #116b3b
+          background: var(--c-gray-96d)
+          color: var(--c-green-24)
 
   #reportIssueText
-    color: #b9d1ce
+    color: var(--c-teal-77)
 
     &:hover
-      color: #8aebaf
+      color: var(--c-green-73)
 
   // Frame pages (_frame.sass) take the banner's spacing, the icon row and the page title
   // size from the frame; the shell gives only surface, border and colour.
@@ -287,8 +287,8 @@
         align-items: center
         justify-content: center
         height: 46px
-        margin-right: 8px
-        margin-left: 8px
+        margin-right: var(--sp-9)
+        margin-left: var(--sp-9)
         padding: 0
         line-height: normal
         text-align: center
@@ -297,4 +297,4 @@
           margin-right: 0
 
     :not(.frame-container) > .banner.box.gradient
-      padding: 23px 25px
+      padding: var(--sp-26) var(--sp-28)
