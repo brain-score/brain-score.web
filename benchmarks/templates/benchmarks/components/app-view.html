@@ -5,9 +5,31 @@
 {% block body_class %}app-shell-page{% endblock %}
 
 {% block main %}
-<div class="left-sidebar">
+{% comment %}Narrow screens only (components/site-drawer.sass): a top bar whose button opens the left menu as a drawer.
+   Without script the checkbox and its labels open and close the drawer; mobile-nav.js marks <html> with
+   site-nav-ready, and then the buttons and their drawer handling take over.{% endcomment %}
+<input type="checkbox" id="siteMenuToggle" class="site-menu-toggle" aria-label="Open menu" aria-controls="siteDrawer">
+<header class="site-topbar">
+  <label for="siteMenuToggle" class="site-topbar__menu site-menu-fallback" aria-hidden="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+  </label>
+  <button id="siteMenuButton" class="site-topbar__menu site-menu-script" type="button" aria-controls="siteDrawer" aria-expanded="false" aria-label="Open menu">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+  </button>
+  <a class="site-topbar__logo" href="/"><img src="{% static 'benchmarks/img/b-w_logo.png' %}" alt="Brain-Score home"></a>
+</header>
+<label for="siteMenuToggle" class="site-drawer-backdrop-fallback site-menu-fallback" aria-hidden="true"></label>
+<div id="siteDrawerBackdrop" class="site-drawer-backdrop" hidden></div>
+<div id="siteDrawer" class="left-sidebar" role="navigation" aria-label="Site menu">
+  <label for="siteMenuToggle" class="site-drawer-close site-menu-fallback" aria-hidden="true">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+  </label>
+  <button class="site-drawer-close site-menu-script" type="button" data-drawer-close aria-label="Close menu">
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+  </button>
   {% include "benchmarks/components/left-sidebar.html" %}
 </div>
+<script defer src="{% static 'benchmarks/js/mobile-nav.js' %}"></script>
 
 {# A page that extends frame-view.html replaces this block with the page frame (_frame.sass). #}
 {% block page %}
