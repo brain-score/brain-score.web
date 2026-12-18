@@ -928,8 +928,9 @@ class SameArchitecturePageTests(TestCase):
     def viewers(self):
         from benchmarks.models import User
         owner = self.site['zzsa_resnet50_hiddenpriv'].owner
-        other = User.objects.create(email='zzsa-other@example.invalid')
-        admin = User.objects.create(email='zzsa-admin@example.invalid', is_superuser=True, is_staff=True)
+        other, _ = User.objects.get_or_create(email='zzsa-other@example.invalid')
+        admin, _ = User.objects.get_or_create(email='zzsa-admin@example.invalid',
+                                              defaults=dict(is_superuser=True, is_staff=True))
         return [('anonymous', None), ('other account', other), ('owner', owner), ('superuser', admin)]
 
     def test_private_relatives_are_absent_for_every_viewer(self):
@@ -967,6 +968,54 @@ class SameArchitecturePageTests(TestCase):
         ids = {row['identifier']: row['model_card_id'] for row in built['lineage']['related_models']}
         self.assertEqual(ids['zzsa_barlow_delta'], self.site['zzsa_barlow_delta'].pk)
         self.assertTrue(all(ids.values()))  # public pages only
+
+    def viewer_pages(self, name):
+        for viewer, user in self.viewers():
+            cache.clear()
+            self.client.logout()
+            if user:
+                self.client.force_login(user)
+            yield viewer, self.page(name)
+
+    def test_record_labels_equal_to_private_names_show_the_identifier(self):
+        records = ModelMetadataRecord.objects
+        for sibling_label in ('zzsa_secret_mid', ' ZZSA_Secret_Mid ', 'zzsa_secret_mid\t'):
+            records.filter(identifier='zzsa_barlow_delta').update(display_name=sibling_label)
+            records.filter(identifier='zzsa_resnet50_child').update(display_name=sibling_label.replace('mid', 'kid'))
+            for viewer, html in self.viewer_pages('zzsa_resnet50_child'):
+                with self.subTest(label=sibling_label, viewer=viewer):
+                    self.assertNotIn('secret', html.lower())  # text, hidden rows and compare attributes
+                    soup = BeautifulSoup(html, 'html.parser')
+                    self.assertEqual(soup.select_one('.mc-lineage-current').get_text(strip=True),
+                                     'zzsa_resnet50_child')
+                    link = soup.find('a', href=f'/model/vision/{self.site["zzsa_barlow_delta"].pk}')
+                    self.assertEqual(link.get_text(strip=True), 'zzsa_barlow_delta')
+                    self.assertIn('Compare with zzsa_barlow_delta', html)
+
+    def test_normal_labels_are_unchanged(self):
+        ModelMetadataRecord.objects.filter(identifier='zzsa_barlow_delta').update(display_name='Barlow Delta Label')
+        ModelMetadataRecord.objects.filter(identifier='zzsa_resnet50_child').update(display_name='Child Label')
+        for viewer, html in self.viewer_pages('zzsa_resnet50_child'):
+            with self.subTest(viewer=viewer):
+                soup = BeautifulSoup(html, 'html.parser')
+                self.assertEqual(soup.select_one('.mc-lineage-current').get_text(strip=True), 'Child Label')
+                self.assertIn('Barlow Delta Label', html)
+                self.assertIn('Compare with Barlow Delta Label', html)
+
+    def test_linked_ancestor_label(self):
+        relationship = ModelMetadataRelationship.objects.filter(record__identifier='zzsa_kid_epsilon')
+        for base_name, shown in (('AlexNet Record Label', True), (' ZZSA_SECRET_MID ', False)):
+            relationship.update(base_name=base_name)
+            for viewer, html in self.viewer_pages('zzsa_kid_epsilon'):
+                with self.subTest(base_name=base_name, viewer=viewer):
+                    soup = BeautifulSoup(html, 'html.parser')
+                    ancestors = soup.select('.mc-lineage-ancestor a')
+                    if shown:
+                        self.assertEqual([(a.get_text(strip=True), a['href']) for a in ancestors], [(
+                            base_name, f'/model/vision/{self.site["zzsa_alexnet_record"].pk}')])
+                    else:
+                        self.assertEqual(soup.select('.mc-lineage-ancestor'), [])
+                        self.assertNotIn('secret', html.lower())
 
     @staticmethod
     def failing(match):

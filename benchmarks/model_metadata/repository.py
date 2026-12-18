@@ -27,7 +27,9 @@ Lineage rules (implemented in ``_attach_lineage``):
   domain. An ancestor is shown if it has a public page, or if no site model of
   that name exists (the recorded parent text, e.g. "ResNet-50"). An ancestor
   whose identifier or displayed name is only a private site model is hidden,
-  and the chain stops there. If the site pages cannot be read, the model page
+  and the chain stops there. Every other label on the card (current row,
+  related rows) that equals a private-only site model name (case and outer
+  spaces ignored) is printed as the record identifier. If the site pages cannot be read, the model page
   shows no lineage at all: names are never shown when visibility is unknown.
 * **Same architecture** (``same_architecture``) — only for a model with no
   recorded parent: public models of the same domain whose name gives the same
@@ -195,6 +197,17 @@ def _parent_name_key(value):
 def _attach_lineage(models, relationships, model_keys=None, site_pages=None):
     """``site_pages`` (lower-case site model name -> lowest public page id, or
     ``None`` for a private-only model) limits the lineage to public pages."""
+    private_only = set() if site_pages is None else (
+        {name.strip() for name, page in site_pages.items() if page is None}
+        - {name.strip() for name, page in site_pages.items() if page is not None})
+
+    def is_private(name):
+        return (name or '').strip().lower() in private_only
+
+    def label(display_name, identifier):
+        """Every printed model label: a private-only site model name shows as the identifier."""
+        return identifier if is_private(display_name) else display_name
+
     children_by_base = defaultdict(list)
     # normalized parent key -> [(model key, parent has an identifier)]
     siblings_by_name = defaultdict(list)
@@ -221,10 +234,8 @@ def _attach_lineage(models, relationships, model_keys=None, site_pages=None):
             if base_key in visited:
                 break
             base_model = models.get(base_key) if base_key else None
-            if site_pages is not None:
-                names = {(base_identifier or '').lower(), (relationship['base_name'] or '').lower()}
-                if any(name in site_pages and site_pages[name] is None for name in names):
-                    break  # only a private site model: hide it and everything above it
+            if is_private(base_identifier) or is_private(relationship['base_name']):
+                break  # only a private site model: hide it and everything above it
             ancestors.append({
                 'identifier': base_identifier,
                 'display_name': relationship['base_name'],
@@ -266,7 +277,7 @@ def _attach_lineage(models, relationships, model_keys=None, site_pages=None):
             relationship = relationships[related_key]
             related.append({
                 'identifier': related_model['identifier'],
-                'display_name': related_model['display_name'],
+                'display_name': label(related_model['display_name'], related_model['identifier']),
                 'relationship': relationship['relationship'],
                 'relationship_display': RELATIONSHIP_LABELS.get(
                     relationship['relationship'], 'Related'),
@@ -274,7 +285,8 @@ def _attach_lineage(models, relationships, model_keys=None, site_pages=None):
 
         model['lineage'] = {
             'ancestors': ancestors,
-            'current': {'identifier': model['identifier'], 'display_name': model['display_name']},
+            'current': {'identifier': model['identifier'],
+                        'display_name': label(model['display_name'], model['identifier'])},
             'related_models': related,
             'hidden_related_count': max(0, len(related) - INITIAL_RELATED_MODELS),
             'has_relationships': bool(ancestors or related),
