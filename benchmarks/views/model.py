@@ -10,10 +10,12 @@ from django.template.defaulttags import register
 from .index import get_context, display_model, display_submitter, get_visibility
 from .leaderboard import get_ag_grid_context
 from .model_trends import load_and_build_score_trend, load_and_build_rank_trend
+from ..badges import badges_for_model_page
 from ..benchmark_metadata.filters import model_page_meta
 from ..models import FinalModelContext, ModelMetadataRelationship
 from ..model_metadata import repository as metadata_repository
 from ..model_metadata.name_architecture import architecture_for_name
+from ..public_names import public_display_name
 from ..utils import cache_page_for_anonymous
 from time import time
 _logger = logging.getLogger(__name__)
@@ -310,6 +312,34 @@ def _same_architecture(name, domain):
     return metadata_repository.same_architecture(name, domain, public_models, first_parents)
 
 
+def _account(model):
+    """``(id, email)`` of the model's account from the value the view already has;
+    the email is only compared, never returned to a template."""
+    owner = getattr(model, 'user', None)
+    if isinstance(owner, dict):
+        return owner.get('id'), owner.get('email')
+    return getattr(owner, 'id', None), getattr(owner, 'email', None)
+
+
+def submitter_label(model, user):
+    """The "Contributed by" name of the model page under the name rule
+    (benchmarks/public_names.py), compared with the account email; ``None`` when
+    no name may be shown."""
+    return public_display_name(display_submitter(model, user), _account(model)[1])
+
+
+def submitter_badges(model, user, label):
+    """Badges beside the "Contributed by" name. An empty list when ``label``
+    (``submitter_label``) shows no name, or when the model is not public now: the
+    check reads ``Model.public`` live (``badges_for_model_page``), not the
+    ``public`` flag of the materialized view, which a visibility change does not
+    refresh."""
+    if label is None:
+        return []
+    model_id = getattr(model, 'model_id', None) or getattr(model, 'id', None)
+    return badges_for_model_page(_account(model)[0], model_id)
+
+
 def build_model_card_metadata(model, domain='vision'):
     """Assemble the model-card metadata context.
 
@@ -537,6 +567,7 @@ def view(request, id: int, domain: str):
             from django.urls import reverse
             metadata_edit_url = reverse('metadata-edit', kwargs={'domain': domain, 'id': id})
 
+        submitter = submitter_label(model_obj, user)
         # Prepare the context for the template
         model_context = {
             'model': model,
@@ -553,7 +584,8 @@ def view(request, id: int, domain: str):
             'user': user,
             'visibility': visibility,
             'model_name': display_model(model_obj, user),
-            'submitter_name': display_submitter(model_obj, user),
+            'submitter_name': submitter,
+            'submitter_badges': submitter_badges(model_obj, user, submitter),
             'visual_degrees': model.visual_degrees,
             'layers': getattr(model, 'layers', None),
             'benchmark_lookup': benchmark_lookup,

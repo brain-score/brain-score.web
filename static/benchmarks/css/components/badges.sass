@@ -1,0 +1,75 @@
+// Contributor badges (benchmarks/badges.py, components/contributor-badges.html).
+// Small, quiet marks with a text label. Models are blue; gold only for "Reached #1",
+// the gold of the champion row (--champion-gold). Colours come from the design tokens.
+
+.contributor-badges
+  display: inline-flex
+  flex-wrap: wrap
+  align-items: center
+  gap: 0.3rem
+  vertical-align: middle
+  max-width: 100%
+
+// Model page: the marks go to the next line of the "Contributed by" pill when it is narrow.
+.mc-hero-pill.is-contributor
+  flex-wrap: wrap
+
+.contributor-badge
+  --badge-color: var(--brand-blue)
+  --badge-ink: var(--c-ink-gray4)
+  --badge-fill: var(--c-white)
+  display: inline-flex
+  align-items: center
+  gap: 0.25rem
+  padding: 0.05rem 0.45rem
+  border-radius: 999px
+  border: 1px solid var(--badge-color)
+  background: var(--badge-fill)
+  color: var(--badge-ink)
+  font-size: 0.7rem
+  font-weight: 600
+  line-height: 1.5
+  white-space: nowrap
+
+  &.is-model
+    --badge-color: var(--brand-blue)
+
+  &.is-gold
+    --badge-color: var(--champion-gold)
+    --badge-ink: var(--champion-ink)
+    --badge-fill: var(--champion-gold-a14)
+
+.contributor-badge-icon
+  flex: none
+  color: var(--badge-color)
+
+.contributor-badge.is-gold .contributor-badge-icon
+  color: var(--badge-ink)
+
+.contributor-badge-sr
+  position: absolute
+  width: 1px
+  height: 1px
+  padding: 0
+  margin: -1px
+  overflow: hidden
+  clip: rect(0, 0, 0, 0)
+  white-space: nowrap
+  border: 0
+
+// Own profile page: one row for each badge with its description, and progress.
+.profile-badges
+  .contributor-badges
+    margin-bottom: 0.5rem
+
+  .profile-badge-list
+    margin: 0 0 0.75rem 0
+    padding: 0
+    list-style: none
+
+    li
+      margin-bottom: 0.3rem
+
+  .profile-badge-progress
+    color: var(--c-gray-45)
+    font-size: 0.9rem
