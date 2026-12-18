@@ -1491,6 +1491,10 @@ button.simple_button
     padding: var(--sp-17)
 
 @media (max-width: 1023px)
+  // the navbar with the burger (Bulma touch range): the logo stays inside the 52 px bar
+  .navbar.updated #navbar-logo-colored
+    max-height: 36px
+
   .landing-dashboard__intro
     grid-template-columns: minmax(0, 1fr) minmax(285px, 0.72fr)
 
@@ -1524,9 +1528,6 @@ button.simple_button
   // under the fixed 52 px navbar
   .landing-dashboard
     padding-top: var(--sp-41)
-
-  .landing-nav #navbar-logo-colored
-    max-height: 36px
 
   // the opening section stays small on a phone (issue 599): the first community content
   // shows in the first screen; the head art is left out
