@@ -15,6 +15,8 @@
 #   link         optional. An http or https address, for example the person's lab page.
 #   consent      required: yes.
 #
+# Do not put an email address in any field.
+#
 # 1 to 3 entries show as a static row; 4 or more rotate (4 to 6 is best). The homepage cache
 # keeps the old list for up to 15 minutes after a deploy.
 #
