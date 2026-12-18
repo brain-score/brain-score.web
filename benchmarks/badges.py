@@ -13,21 +13,18 @@ The user of a model is ``Model.owner``: the account that the model page shows
 as "Contributed by" and that the Hall of Fame shows as the submitter.
 
 Cost: one query for the user's public models and, only when there is at least
-one, one query for the #1 models of all domains. The result is cached for each
-user for ``CACHE_SECONDS``; the cache holds only public counts and flags. A
-change of model visibility through the profile page clears the user's entry
-(``clear_badges``); any other change shows after ``CACHE_SECONDS`` at most.
+one, one query for the #1 models of all domains. Nothing is cached here, so a
+signed-in user and the profile page see the current state at once. The only
+delay is the existing anonymous page cache of the model page
+(``cache_page_for_anonymous(5 * 60)`` in ``views/model.py``): a badge on a model
+page for anonymous visitors can be up to 300 seconds old, like every other part
+of that page.
 
 To add a badge later: add a definition to ``BADGES`` and a rule to
 ``_earned``.
 """
-from django.core.cache import cache
-
 from .models import Model
 from .views.hall_of_fame import champion_model_ids_by_domain
-
-CACHE_SECONDS = 5 * 60
-_CACHE_KEY = 'badges:v1:{user_id}'
 
 DOMAINS = ('vision', 'language')
 MODEL_LEVELS = (5, 10, 25)
@@ -39,9 +36,9 @@ BADGES = {
 }
 
 
-def _facts(user_id):
+def facts_for_user(user_id):
     """Public facts for one user: ``{'public_models': int, 'champion_domains': [...]}``.
-    At most two queries."""
+    At most two queries; not cached."""
     model_ids = list(Model.objects.filter(owner_id=user_id, public=True)
                      .values_list('id', flat=True))
     champion_domains = []
@@ -50,21 +47,6 @@ def _facts(user_id):
         champions = champion_model_ids_by_domain(DOMAINS)
         champion_domains = [domain for domain in DOMAINS if champions[domain] & owned]
     return {'public_models': len(model_ids), 'champion_domains': champion_domains}
-
-
-def facts_for_user(user_id):
-    """``_facts`` through the per-user cache."""
-    key = _CACHE_KEY.format(user_id=int(user_id))
-    facts = cache.get(key)
-    if facts is None:
-        facts = _facts(user_id)
-        cache.set(key, facts, CACHE_SECONDS)
-    return facts
-
-
-def clear_badges(user_id):
-    """Drop the cached facts of one user, for example after a visibility change."""
-    cache.delete(_CACHE_KEY.format(user_id=int(user_id)))
 
 
 def model_level(count):
@@ -108,7 +90,7 @@ def badges_from_facts(facts):
 
 
 def badges_for_user(user_id):
-    """The badges of one user. Pure read; cached per user (see module docstring)."""
+    """The badges of one user. Pure read, at most two queries (see module docstring)."""
     if user_id is None:
         return []
     return badges_from_facts(facts_for_user(user_id))

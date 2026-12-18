@@ -1,14 +1,17 @@
-"""Contributor badges (benchmarks/badges.py): rules, levels, privacy, cache and query counts.
+"""Contributor badges (benchmarks/badges.py): rules, levels, privacy, freshness and query counts.
 
-The database tests write users, models and monthly aggregates inside the test transaction and
-refresh no materialized view. Their months are in 2099, later than any real month, their model
-names start with ``BadgeTest`` and their emails end in ``.invalid``, so they also pass on a
-database that holds real rows and do not collide with them.
+The database tests write users, models and monthly aggregates inside the test transaction. Their
+months are in 2099, later than any real month, their model names start with ``BadgeTest`` or
+``zzbadge`` and their emails end in ``.invalid``, so they also pass on a database that holds real
+rows and do not collide with them. Only ``BadgeModelPageTests`` refreshes the materialized views;
+it is skipped on the shared Jenkins database.
 """
 import inspect
 import json
 from types import SimpleNamespace
+from unittest import skipIf
 
+from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
 from django.core.cache import cache
 from django.db import connection
@@ -17,8 +20,8 @@ from django.test import RequestFactory, SimpleTestCase, TestCase, override_setti
 from django.test.utils import CaptureQueriesContext
 
 from benchmarks import badges
-from benchmarks.badges import (badges_for_user, badges_from_facts, clear_badges, facts_for_user,
-                               model_level, model_progress, next_model_level)
+from benchmarks.badges import (badges_for_user, badges_from_facts, facts_for_user, model_level,
+                               model_progress, next_model_level)
 from benchmarks.models import Model, ModelMonthlyAggregate, User
 from benchmarks.views import hall_of_fame
 from benchmarks.views.model import submitter_badges
@@ -184,8 +187,8 @@ class BadgeDatabaseTests(TestCase):
         self.assertNotIn('Vision', found[0]['description'])
 
     def test_champion_that_becomes_private_loses_the_badge(self):
+        self.assertIn(('reached_1', None), self.keys(self.ada))
         Model.objects.filter(id=self.ada_models[0].id).update(public=False)
-        clear_badges(self.ada.id)
         self.assertEqual(self.keys(self.ada), set())  # 4 public models and no public champion
 
     def test_levels_ten_and_twenty_five(self):
@@ -194,7 +197,6 @@ class BadgeDatabaseTests(TestCase):
         self.assertIn(('models', 10), self.keys(self.ada))
         for i in range(10, 25):
             self.model(f'BadgeTestAda{i}', self.ada)
-        clear_badges(self.ada.id)
         self.assertIn(('models', 25), self.keys(self.ada))
         self.assertIsNone(profile_badge_context(self.ada.id)['badge_progress'])
 
@@ -207,30 +209,34 @@ class BadgeDatabaseTests(TestCase):
         self.assertIn(self.dee_lang.id, both['language'])
         self.assertNotIn(self.dee_lang.id, both['vision'])
 
-    def test_query_counts_cold_and_warm(self):
-        with CaptureQueriesContext(connection) as cold:
-            badges_for_user(self.ada.id)
-        self.assertEqual(len(_queries(cold)), 2)
-        with CaptureQueriesContext(connection) as warm:
-            badges_for_user(self.ada.id)
-        self.assertEqual(len(_queries(warm)), 0)
+    def test_query_counts_and_no_cache(self):
+        for _ in range(2):  # no cache: each lookup reads the current state
+            with CaptureQueriesContext(connection) as captured:
+                badges_for_user(self.ada.id)
+            self.assertEqual(len(_queries(captured)), 2)
         with CaptureQueriesContext(connection) as none_public:
             badges_for_user(self.cy.id)
         self.assertEqual(len(_queries(none_public)), 1)  # no champion query without a public model
+        self.assertNotIn('django.core.cache', inspect.getsource(badges))
 
-    def test_cache_holds_only_public_counts(self):
-        facts_for_user(self.ada.id)
-        cached = cache.get(f'badges:v1:{self.ada.id}')
-        self.assertEqual(cached, {'public_models': 5, 'champion_domains': ['vision']})
+    def test_profile_reads_the_facts_once(self):
+        with CaptureQueriesContext(connection) as captured:
+            context = profile_badge_context(self.ada.id)
+        self.assertEqual(len(_queries(captured)), 2)
+        self.assertEqual([b['key'] for b in context['badges']], ['reached_1', 'models'])
 
-    def test_visibility_change_on_profile_clears_the_owner_entry(self):
-        self.assertIn(('models', 5), self.keys(self.ada))
+    def test_visibility_change_shows_at_once(self):
+        self.assertEqual(self.keys(self.ada), {('reached_1', None), ('models', 5)})
         request = RequestFactory().post('/profile/public-ajax/', data=json.dumps(
-            {'id': self.ada_models[1].id, 'public': False}), content_type='application/json')
+            {'id': self.ada_models[0].id, 'public': False}), content_type='application/json')
         request.user = self.ada
         PublicAjax.as_view()(request)
-        self.assertIsNone(cache.get(f'badges:v1:{self.ada.id}'))
-        self.assertNotIn(('models', 5), self.keys(self.ada))
+        self.assertEqual(self.keys(self.ada), set())  # the #1 model is private; 4 public models
+        request = RequestFactory().post('/profile/public-ajax/', data=json.dumps(
+            {'id': self.ada_models[0].id, 'public': True}), content_type='application/json')
+        request.user = self.ada
+        PublicAjax.as_view()(request)
+        self.assertEqual(self.keys(self.ada), {('reached_1', None), ('models', 5)})
 
     def test_profile_page_shows_badges_and_progress(self):
         from benchmarks.views.user import ProfileAccount
@@ -251,3 +257,62 @@ class BadgeDatabaseTests(TestCase):
         request = RequestFactory().get('/profile/')
         request.user = AnonymousUser()
         self.assertNotIn('Your badges', ProfileAccount.as_view()(request).content.decode())
+
+
+@skipIf(settings.TEST_RUNNER.endswith('ExistingDatabaseTestRunner'),
+        'Refreshes the materialized views: run with web.metadata_test_settings on a disposable PostgreSQL')
+@override_settings(ROOT_URLCONF='benchmarks.urls')
+class BadgeModelPageTests(TestCase):
+    """The rendered model page. Names start with ``zzbadge`` so that real rows do not collide."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from django.utils import timezone
+        from benchmarks.models import BenchmarkInstance, BenchmarkType, Score
+        cls.owner = User.objects.create(email='badge-page-owner@example.invalid', display_name='BadgePage Owner',
+                                        is_active=True)
+        kind, _ = BenchmarkType.objects.get_or_create(
+            identifier='average_vision', defaults=dict(owner=cls.owner, visible=True))
+        leaf = BenchmarkType.objects.create(identifier='zzbadge-leaf', owner=cls.owner, visible=True, parent=kind)
+        benchmark = BenchmarkInstance.objects.create(benchmark_type=leaf, version=0)
+        cls.models = []
+        for i in range(5):
+            model = Model.objects.create(name=f'zzbadge_model_{i}', owner=cls.owner, public=True)
+            Score.objects.create(model=model, benchmark=benchmark, score_ceiled=0.5,
+                                 start_timestamp=timezone.now())
+            cls.models.append(model)
+        ModelMonthlyAggregate.objects.create(model=cls.models[0], domain='vision', month='2099-01', score=0.99)
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT refresh_all_materialized_views()')
+
+    def setUp(self):
+        cache.clear()
+
+    def page(self, model):
+        response = self.client.get(f'/model/vision/{model.pk}')
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    def toggle(self, model, public):
+        response = self.client.post('/profile/public-ajax/', data=json.dumps({'id': model.pk, 'public': public}),
+                                    content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+
+    def test_signed_in_page_shows_a_visibility_change_at_once(self):
+        self.client.force_login(self.owner)
+        html = self.page(self.models[1])
+        self.assertIn('data-badge="reached_1"', html)
+        self.assertIn('data-badge="models"', html)
+        self.toggle(self.models[0], False)  # the #1 model; 4 public models are left
+        html = self.page(self.models[1])  # no cache clear
+        self.assertNotIn('data-badge="reached_1"', html)
+        self.assertNotIn('data-badge="models"', html)
+        self.toggle(self.models[0], True)
+        html = self.page(self.models[1])
+        self.assertIn('data-badge="reached_1"', html)
+        self.assertIn('data-badge="models"', html)
+
+    def test_anonymous_page_shows_badges(self):
+        html = self.page(self.models[2])
+        self.assertIn('data-badge="reached_1"', html)
+        self.assertIn('5+ models', html)

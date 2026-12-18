@@ -18,7 +18,7 @@ from django.shortcuts import render
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
 from django.views import View
-from benchmarks.badges import badges_from_facts, clear_badges, facts_for_user, model_progress
+from benchmarks.badges import badges_from_facts, facts_for_user, model_progress
 from benchmarks.forms import SignupForm, LoginForm, UploadFileForm
 from benchmarks.home_cache import invalidate_landing_cache
 from benchmarks.models import Model, BenchmarkInstance, BenchmarkType, FileUploadTracker
@@ -944,7 +944,6 @@ class PublicAjax(View):
         model.public = public
         model.save(update_fields=['public'])
         invalidate_landing_cache()
-        clear_badges(model.owner_id)
 
         return JsonResponse("success", safe=False)
 
