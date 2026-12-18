@@ -312,17 +312,28 @@ def _same_architecture(name, domain):
     return metadata_repository.same_architecture(name, domain, public_models, first_parents)
 
 
-def submitter_badges(model, user):
-    """Badges beside the "Contributed by" name of a public model page. An empty
-    list when the model is private, or when the name rule shows no name for the
-    submitter (benchmarks/public_names.py)."""
-    if not getattr(model, 'public', False) or get_visibility(model, user) != 'public':
+def _account(model):
+    """``(id, email)`` of the model's account from the value the view already has;
+    the email is only compared, never returned to a template."""
+    owner = getattr(model, 'user', None)
+    if isinstance(owner, dict):
+        return owner.get('id'), owner.get('email')
+    return getattr(owner, 'id', None), getattr(owner, 'email', None)
+
+
+def submitter_label(model, user):
+    """The "Contributed by" name of the model page under the name rule
+    (benchmarks/public_names.py), compared with the account email; ``None`` when
+    no name may be shown."""
+    return public_display_name(display_submitter(model, user), _account(model)[1])
+
+
+def submitter_badges(model, user, label):
+    """Badges beside the "Contributed by" name. An empty list when the model is
+    private, or when ``label`` (``submitter_label``) shows no name."""
+    if label is None or not getattr(model, 'public', False) or get_visibility(model, user) != 'public':
         return []
-    if public_display_name(display_submitter(model, user)) is None:
-        return []
-    owner = model.user
-    owner_id = owner.get('id') if isinstance(owner, dict) else getattr(owner, 'id', None)
-    return badges_for_user(owner_id)
+    return badges_for_user(_account(model)[0])
 
 
 def build_model_card_metadata(model, domain='vision'):
@@ -552,6 +563,7 @@ def view(request, id: int, domain: str):
             from django.urls import reverse
             metadata_edit_url = reverse('metadata-edit', kwargs={'domain': domain, 'id': id})
 
+        submitter = submitter_label(model_obj, user)
         # Prepare the context for the template
         model_context = {
             'model': model,
@@ -568,8 +580,8 @@ def view(request, id: int, domain: str):
             'user': user,
             'visibility': visibility,
             'model_name': display_model(model_obj, user),
-            'submitter_name': display_submitter(model_obj, user),
-            'submitter_badges': submitter_badges(model, user),
+            'submitter_name': submitter,
+            'submitter_badges': submitter_badges(model_obj, user, submitter),
             'visual_degrees': model.visual_degrees,
             'layers': getattr(model, 'layers', None),
             'benchmark_lookup': benchmark_lookup,

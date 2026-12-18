@@ -24,7 +24,7 @@ from benchmarks.badges import (badges_for_user, badges_from_facts, facts_for_use
                                model_progress, next_model_level)
 from benchmarks.models import Model, ModelMonthlyAggregate, User
 from benchmarks.views import hall_of_fame
-from benchmarks.views.model import submitter_badges
+from benchmarks.views.model import submitter_badges, submitter_label
 from benchmarks.views.user import PublicAjax, profile_badge_context
 
 
@@ -92,39 +92,57 @@ class BadgeRuleTests(SimpleTestCase):
         self.assertNotIn('brainscore_core', inspect.getsource(badges))
 
 
-class SubmitterBadgeVisibilityTests(SimpleTestCase):
-    """The model page shows a badge only beside a name that the name rule shows."""
+class SubmitterNameAndBadgeTests(SimpleTestCase):
+    """The model page uses one name under the name rule, with the account email, for the
+    "Contributed by" label and for the badge decision."""
+    EMAIL = 'Ada.Person@Mail.Example.invalid'
 
     def setUp(self):
         self.calls = []
 
-    def _model(self, name, public=True, competition=None):
+    def _model(self, name, public=True, competition=None, email=EMAIL):
         return SimpleNamespace(public=public, competition=competition,
-                               user={'id': 7, 'display_name': name})
+                               user={'id': 7, 'display_name': name, 'email': email})
 
-    def _badges(self, model, user=None):
+    def _shown(self, model, user=None):
+        """``(label, badges)`` as the view computes them."""
         from benchmarks.views import model as model_view
         original = model_view.badges_for_user
         model_view.badges_for_user = lambda user_id: self.calls.append(user_id) or [{'key': 'models'}]
         try:
-            return submitter_badges(model, user)
+            label = submitter_label(model, user)
+            return label, submitter_badges(model, user, label)
         finally:
             model_view.badges_for_user = original
 
-    def test_shown_name_gets_badges(self):
-        self.assertEqual(self._badges(self._model('Ada Lovelace')), [{'key': 'models'}])
+    def test_normal_name_is_shown_with_badges(self):
+        self.assertEqual(self._shown(self._model('Ada Lovelace')), ('Ada Lovelace', [{'key': 'models'}]))
         self.assertEqual(self.calls, [7])
 
-    def test_hidden_names_get_no_badge_and_no_lookup(self):
-        for name in (None, '', '  ', 'Anonymous User', 'anonymous_user', 'ada@example.invalid',
-                     'ada\uff20example.invalid', '\u200b'):
-            self.assertEqual(self._badges(self._model(name)), [], repr(name))
+    def test_email_local_part_is_shown(self):  # as on the Hall of Fame
+        self.assertEqual(self._shown(self._model('ada.person')), ('ada.person', [{'key': 'models'}]))
+
+    def test_hidden_names_show_no_label_and_no_badge(self):
+        for name in ('mail.example.invalid', 'MAIL.EXAMPLE.INVALID', 'ada.person@mail.example.invalid',
+                     'Ada.Person@Mail.Example.invalid', 'someone@else.invalid', 'ada\uff20example.invalid',
+                     'Anonymous User', 'anonymous_user', None, '', '  ', '\u200b'):
+            with self.subTest(name=name):
+                self.assertEqual(self._shown(self._model(name)), (None, []))
         self.assertEqual(self.calls, [])
 
+    def test_domain_name_is_shown_without_an_account_email(self):
+        self.assertEqual(self._shown(self._model('mail.example.invalid', email=None))[0], 'mail.example.invalid')
+
     def test_private_model_gets_no_badge(self):
-        self.assertEqual(self._badges(self._model('Ada', public=False)), [])
-        self.assertEqual(self._badges(self._model('Ada', public=False, competition='c2024')), [])
+        self.assertEqual(self._shown(self._model('Ada', public=False))[1], [])
+        self.assertEqual(self._shown(self._model('Ada', public=False, competition='c2024'))[1], [])
         self.assertEqual(self.calls, [])
+
+    def test_template_prints_only_the_checked_name(self):
+        from pathlib import Path
+        source = (Path(settings.BASE_DIR) / 'benchmarks/templates/benchmarks/model.html').read_text()
+        self.assertNotIn('display_submitter', source)
+        self.assertIn('Contributed by <strong>{{ submitter_name }}</strong>', source)
 
 
 @override_settings(ROOT_URLCONF='benchmarks.urls')
@@ -282,6 +300,15 @@ class BadgeModelPageTests(TestCase):
                                  start_timestamp=timezone.now())
             cls.models.append(model)
         ModelMonthlyAggregate.objects.create(model=cls.models[0], domain='vision', month='2099-01', score=0.99)
+        # display name equal to the domain of the account email: the name rule hides it
+        cls.domain_owner = User.objects.create(email='badge-page-domain@hidden-domain.invalid',
+                                               display_name='hidden-domain.invalid', is_active=True)
+        cls.domain_models = []
+        for i in range(5):
+            model = Model.objects.create(name=f'zzbadge_domain_{i}', owner=cls.domain_owner, public=True)
+            Score.objects.create(model=model, benchmark=benchmark, score_ceiled=0.5,
+                                 start_timestamp=timezone.now())
+            cls.domain_models.append(model)
         with connection.cursor() as cursor:
             cursor.execute('SELECT refresh_all_materialized_views()')
 
@@ -316,3 +343,10 @@ class BadgeModelPageTests(TestCase):
         html = self.page(self.models[2])
         self.assertIn('data-badge="reached_1"', html)
         self.assertIn('5+ models', html)
+
+    def test_name_equal_to_the_email_domain_shows_no_label_and_no_badge(self):
+        html = self.page(self.domain_models[0])  # 5 public models, so the name alone hides the badge
+        self.assertNotIn('Contributed by', html)
+        self.assertNotIn('data-badge=', html)
+        self.assertNotIn('hidden-domain', html)
+        self.assertIn('Contributed by <strong>BadgePage Owner</strong>', ' '.join(self.page(self.models[3]).split()))

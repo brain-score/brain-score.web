@@ -23,11 +23,13 @@
         <div class="model-card-hero">
             <h1 class="title">{{ model.name }}</h1>
             <div class="mc-hero-pills">
-                <span class="mc-hero-pill is-contributor">
-                    <i class="fa-solid fa-user" aria-hidden="true"></i>
-                    Contributed by <strong>{{ model|display_submitter:user|default:"" }}</strong>
-                    {% include "benchmarks/components/contributor-badges.html" with badges=submitter_badges %}
-                </span>
+                {% if submitter_name %}
+                    <span class="mc-hero-pill is-contributor">
+                        <i class="fa-solid fa-user" aria-hidden="true"></i>
+                        Contributed by <strong>{{ submitter_name }}</strong>
+                        {% include "benchmarks/components/contributor-badges.html" with badges=submitter_badges %}
+                    </span>
+                {% endif %}
                 {# Paper #}
                 {% if model.reference_identifier %}
                     <a class="mc-hero-pill is-paper" href="{{ model.reference_link }}" target="_blank">
