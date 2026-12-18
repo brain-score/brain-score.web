@@ -1,8 +1,11 @@
 import math
+import re
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.template.loader import render_to_string
+from django.test import SimpleTestCase, override_settings
 
 from benchmarks.views.landing import PCA_BENCHMARKS, build_benchmark_space
 
@@ -100,3 +103,76 @@ class LandingPageTests(SimpleTestCase):
         self.assertContains(response, "Compare benchmarks")
         self.assertContains(response, "Compare models")
         self.assertContains(response, "Run locally")
+
+
+HOME_PARTIALS = (
+    "_home_hero", "_home_activity", "_home_onboarding", "_home_new_this_month", "_home_map",
+    "_home_leaderboard", "_home_compare", "_home_quotes", "_home_blog", "_home_participate",
+)
+OPTIONAL_PARTIALS = ("_home_new_this_month", "_home_quotes", "_home_blog")
+TEMPLATES = Path(__file__).resolve().parent.parent / "templates" / "benchmarks" / "home"
+CSS = Path(__file__).resolve().parents[2] / "static" / "benchmarks" / "css"
+
+
+class HomePartialTests(SimpleTestCase):
+    def test_each_partial_renders_with_an_empty_context(self):
+        for name in HOME_PARTIALS:
+            with self.subTest(partial=name):
+                render_to_string(f"benchmarks/home/{name}.html", {})
+
+    def test_optional_partials_render_nothing_while_their_keys_are_empty(self):
+        for name in OPTIONAL_PARTIALS:
+            for context in ({}, {"new_this_month": [], "quotes": [], "blog_posts": []}):
+                with self.subTest(partial=name, context=context):
+                    self.assertEqual(render_to_string(f"benchmarks/home/{name}.html", context).strip(), "")
+
+    def test_optional_partials_render_their_items(self):
+        html = render_to_string("benchmarks/home/_home_new_this_month.html", {
+            "new_this_month": [{"kind": "benchmark", "name": "Example2026", "url": "/b/", "date": None}]})
+        self.assertIn("Example2026", html)
+        html = render_to_string("benchmarks/home/_home_quotes.html", {
+            "quotes": [{"quote": "Useful.", "name": "A Researcher", "institution": None,
+                        "photo": None, "initials": "AR"}]})
+        self.assertIn("Useful.", html)
+        self.assertIn("AR", html)
+        html = render_to_string("benchmarks/home/_home_blog.html", {
+            "blog_posts": [{"title": "A post", "url": "/blog/a-post/", "date": None, "summary": None}]})
+        self.assertIn('href="/blog/a-post/"', html)
+
+    def test_partials_hold_no_inline_style(self):
+        for path in TEMPLATES.glob("_home_*.html"):
+            with self.subTest(partial=path.name):
+                self.assertNotIn("style=", path.read_text())
+
+    def test_no_direction_overrides_a_brand_token(self):
+        for path in (CSS / "designs").glob("*.sass"):
+            with self.subTest(direction=path.name):
+                self.assertIsNone(re.search(r"^\s*--brand-[\w-]*\s*:", path.read_text(), re.M))
+
+
+@patch("benchmarks.views.landing.landing_context", return_value={})
+class DesignSwitchTests(SimpleTestCase):
+    def _design(self, query):
+        html = self.client.get("/" + query).content.decode()
+        return re.search(r'<html[^>]*data-design="([^"]+)"', html).group(1)
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
+    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "x"))
+    def test_parameter_is_ignored_with_the_switch_off(self, _):
+        self.assertEqual(self._design(""), "dashboard")
+        self.assertEqual(self._design("?design=x"), "dashboard")
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
+    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "x"))
+    def test_parameter_is_honoured_with_the_switch_on(self, _):
+        self.assertEqual(self._design("?design=x"), "x")
+
+    @override_settings(DEBUG=True, HOME_DESIGN_SWITCH=False)
+    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "x"))
+    def test_parameter_is_honoured_in_debug(self, _):
+        self.assertEqual(self._design("?design=x"), "x")
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
+    def test_unknown_name_falls_back_to_the_default(self, _):
+        self.assertEqual(self._design("?design=nope"), "dashboard")
+        self.assertEqual(self._design("?design=stub"), "dashboard")
