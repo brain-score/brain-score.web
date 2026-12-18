@@ -367,6 +367,10 @@ button.simple_button
 
 .landing-dashboard
   min-height: 100vh
+
+  // the page frame (_frame.sass) gives width, gutters, gaps and the heading scale
+  > .landing-frame
+    padding-bottom: 0
   padding-top: 114px
   color: $brainscore_gray4
   font-family: "Open Sans", sans-serif
@@ -383,13 +387,13 @@ button.simple_button
     font-weight: 700
 
   h2
-    font-size: clamp(1.65rem, 2.3vw, 2.45rem)
+    font-size: var(--title-page)
     line-height: 1.15
     letter-spacing: -0.03em
     font-weight: 700
 
   h3
-    font-size: 1.15rem
+    font-size: var(--title-sub)
     line-height: 1.25
     font-weight: 700
 
@@ -401,8 +405,8 @@ button.simple_button
   display: grid
   grid-template-columns: minmax(0, 1.08fr) minmax(360px, 0.92fr)
   min-height: 390px
-  margin-top: 32px
-  margin-bottom: 26px
+  margin-top: var(--space-6)
+  margin-bottom: var(--frame-gap)
   overflow: hidden
   border: 1px solid rgba(69, 198, 118, 0.16)
   border-radius: 32px
@@ -601,7 +605,7 @@ button.simple_button
 .landing-opening
   display: grid
   grid-template-columns: minmax(0, 2.15fr) minmax(290px, 0.85fr)
-  gap: 22px
+  gap: var(--frame-gap)
   align-items: stretch
 
 .landing-activity
@@ -887,12 +891,12 @@ button.simple_button
   z-index: 1
 
 .landing-explore, .landing-compare
-  padding-top: 92px
+  padding-top: calc(2 * var(--frame-section))
 
 .landing-explore__grid
   display: grid
   grid-template-columns: minmax(0, 1.75fr) minmax(300px, 0.75fr)
-  gap: 22px
+  gap: var(--frame-gap)
 
 .landing-space-card, .landing-leaderboard-preview
   padding: 24px
@@ -1232,7 +1236,7 @@ button.simple_button
   z-index: 1
   display: grid
   grid-template-columns: repeat(2, minmax(0, 1fr))
-  gap: 22px
+  gap: var(--frame-gap)
 
 .landing-compare-card
   display: grid
@@ -1263,7 +1267,7 @@ button.simple_button
 .landing-compare-card__copy
   h3
     margin-top: 14px
-    font-size: 1.45rem
+    font-size: var(--title-box)
     line-height: 1.28
 
   p
@@ -1372,7 +1376,7 @@ button.simple_button
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr)
   gap: 64px
   align-items: center
-  margin-top: 92px
+  margin-top: calc(2 * var(--frame-section))
   padding: 56px
   border-radius: 24px
   background: linear-gradient(125deg, #073b36 0%, #0b5254 54%, #126e82 100%)
@@ -1385,10 +1389,13 @@ button.simple_button
   background: #061f21
   box-shadow: 0 20px 45px rgba(0, 0, 0, 0.15)
 
+  // tutorial.sass styles every pre (border, 90 % width, grey surface)
   pre
+    width: auto
     overflow-x: auto
     margin: 0
     padding: 26px
+    border: 0
     background: transparent
     color: #d7e7e4
     font-size: 0.75rem
@@ -1427,7 +1434,7 @@ button.simple_button
   gap: 12px
   margin-top: 25px
 
-  .landing-button--outline
+  .landing-button.landing-button--outline
     border-color: rgba(255, 255, 255, 0.35)
     background: transparent
     color: white
@@ -1441,7 +1448,7 @@ button.simple_button
   grid-template-columns: 180px minmax(0, 1fr) auto
   gap: 30px
   align-items: center
-  margin-top: 26px
+  margin-top: var(--frame-gap)
   padding: 35px 42px
   border-radius: 24px 24px 0 0
   background: linear-gradient(110deg, #2dbd74, #37aaca)
