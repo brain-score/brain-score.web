@@ -160,6 +160,7 @@ test('a value that the user typed or that was recorded is not overwritten', () =
   field(typed, 'name').value = 'ResNet-50';
   fire('input', field(typed, 'name'));
   field(typed, 'identifier').value = 'my_identifier';
+  fire('input', field(typed, 'identifier'));
   field(typed, 'name').value = 'alexnet';
   fire('input', field(typed, 'name'));
   assert.equal(field(typed, 'identifier').value, 'my_identifier');
@@ -192,4 +193,59 @@ test('without an empty row the suggestion adds a row', () => {
   assert.equal(field(rows[1], 'name').value, 'ResNet-50');
   assert.equal(field(rows[1], 'identifier').value, 'resnet-50');
   assert.equal(field(used, 'name').value, 'Kept parent');
+});
+
+// The user types into the identifier field: the value changes and an input event fires.
+function typeIdentifier(fire, row, value) {
+  field(row, 'identifier').value = value;
+  fire('input', field(row, 'identifier'));
+}
+
+function chooseName(fire, row, value) {
+  field(row, 'name').value = value;
+  fire('input', field(row, 'name'));
+}
+
+test('an identifier that the user cleared stays empty', () => {
+  const row = lineageRow(0);
+  const { fire } = setup([row]);
+  chooseName(fire, row, 'ResNet-50');
+  assert.equal(field(row, 'identifier').value, 'resnet-50');
+  typeIdentifier(fire, row, 'my_identifier');
+  typeIdentifier(fire, row, '');
+  chooseName(fire, row, 'alexnet');
+  assert.equal(field(row, 'identifier').value, '');
+});
+
+test('an identifier that the user typed back to the filled value is kept', () => {
+  const row = lineageRow(0);
+  const { fire } = setup([row]);
+  chooseName(fire, row, 'ResNet-50');
+  typeIdentifier(fire, row, 'my_identifier');
+  typeIdentifier(fire, row, 'resnet-50');
+  chooseName(fire, row, 'alexnet');
+  assert.equal(field(row, 'identifier').value, 'resnet-50');
+});
+
+test('an untouched identifier follows each name change, also to empty', () => {
+  const row = lineageRow(0);
+  const { fire } = setup([row]);
+  chooseName(fire, row, 'ResNet-50');
+  assert.equal(field(row, 'identifier').value, 'resnet-50');
+  chooseName(fire, row, 'alexnet');
+  assert.equal(field(row, 'identifier').value, 'alexnet');
+  chooseName(fire, row, 'ZZLE Multi');
+  assert.equal(field(row, 'identifier').value, '');
+});
+
+test('the button does not write an identifier that the user cleared', () => {
+  const row = lineageRow(0);
+  const { fire, button, total } = setup([row]);
+  chooseName(fire, row, 'ResNet-50');
+  typeIdentifier(fire, row, '');
+  chooseName(fire, row, '');
+  fire('click', button);
+  assert.equal(total.value, '1');  // the empty row is used, no new row
+  assert.equal(field(row, 'name').value, 'ResNet-50');
+  assert.equal(field(row, 'identifier').value, '');
 });

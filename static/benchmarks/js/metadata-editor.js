@@ -126,7 +126,15 @@ document.addEventListener('DOMContentLoaded', function () {
         addRow(add.closest('[data-formset]'));
     });
     body.addEventListener('input', function (event) {
-        if (event.target.matches && event.target.matches('[data-lineage-name]')) fillParentIdentifier(event.target);
+        const target = event.target;
+        if (!target.matches) return;
+        if (target.matches('[data-lineage-name]')) {
+            fillParentIdentifier(target);
+        } else if (target.matches('input[name$="-identifier"]')) {
+            // Any user input, deletion included: the script never writes this field again.
+            const row = target.closest('.metadata-editor-row');
+            if (row && row.querySelector('[data-lineage-name]')) target.dataset.lineageUser = '1';
+        }
     });
 
     // A new row from the group's empty-form template, or null at the limit.
@@ -146,13 +154,19 @@ document.addEventListener('DOMContentLoaded', function () {
         return added;
     }
 
+    // The identifier belongs to the user after any user input on it, or when it
+    // held a recorded value before the script first wrote to it.
+    function userIdentifier(identifier) {
+        return identifier.dataset.lineageUser === '1'
+            || (identifier.dataset.lineageFilled === undefined && identifier.value !== '');
+    }
+
     // Lineage rows: a parent name that equals a suggestion fills the identifier
-    // of its row. A value the user typed into the identifier is kept.
+    // of its row; an untouched identifier follows the name, also to empty.
     function fillParentIdentifier(name) {
         const row = name.closest('.metadata-editor-row');
         const identifier = row && row.querySelector('input[name$="-identifier"]');
-        if (!identifier) return;
-        if (identifier.value !== '' && identifier.value !== (identifier.dataset.lineageFilled || '')) return;
+        if (!identifier || userIdentifier(identifier)) return;
         const value = name.value.trim();
         const option = name.list && Array.from(name.list.options).find(function (item) { return item.value === value; });
         const filled = option ? option.dataset.identifier || '' : '';
