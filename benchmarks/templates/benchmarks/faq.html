@@ -88,28 +88,29 @@
         </p>
         <div class="benefits_info is-size-5-mobile shorter no_top">
             <p>
-                Each benchmark score says how well your model's predictions match one set of neural or behavioral
-                measurements, as judged by that benchmark's metric. Scores are relative to the benchmark's ceiling,
-                the agreement that the noise in the data still allows, so <span class="special_format">1</span> means
-                agreement at ceiling level.
+                Your overall score comes from the neural and behavioral benchmarks. Each of their scores says how well
+                your model's predictions match one set of measurements under that benchmark's metric, relative to its
+                ceiling: <span class="special_format">1</span> means agreement at the level that noise in the data
+                allows. Engineering benchmarks, such as ImageNet classification, show a raw score and are not part of
+                the overall score.
             </p>
             <p>
-                A score higher in the hierarchy, up to the overall average, is the mean of the scores one level below
-                it; a benchmark on which your model has no score counts as <span class="special_format">0</span>.
+                Each group score, up to the overall average, is the mean of the scores one level below it; a
+                benchmark on which your model has no score counts as <span class="special_format">0</span>.
                 Models are ranked by this average because the best model should explain all neural and behavioral
-                data. When a new benchmark is added, it enters the average, so your average and rank can change even
-                though your model did not.
+                data. A new benchmark that enters the average can change your average and rank even though your model
+                did not.
             </p>
             <p>
-                Read a score next to other models: the model page marks the best and the median score of all public
-                models on each benchmark, and gives the rank among public models. A low score shows where your model
+                The model page gives your rank among public models and marks the best and median public score on each
+                benchmark (for a private model, the markers include its own score). A low score shows where your model
                 most needs to improve. A high score is evidence of agreement with these specific data, not proof that
                 the model works like the brain.
             </p>
             <p>Next steps:</p>
             <ul>
                 <li>Expand a row of the scores on your model page to see the score of each benchmark below it.</li>
-                <li>Put your model next to another model on the <a href="/vision/compare/">compare page</a> (vision).</li>
+                <li>If your model is public, put it next to another public model on the <a href="/vision/compare/">compare page</a> (vision).</li>
                 <li>Use the historical trend panel on your model page to see why the score moved from month to month (vision).</li>
                 <li>Open a benchmark's page, from its leaderboard column header or the explore page
                     (<a href="/vision/explore/">vision</a>, <a href="/language/explore/">language</a>), for its ceiling
