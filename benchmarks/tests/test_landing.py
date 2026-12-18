@@ -178,6 +178,61 @@ class DesignSwitchTests(SimpleTestCase):
         self.assertEqual(self._design("?design=stub"), "dashboard")
 
 
+@patch("benchmarks.views.landing.landing_context", return_value={})
+class DesignDirectionTests(SimpleTestCase):
+    """Each registered direction: its files exist, and the homepage and a shell page render."""
+
+    def _html(self, path):
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    def test_three_directions_are_registered(self, _):
+        from benchmarks.context_processors import DEFAULT_DESIGN, DESIGNS
+        self.assertEqual(DESIGNS, ("dashboard", "editorial", "lab"))
+        self.assertEqual(DEFAULT_DESIGN, "dashboard")
+
+    def test_each_direction_has_a_stylesheet_and_each_graphic_a_direction(self, _):
+        from benchmarks.context_processors import DESIGNS
+        main = (CSS / "main.sass").read_text()
+        for name in DESIGNS:
+            with self.subTest(direction=name):
+                self.assertIn(f'[data-design="{name}"]', (CSS / "designs" / f"_{name}.sass").read_text())
+                self.assertIn(f'@import "designs/{name}"', main)
+        self.assertLess(main.index('@import "app-shell"'), main.index('@import "designs/'))
+        for path in (TEMPLATES / "hero").glob("*.html"):
+            with self.subTest(graphic=path.name):
+                self.assertIn(path.stem.lstrip("_"), DESIGNS)
+                self.assertNotIn("style=", path.read_text())
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
+    def test_each_direction_renders_the_homepage_and_a_shell_page(self, _):
+        from benchmarks.context_processors import DESIGNS
+        for name in DESIGNS:
+            with self.subTest(direction=name):
+                home = self._html(f"/?design={name}")
+                self.assertIn(f'data-design="{name}"', home)
+                self.assertIn("landing-hero__art", home)
+                self.assertIn("home-motion.js", home)
+                if name != "dashboard":
+                    self.assertIn(f"landing-hero__graphic--{name}", home)
+                shell = self._html(f"/faq/?design={name}")
+                self.assertIn(f'data-design="{name}"', shell)
+                self.assertIn("app-shell-page", shell)
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
+    def test_unknown_name_renders_the_default_graphic(self, _):
+        for path in ("/?design=nope", "/faq/?design=nope"):
+            self.assertIn('data-design="dashboard"', self._html(path))
+        self.assertNotIn("landing-hero__graphic", self._html("/?design=nope"))
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
+    def test_switch_off_ignores_a_registered_name(self, _):
+        for path in ("/?design=lab", "/faq/?design=editorial"):
+            self.assertIn('data-design="dashboard"', self._html(path))
+        self.assertNotIn("landing-hero__graphic", self._html("/?design=lab"))
+
+
 def _homepage_model(model_id, display_name, email=None, scores=None):
     submitter = {"display_name": display_name}
     if email is not None:
