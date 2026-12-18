@@ -8,6 +8,7 @@ from unittest.mock import patch
 from django.template.loader import render_to_string
 from django.test import SimpleTestCase, override_settings
 
+from benchmarks.public_names import public_display_name
 from benchmarks.views.landing import PCA_BENCHMARKS, build_benchmark_space
 
 
@@ -193,8 +194,10 @@ def _homepage_model(model_id, display_name, email=None, scores=None):
 
 
 def _current(models):
-    """The current_public_models map for these rows: all public, names as in the view."""
-    return {model.model_id: model.submitter.get("display_name") for model in models}
+    """The current_public_models map for these rows: all public, the current name passed
+    through public_display_name with the current email, as the real query does."""
+    return {model.model_id: (100 + model.model_id, public_display_name(
+        model.submitter.get("display_name"), model.submitter.get("email"))) for model in models}
 
 
 class HomepageDataTests(SimpleTestCase):

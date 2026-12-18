@@ -326,11 +326,12 @@ def _update_kind(item):
 CACHE_KEY = LANDING_CACHE_KEY
 
 
-def _with_current_name(model, display_name):
-    """The view row with the current submitter display name (the view keeps the name of
-    its last refresh); the email of the row stays for the name rule."""
-    submitter = model.submitter if isinstance(model.submitter, dict) else {}
-    model.submitter = {**submitter, "display_name": display_name}
+def _with_current_submitter(model, current):
+    """The view row with the current submitter: id and the name that
+    ``public_display_name`` already passed with the current email (``current_public_models``).
+    The submitter data of the view row (old name, old email) is dropped."""
+    submitter_id, name = current
+    model.submitter = {"id": submitter_id, "display_name": name}
     return model
 
 
@@ -384,7 +385,7 @@ def landing_context(now=None):
     try:
         current = current_public_models()
         public_models = [
-            _with_current_name(model, current[model.model_id])
+            _with_current_submitter(model, current[model.model_id])
             for model in FinalModelContext.objects.filter(domain="vision", public=True)
             .order_by("rank")
             if model.model_id in current

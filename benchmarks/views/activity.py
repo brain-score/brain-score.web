@@ -6,11 +6,12 @@ date. Windows are rolling: the last 7 days and the last 30 days before ``now``, 
 inclusive, rows later than ``now`` left out.
 
 Sources
-- Visibility and names: ``current_public_models`` reads the current ``Model.public`` and
-  the current submitter display name. Every model listed or counted is public now.
+- Visibility and submitters: ``current_public_models`` reads the current ``Model.public``
+  and the current submitter id, display name and email together; the name passes
+  ``public_display_name`` there and the email goes no further. Every model listed or
+  counted is public now; no submitter data comes from the materialized view.
 - Models: rows of ``mv_final_model_context`` in the window (``timestamp`` is the submission
-  time) whose model is public now. The row's ``submitter`` JSON carries the email, so
-  ``public_display_name`` can test the name against it; the email does not leave this module.
+  time) whose model is public now.
 - Benchmarks: ``news.yaml`` entries that list ``benchmarks`` (an announced benchmark
   family), by entry date. No database query.
 - New submitters: submitters of the models above whose earliest submission
@@ -114,38 +115,43 @@ def _aware(value):
 
 
 def current_public_models():
-    """Current visibility and names: {model id: display name of the submitter or None} for
-    every model whose ``Model.public`` is true now. The materialized view keeps the flag and
-    the submitter data of its last refresh; every homepage list and count is filtered and
-    named through this map, so a model made private, or a renamed submitter, shows at once
-    on the next cold build. One query."""
-    return dict(Model.objects.filter(public=True)
-                .values_list("id", "submission__submitter__display_name"))
+    """Current visibility and submitters: {model id: (submitter id, public name or None)} for
+    every model whose ``Model.public`` is true now, from the current Model -> Submission ->
+    User rows. The materialized view keeps the flag and the submitter data of its last
+    refresh; every homepage list and count is filtered, grouped and named through this map,
+    so a model made private, a renamed submitter or a changed email shows at once on the
+    next cold build. The name is the result of ``public_display_name`` with the current
+    email; the email does not leave this function. One query."""
+    rows = Model.objects.filter(public=True).values_list(
+        "id", "submission__submitter_id", "submission__submitter__display_name",
+        "submission__submitter__email")
+    return {
+        model_id: (submitter_id, public_display_name(name, email if isinstance(email, str) else None))
+        for model_id, submitter_id, name, email in rows
+    }
 
 
 def recent_public_models(since, until, current):
     """Models of every domain submitted from ``since`` up to ``until`` (inclusive), newest
-    first, that are public now (``current``, see ``current_public_models``). The name is the
-    current display name, tested against the email of the view row."""
+    first, that are public now (``current``, see ``current_public_models``). Submitter id
+    and name come from ``current``, not from the view row."""
     rows = (
         FinalModelContext.objects.filter(timestamp__gte=since, timestamp__lte=until)
         .order_by("-timestamp")
-        .values("model_id", "name", "domain", "timestamp", "submitter")
+        .values("model_id", "name", "domain", "timestamp")
     )
     models = []
     for row in rows:
         if row["model_id"] not in current:
             continue
-        submitter = row["submitter"] if isinstance(row["submitter"], dict) else {}
-        email = submitter.get("email")
+        submitter_id, name = current[row["model_id"]]
         models.append({
             "id": row["model_id"],
             "name": row["name"],
             "domain": row["domain"],
             "timestamp": _aware(row["timestamp"]),
-            "submitter_id": submitter.get("id"),
-            "submitter": public_display_name(current[row["model_id"]],
-                                             email if isinstance(email, str) else None),
+            "submitter_id": submitter_id,
+            "submitter": name,
         })
     return models
 
