@@ -128,3 +128,105 @@ PublicToggleCellRenderer.prototype.getCookie = function(name) {
 window.LeaderboardRenderers = {
   PublicToggleCellRenderer
 };
+
+// =====================================
+// CHAMPION (#1) MARK
+// =====================================
+// The mark means "current #1 overall": the one public row whose server-side rank is 1.
+// It shows only while nothing narrows or re-dates the ranking (model filters, search,
+// benchmark selection, wayback date). Rank is never recomputed on the client, so with
+// such a filter active the mark is absent rather than moved to another row.
+
+function isLeaderboardRowPublic(row) {
+  const value = row && row.public;
+  return value === true || value === 'true' || value === 1 || value === '1';
+}
+
+// Id of the unique public rank-1 row in the unfiltered data, or null (absent or tied).
+function findChampionId() {
+  const data = window.DJANGO_DATA || {};
+  // A profile view without public models ranks only the owner's models: no public #1 there.
+  if (data.is_profile_view && !data.include_public) return null;
+  const rows = window.originalRowData || data.row_data || [];
+  if (findChampionId.rows !== rows) {
+    const topRows = rows.filter(row => row && row.rank === 1);
+    findChampionId.rows = rows;
+    findChampionId.id = (topRows.length === 1 && isLeaderboardRowPublic(topRows[0])) ? topRows[0].id : null;
+  }
+  return findChampionId.id;
+}
+
+function isWaybackFilterActive() {
+  const filters = window.activeFilters || {};
+  const minTimestamp = filters.min_wayback_timestamp;
+  const maxTimestamp = filters.max_wayback_timestamp;
+  if (!minTimestamp || !maxTimestamp) return false;
+  const ranges = (window.filterOptions && window.filterOptions.datetime_range) || {};
+  if (ranges.min_unix == null || ranges.max_unix == null) return true;
+  // The date inputs have day resolution: an end date on the last day is the full range.
+  const DAY_SECONDS = 86400;
+  return minTimestamp > ranges.min_unix || maxTimestamp < ranges.max_unix - DAY_SECONDS;
+}
+
+function isRankingFiltered() {
+  const filters = window.activeFilters || {};
+  const listKeys = ['architecture', 'model_family', 'training_dataset', 'task_specialization',
+                    'benchmark_regions', 'benchmark_species', 'benchmark_tasks'];
+  if (listKeys.some(key => Array.isArray(filters[key]) && filters[key].length > 0)) return true;
+  if (filters.runnable_only || filters.public_data_only) return true;
+  if (window.currentSearchQuery) return true;
+  if (window.filteredOutBenchmarks && window.filteredOutBenchmarks.size > 0) return true;
+  if (isWaybackFilterActive()) return true;
+  // Range sliders store their current bounds even at full range; a row count below the
+  // unfiltered count shows that one of them (or any other model filter) removed rows.
+  const api = window.globalGridApi;
+  const original = window.originalRowData;
+  if (api && typeof api.getDisplayedRowCount === 'function' && Array.isArray(original) &&
+      api.getDisplayedRowCount() < original.length) return true;
+  return false;
+}
+
+function isChampionRow(row) {
+  if (!row || row.rank !== 1) return false;
+  const championId = findChampionId();
+  return championId !== null && row.id === championId && !isRankingFiltered();
+}
+
+// RankCellRenderer - plain rank, or the gold "#1" mark on the champion row
+function RankCellRenderer() {}
+RankCellRenderer.prototype.init = function(params) {
+  this.eGui = document.createElement('div');
+  this.eGui.className = 'rank-cell';
+  if (isChampionRow(params.data)) {
+    const mark = document.createElement('span');
+    mark.className = 'champion-mark';
+    mark.setAttribute('data-champion', 'true');
+    mark.setAttribute('role', 'img');
+    mark.setAttribute('aria-label', 'Rank 1: current #1 model overall');
+    mark.title = 'Current #1 model overall';
+    // Text stays the plain rank so copy, CSV and rank parsing see "1"; CSS adds the "#".
+    mark.textContent = '1';
+    this.eGui.appendChild(mark);
+  } else {
+    this.eGui.textContent = params.value == null ? '' : String(params.value);
+  }
+};
+RankCellRenderer.prototype.getGui = function() {
+  return this.eGui;
+};
+
+// Submitter name shown on the champion row; none for a missing or anonymous submitter.
+function championSubmitterName(row) {
+  const name = row && row.model && row.model.submitter;
+  if (typeof name !== 'string' || !name.trim()) return null;
+  if (name.trim().toLowerCase() === 'anonymous user') return null;
+  return name.trim();
+}
+
+window.LeaderboardChampion = {
+  findChampionId,
+  isRankingFiltered,
+  isChampionRow,
+  championSubmitterName,
+  RankCellRenderer
+};
