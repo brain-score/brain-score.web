@@ -10,7 +10,7 @@ from django.template.defaulttags import register
 from .index import get_context, display_model, display_submitter, get_visibility
 from .leaderboard import get_ag_grid_context
 from .model_trends import load_and_build_score_trend, load_and_build_rank_trend
-from ..badges import badges_for_user
+from ..badges import badges_for_model_page
 from ..benchmark_metadata.filters import model_page_meta
 from ..models import FinalModelContext, ModelMetadataRelationship
 from ..model_metadata import repository as metadata_repository
@@ -329,11 +329,15 @@ def submitter_label(model, user):
 
 
 def submitter_badges(model, user, label):
-    """Badges beside the "Contributed by" name. An empty list when the model is
-    private, or when ``label`` (``submitter_label``) shows no name."""
-    if label is None or not getattr(model, 'public', False) or get_visibility(model, user) != 'public':
+    """Badges beside the "Contributed by" name. An empty list when ``label``
+    (``submitter_label``) shows no name, or when the model is not public now: the
+    check reads ``Model.public`` live (``badges_for_model_page``), not the
+    ``public`` flag of the materialized view, which a visibility change does not
+    refresh."""
+    if label is None:
         return []
-    return badges_for_user(_account(model)[0])
+    model_id = getattr(model, 'model_id', None) or getattr(model, 'id', None)
+    return badges_for_model_page(_account(model)[0], model_id)
 
 
 def build_model_card_metadata(model, domain='vision'):

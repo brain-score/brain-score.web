@@ -20,8 +20,8 @@ from django.test import RequestFactory, SimpleTestCase, TestCase, override_setti
 from django.test.utils import CaptureQueriesContext
 
 from benchmarks import badges
-from benchmarks.badges import (badges_for_user, badges_from_facts, facts_for_user, model_level,
-                               model_progress, next_model_level)
+from benchmarks.badges import (badges_for_model_page, badges_for_user, badges_from_facts, facts_for_user,
+                               model_level, model_progress, next_model_level)
 from benchmarks.models import Model, ModelMonthlyAggregate, User
 from benchmarks.views import hall_of_fame
 from benchmarks.views.model import submitter_badges, submitter_label
@@ -101,23 +101,24 @@ class SubmitterNameAndBadgeTests(SimpleTestCase):
         self.calls = []
 
     def _model(self, name, public=True, competition=None, email=EMAIL):
-        return SimpleNamespace(public=public, competition=competition,
+        return SimpleNamespace(model_id=11, public=public, competition=competition,
                                user={'id': 7, 'display_name': name, 'email': email})
 
     def _shown(self, model, user=None):
         """``(label, badges)`` as the view computes them."""
         from benchmarks.views import model as model_view
-        original = model_view.badges_for_user
-        model_view.badges_for_user = lambda user_id: self.calls.append(user_id) or [{'key': 'models'}]
+        original = model_view.badges_for_model_page
+        model_view.badges_for_model_page = (
+            lambda user_id, model_id: self.calls.append((user_id, model_id)) or [{'key': 'models'}])
         try:
             label = submitter_label(model, user)
             return label, submitter_badges(model, user, label)
         finally:
-            model_view.badges_for_user = original
+            model_view.badges_for_model_page = original
 
     def test_normal_name_is_shown_with_badges(self):
         self.assertEqual(self._shown(self._model('Ada Lovelace')), ('Ada Lovelace', [{'key': 'models'}]))
-        self.assertEqual(self.calls, [7])
+        self.assertEqual(self.calls, [(7, 11)])
 
     def test_email_local_part_is_shown(self):  # as on the Hall of Fame
         self.assertEqual(self._shown(self._model('ada.person')), ('ada.person', [{'key': 'models'}]))
@@ -133,10 +134,10 @@ class SubmitterNameAndBadgeTests(SimpleTestCase):
     def test_domain_name_is_shown_without_an_account_email(self):
         self.assertEqual(self._shown(self._model('mail.example.invalid', email=None))[0], 'mail.example.invalid')
 
-    def test_private_model_gets_no_badge(self):
-        self.assertEqual(self._shown(self._model('Ada', public=False))[1], [])
-        self.assertEqual(self._shown(self._model('Ada', public=False, competition='c2024'))[1], [])
-        self.assertEqual(self.calls, [])
+    def test_stale_view_flag_does_not_decide(self):
+        # the public flag of the materialized view can be old: the live lookup decides
+        self.assertEqual(self._shown(self._model('Ada', public=False))[1], [{'key': 'models'}])
+        self.assertEqual(self.calls, [(7, 11)])
 
     def test_template_prints_only_the_checked_name(self):
         from pathlib import Path
@@ -190,13 +191,26 @@ class BadgeDatabaseTests(TestCase):
     def test_private_models_do_not_count(self):
         # Bob has 4 public and 3 private models: no models badge, progress 4 of 5
         self.assertEqual(self.keys(self.bob), set())
-        self.assertEqual(facts_for_user(self.bob.id), {'public_models': 4, 'champion_domains': []})
+        facts = facts_for_user(self.bob.id)
+        self.assertEqual((facts['public_models'], facts['champion_domains']), (4, []))
+        self.assertEqual(sorted(facts['public_model_ids']), sorted(m.id for m in self.bob_models))
         self.assertEqual(profile_badge_context(self.bob.id)['badge_progress'],
                          {'count': 4, 'next': 5, 'remaining': 1})
 
     def test_private_champion_gives_no_badge(self):
         self.assertEqual(self.keys(self.cy), set())
-        self.assertEqual(facts_for_user(self.cy.id), {'public_models': 0, 'champion_domains': []})
+        self.assertEqual(facts_for_user(self.cy.id),
+                         {'public_models': 0, 'champion_domains': [], 'public_model_ids': []})
+
+    def test_model_page_badges_only_for_a_model_that_is_public_now(self):
+        private = Model.objects.get(name='BadgeTestAdaPrivate0')
+        self.assertEqual(badges_for_model_page(self.ada.id, private.id), [])
+        self.assertEqual({b['key'] for b in badges_for_model_page(self.ada.id, self.ada_models[2].id)},
+                         {'reached_1', 'models'})
+        self.assertEqual(badges_for_model_page(self.ada.id, self.bob_models[0].id), [])  # not this owner's
+        with CaptureQueriesContext(connection) as captured:
+            badges_for_model_page(self.ada.id, self.ada_models[2].id)
+        self.assertEqual(len(_queries(captured)), 2)
 
     def test_language_champion(self):
         found = badges_for_user(self.dee.id)
@@ -350,3 +364,20 @@ class BadgeModelPageTests(TestCase):
         self.assertNotIn('data-badge=', html)
         self.assertNotIn('hidden-domain', html)
         self.assertIn('Contributed by <strong>BadgePage Owner</strong>', ' '.join(self.page(self.models[3]).split()))
+
+    def test_same_page_public_to_private_shows_no_badge(self):
+        self.client.force_login(self.owner)
+        self.assertIn('data-badge="reached_1"', self.page(self.models[1]))
+        self.toggle(self.models[1], False)  # the view still says public; no cache clear
+        html = self.page(self.models[1])
+        self.assertNotIn('data-badge=', html)
+
+    def test_same_page_private_to_public_gives_the_badges(self):
+        self.client.force_login(self.owner)
+        self.toggle(self.models[1], False)
+        with connection.cursor() as cursor:  # the view now says private
+            cursor.execute('SELECT refresh_all_materialized_views()')
+        self.toggle(self.models[1], True)  # the view still says private; no cache clear
+        response = self.client.get(f'/model/vision/{self.models[1].pk}')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual({b['key'] for b in response.context['submitter_badges']}, {'reached_1', 'models'})

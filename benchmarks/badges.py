@@ -37,8 +37,8 @@ BADGES = {
 
 
 def facts_for_user(user_id):
-    """Public facts for one user: ``{'public_models': int, 'champion_domains': [...]}``.
-    At most two queries; not cached."""
+    """Public facts for one user: ``{'public_models': int, 'champion_domains': [...],
+    'public_model_ids': [...]}``. At most two queries; not cached."""
     model_ids = list(Model.objects.filter(owner_id=user_id, public=True)
                      .values_list('id', flat=True))
     champion_domains = []
@@ -46,7 +46,8 @@ def facts_for_user(user_id):
         owned = set(model_ids)
         champions = champion_model_ids_by_domain(DOMAINS)
         champion_domains = [domain for domain in DOMAINS if champions[domain] & owned]
-    return {'public_models': len(model_ids), 'champion_domains': champion_domains}
+    return {'public_models': len(model_ids), 'champion_domains': champion_domains,
+            'public_model_ids': model_ids}
 
 
 def model_level(count):
@@ -94,6 +95,18 @@ def badges_for_user(user_id):
     if user_id is None:
         return []
     return badges_from_facts(facts_for_user(user_id))
+
+
+def badges_for_model_page(user_id, model_id):
+    """The badges of ``user_id`` for the page of ``model_id``: none unless that model
+    is public now (read live from the first facts query, not from a materialized
+    view). At most two queries."""
+    if user_id is None or model_id is None:
+        return []
+    facts = facts_for_user(user_id)
+    if model_id not in facts['public_model_ids']:
+        return []
+    return badges_from_facts(facts)
 
 
 def model_progress(facts):
