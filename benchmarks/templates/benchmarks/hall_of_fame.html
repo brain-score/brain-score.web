@@ -1,0 +1,42 @@
+{% extends "benchmarks/components/frame-view.html" %}
+
+{% block page_title %}Brain-Score - {{ domain_display }} Hall of Fame{% endblock %}
+
+{% block banner %}
+<h1>{{ domain_display }} Hall of Fame</h1>
+<p>Every public model that held the #1 spot on the {{ domain }} leaderboard, newest first.</p>
+{% endblock %}
+
+{% block main_content %}
+<div class="hall-of-fame">
+  <p class="hof-method">
+    How this list is made: for each month, we take the public model with the highest average {{ domain }} score
+    at the month end, computed against the benchmarks that were public at that time. Consecutive months with the same
+    leader form one reign. Visibility is as of today, so a model that was private when it led is listed too. In a tie,
+    the model that led the month before keeps the spot, else the earlier submission. A month in which no public model
+    has a score does not end a reign.{% if last_month %} Data through {{ last_month }}.{% endif %}
+  </p>
+
+  {% if current %}
+  <section class="box hof-current" aria-labelledby="hof-current-title">
+    <p class="hof-eyebrow" id="hof-current-title">Current #1</p>
+    {% include "benchmarks/hall_of_fame/_reign.html" with reign=current %}
+  </section>
+
+  {% if past %}
+  <section class="box hof-past" aria-labelledby="hof-past-title">
+    <h2 class="title is-3" id="hof-past-title">Past leaders</h2>
+    <ol class="hof-list">
+      {% for reign in past %}
+      <li>{% include "benchmarks/hall_of_fame/_reign.html" %}</li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+  {% else %}
+  <section class="box hof-empty">
+    <p>No leader history is available for {{ domain }} yet.</p>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

@@ -4,7 +4,7 @@ from django.urls import path
 from django.views.generic import RedirectView
 from .views import user, model, competition2022, competition2024, compare, community, \
     release2_0, brain_model, content_utils, benchmark, explore, leaderboard, report_issue, blog, tutorials
-from .views import metadata_edit, benchmark_metadata_edit
+from .views import metadata_edit, benchmark_metadata_edit, hall_of_fame
 from .utils import show_token, refresh_cache, refresh_score_trends
 
 
@@ -118,6 +118,7 @@ for domain in supported_domains:
         path(f'profile/<str:domain>/resubmit/', partial(user.resubmit, domain=domain), name=f'resubmit'),
         path(f'profile/{domain}/logout/', user.Logout.as_view(domain=domain), name=f'{domain}-logout'),
 
+        path(f'{domain}/hall-of-fame/', partial(hall_of_fame.view, domain=domain), name=f'{domain}-hall-of-fame'),
         path(f'{domain}/explore/', partial(explore.view, domain=domain), name=f'{domain}-explore'),
         path(f'{domain}/explore/samples/<str:key>/', partial(explore.samples, domain=domain), name=f'{domain}-explore-samples'),
         path(f'model/<str:domain>/<int:id>', partial(model.view, domain=domain), name='model-view'),
