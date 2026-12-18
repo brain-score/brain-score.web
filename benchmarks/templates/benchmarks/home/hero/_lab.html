@@ -1,0 +1,82 @@
+{% comment %}Direction lab: signals travel from a network (models) to the head art (brain). Geometry only; colour and motion are in designs/_lab.sass.{% endcomment %}
+<div class="landing-hero__graphic landing-hero__graphic--lab" aria-hidden="true">
+    <svg viewBox="230 0 670 400" focusable="false">
+        <defs>
+            <linearGradient id="hero-lab-signal" gradientUnits="userSpaceOnUse" x1="420" y1="0" x2="860" y2="0">
+                <stop class="hero-stop hero-stop--model" offset="0"/>
+                <stop class="hero-stop hero-stop--brain" offset="1"/>
+            </linearGradient>
+        </defs>
+        <path class="hero-wire" d="M270 95L345 70"/>
+        <path class="hero-wire" d="M270 95L345 130"/>
+        <path class="hero-wire" d="M270 95L345 195"/>
+        <path class="hero-wire" d="M270 95L345 260"/>
+        <path class="hero-wire" d="M270 95L345 320"/>
+        <path class="hero-wire" d="M270 160L345 70"/>
+        <path class="hero-wire" d="M270 160L345 130"/>
+        <path class="hero-wire" d="M270 160L345 195"/>
+        <path class="hero-wire" d="M270 160L345 260"/>
+        <path class="hero-wire" d="M270 160L345 320"/>
+        <path class="hero-wire" d="M270 225L345 70"/>
+        <path class="hero-wire" d="M270 225L345 130"/>
+        <path class="hero-wire" d="M270 225L345 195"/>
+        <path class="hero-wire" d="M270 225L345 260"/>
+        <path class="hero-wire" d="M270 225L345 320"/>
+        <path class="hero-wire" d="M270 290L345 70"/>
+        <path class="hero-wire" d="M270 290L345 130"/>
+        <path class="hero-wire" d="M270 290L345 195"/>
+        <path class="hero-wire" d="M270 290L345 260"/>
+        <path class="hero-wire" d="M270 290L345 320"/>
+        <path class="hero-wire" d="M345 70L420 125"/>
+        <path class="hero-wire" d="M345 70L420 195"/>
+        <path class="hero-wire" d="M345 70L420 265"/>
+        <path class="hero-wire" d="M345 130L420 125"/>
+        <path class="hero-wire" d="M345 130L420 195"/>
+        <path class="hero-wire" d="M345 130L420 265"/>
+        <path class="hero-wire" d="M345 195L420 125"/>
+        <path class="hero-wire" d="M345 195L420 195"/>
+        <path class="hero-wire" d="M345 195L420 265"/>
+        <path class="hero-wire" d="M345 260L420 125"/>
+        <path class="hero-wire" d="M345 260L420 195"/>
+        <path class="hero-wire" d="M345 260L420 265"/>
+        <path class="hero-wire" d="M345 320L420 125"/>
+        <path class="hero-wire" d="M345 320L420 195"/>
+        <path class="hero-wire" d="M345 320L420 265"/>
+        <path class="hero-pulse hero-pulse--model hero-step-0" pathLength="100" d="M270 95L345 130L420 125"/>
+        <path class="hero-pulse hero-pulse--model hero-step-1" pathLength="100" d="M270 225L345 195L420 195"/>
+        <path class="hero-pulse hero-pulse--model hero-step-2" pathLength="100" d="M270 290L345 260L420 265"/>
+        <path class="hero-pulse hero-pulse--model hero-step-3" pathLength="100" d="M270 160L345 70L420 125"/>
+        <path class="hero-pulse hero-pulse--model hero-step-4" pathLength="100" d="M270 225L345 320L420 265"/>
+        <path class="hero-pulse hero-pulse--model hero-step-5" pathLength="100" d="M270 95L345 195L420 195"/>
+        <path class="hero-bridge" d="M420 125C500 125 550 78 640 78"/>
+        <path class="hero-pulse hero-pulse--bridge hero-step-0" pathLength="100" d="M420 125C500 125 550 78 640 78"/>
+        <path class="hero-bridge" d="M420 195C500 195 614 128 704 128"/>
+        <path class="hero-pulse hero-pulse--bridge hero-step-1" pathLength="100" d="M420 195C500 195 614 128 704 128"/>
+        <path class="hero-bridge" d="M420 265C500 265 722 156 812 156"/>
+        <path class="hero-pulse hero-pulse--bridge hero-step-2" pathLength="100" d="M420 265C500 265 722 156 812 156"/>
+        <path class="hero-bridge" d="M420 125C500 125 680 66 770 66"/>
+        <path class="hero-pulse hero-pulse--bridge hero-step-3" pathLength="100" d="M420 125C500 125 680 66 770 66"/>
+        <path class="hero-bridge" d="M420 265C500 265 766 104 856 104"/>
+        <path class="hero-pulse hero-pulse--bridge hero-step-4" pathLength="100" d="M420 265C500 265 766 104 856 104"/>
+        <path class="hero-bridge" d="M420 195C500 195 604 196 694 196"/>
+        <path class="hero-pulse hero-pulse--bridge hero-step-5" pathLength="100" d="M420 195C500 195 604 196 694 196"/>
+        <circle class="hero-node hero-node--model" cx="270" cy="95" r="9"/>
+        <circle class="hero-node hero-node--model" cx="270" cy="160" r="9"/>
+        <circle class="hero-node hero-node--model" cx="270" cy="225" r="9"/>
+        <circle class="hero-node hero-node--model" cx="270" cy="290" r="9"/>
+        <circle class="hero-node hero-node--model" cx="345" cy="70" r="9"/>
+        <circle class="hero-node hero-node--model" cx="345" cy="130" r="9"/>
+        <circle class="hero-node hero-node--model" cx="345" cy="195" r="9"/>
+        <circle class="hero-node hero-node--model" cx="345" cy="260" r="9"/>
+        <circle class="hero-node hero-node--model" cx="345" cy="320" r="9"/>
+        <circle class="hero-node hero-node--model" cx="420" cy="125" r="9"/>
+        <circle class="hero-node hero-node--model" cx="420" cy="195" r="9"/>
+        <circle class="hero-node hero-node--model" cx="420" cy="265" r="9"/>
+        <circle class="hero-node hero-node--brain hero-step-0" cx="640" cy="78" r="7"/>
+        <circle class="hero-node hero-node--brain hero-step-1" cx="704" cy="128" r="7"/>
+        <circle class="hero-node hero-node--brain hero-step-3" cx="770" cy="66" r="7"/>
+        <circle class="hero-node hero-node--brain hero-step-2" cx="812" cy="156" r="7"/>
+        <circle class="hero-node hero-node--brain hero-step-5" cx="694" cy="196" r="7"/>
+        <circle class="hero-node hero-node--brain hero-step-4" cx="856" cy="104" r="7"/>
+    </svg>
+</div>

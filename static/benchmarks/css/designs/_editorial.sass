@@ -1,0 +1,511 @@
+// Direction "editorial": large type on white, hairlines in place of cards, the head art as
+// the anchor of the opening and the community content beside it at the top of the page.
+// Motion: the neuron lines over the head art draw in, the head art and the lines move at
+// different speeds on scroll (parallax), and the rule of each section draws in on scroll.
+// How a direction is built: see designs/_dashboard.sass.
+
+// Part 1 of 2: tokens.
+[data-design="editorial"]
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif
+  // green text and green controls on white: the darker step keeps 4.5:1
+  --c-green-32: var(--c-green-26)
+  // small grey and blue text: the darker steps keep 4.5:1 on white and on the tinted cards
+  --c-gray-45: var(--c-sky-38b)
+  --c-gray-52: var(--c-sky-41)
+  --c-gray-53: var(--c-sky-41)
+  --c-gray-54: var(--c-sky-41)
+  --c-sky-49: var(--c-sky-41)
+  --c-sky-51: var(--c-sky-41)
+  --c-sky-53: var(--c-sky-41)
+  --c-sky-53b: var(--c-sky-41)
+  --c-sky-53c: var(--c-sky-41)
+  --c-sky-53d: var(--c-sky-41)
+  --c-sky-54: var(--c-sky-41)
+  --c-sky-56: var(--c-sky-41)
+  --c-sky-34b: var(--c-sky-28)
+  --c-sky-35: var(--c-sky-28)
+  --c-sky-35b: var(--c-sky-28)
+  --c-sky-39: var(--c-sky-28)
+  --radius-1: 2px
+  --radius-2: 2px
+  --radius-3: 2px
+  --radius-4: 2px
+  --radius-5: 2px
+  --radius-6: 2px
+  --radius-7: 2px
+  --radius-8: 2px
+  --radius-9: 2px
+  --radius-10: 2px
+  --radius-11: 2px
+  --radius-12: 2px
+  --shadow-3: 0 0 0 0 transparent
+  --shadow-4: 0 0 0 0 transparent
+  --shadow-5: 0 0 0 0 transparent
+  --shadow-7: 0 0 0 1px var(--c-sky-19)
+  --shadow-10: 0 0 0 0 transparent
+  --shadow-12: 0 0 0 0 transparent
+  --shadow-13: 0 0 0 0 transparent
+  --shadow-14: 0 0 0 0 transparent
+  --shadow-16: 0 0 0 0 transparent
+  --surface-dashboard: var(--c-white)
+  --surface-dashboard-intro: transparent
+  --surface-button: var(--c-sky-19)
+  --surface-button-hover: var(--c-teal-16)
+  --surface-panel-before: var(--c-sky-19)
+  --surface-onboarding: var(--c-gray-97)
+  --surface-participate: var(--c-teal-11)
+  --surface-footer: var(--c-sky-19)
+  --surface-shell-app-shell-page: var(--c-white)
+  --surface-shell-gradient-after: transparent
+  --surface-shell-left-sidebar: var(--c-teal-8)
+  --shell-banner-surface: transparent
+  --shell-banner-border: transparent
+  --shell-banner-shadow: 0 0 0 0 transparent
+  --shell-card-surface: var(--c-white)
+  --shell-card-border: var(--c-gray-85)
+  --focus-ring: var(--c-sky-19)
+
+// Part 2 of 2: layout, graphic and motion.
+[data-design="editorial"]
+  // ---------- focus ----------
+  .landing-dashboard, .landing-nav, .app-shell-page .banner, .app-shell-page .left-sidebar
+    a:focus-visible, button:focus-visible, select:focus-visible, .button:focus-visible
+      outline: 2px solid var(--focus-ring)
+      outline-offset: 2px
+
+  // ---------- type ----------
+  .landing-dashboard
+    h2, h3
+      font-family: var(--font-display)
+      font-weight: var(--fw-semibold)
+      letter-spacing: -0.012em
+
+  .landing-eyebrow
+    letter-spacing: 0.18em
+
+  // ---------- opening: the hero is type and the head art, no box ----------
+  .landing-dashboard__intro
+    grid-template-columns: minmax(0, 1fr)
+    grid-template-rows: auto 1fr
+    min-height: 0
+    border: 0
+    border-top: 1px solid var(--c-sky-19)
+
+    &::after
+      display: none
+
+  .landing-hero__copy
+    grid-row: 1
+    justify-content: flex-start
+    padding: var(--sp-31) 0 0
+
+  .landing-hero__wordmark
+    width: min(100%, 340px)
+
+  .landing-hero__summary
+    max-width: 19em
+    color: var(--c-sky-19)
+    font-family: var(--font-display)
+    font-size: clamp(1.4rem, 2vw, 1.95rem)
+    line-height: 1.28
+    letter-spacing: -0.012em
+
+  .landing-hero__art, .landing-hero__graphic
+    position: relative
+    grid-row: 2
+    grid-column: 1
+    align-self: end
+    justify-self: start
+    height: clamp(210px, 18vw, 270px)
+    min-height: 0
+    aspect-ratio: 950 / 1000
+    margin-top: var(--sp-27)
+    // the head art looks to the right, at the community content
+    transform: scaleX(-1)
+
+  .landing-hero__art
+    &::before
+      display: none
+
+    img
+      inset: 0
+      width: 100%
+      height: 100%
+      opacity: 1
+
+  .landing-hero__graphic
+    z-index: 2
+
+  .landing-hero__graphic svg
+    display: block
+    width: 100%
+    height: 100%
+    overflow: visible
+
+  .hero-line
+    fill: none
+    stroke: var(--c-sky-19)
+    stroke-width: 4.5
+    stroke-linecap: round
+    stroke-dasharray: 1
+    opacity: 0.82
+    animation: editorial-draw var(--motion-draw) ease-out backwards
+
+  .hero-node
+    transform-box: fill-box
+    transform-origin: center
+    stroke: var(--c-white)
+    stroke-width: 5
+    animation: editorial-node var(--motion-enter) ease-out backwards
+
+    &.hero-node--a
+      fill: var(--c-sky-34b)
+
+    &.hero-node--b
+      fill: var(--c-green-32)
+
+  @for $i from 0 through 5
+    .hero-line.hero-step-#{$i}
+      animation-delay: calc(var(--motion-stagger) * #{$i * 2})
+
+    .hero-node.hero-step-#{$i}
+      animation-delay: calc(var(--motion-stagger) * #{$i * 2} + var(--motion-enter))
+
+  // ---------- panels become ruled columns ----------
+  .landing-panel
+    overflow: visible
+    border: 0
+    border-top: 1px solid var(--c-sky-19)
+    background: transparent
+
+    &::before
+      top: -1px
+      right: auto
+      width: 72px
+      height: 4px
+
+  .landing-activity, .landing-space-card, .landing-leaderboard-preview
+    padding-right: 0
+    padding-left: 0
+
+  .landing-update-card
+    min-height: 0
+    padding: var(--sp-17) 0 0
+    border: 0
+    border-top: 1px solid var(--c-gray-85)
+    background: transparent
+
+    > a, > span
+      font-family: var(--font-display)
+      font-size: var(--fs-27)
+      font-weight: var(--fw-semibold)
+      line-height: 1.35
+
+  .landing-update-grid
+    gap: var(--sp-27)
+
+  .landing-onboarding
+    border-top: 1px solid var(--c-sky-19)
+    color: var(--c-sky-19)
+
+    .landing-eyebrow
+      color: var(--c-green-32)
+
+    > p:not(.landing-eyebrow)
+      color: var(--c-sky-41)
+
+    .landing-button
+      border-color: transparent
+      background: var(--surface-button)
+      color: var(--c-white)
+
+      &:hover, &:focus
+        background: var(--surface-button-hover)
+
+    .landing-text-link
+      color: var(--c-sky-34b) !important
+
+  .landing-onboarding__icon, .landing-onboarding__network
+    display: none
+
+  .landing-onboarding__steps li
+    color: var(--c-sky-27)
+
+    span
+      background: var(--c-green-52-a16)
+      color: var(--c-green-24)
+
+  .landing-compare-card
+    border-right: 0
+    border-bottom: 0
+    border-left: 0
+    padding-right: 0
+    padding-left: 0
+
+    &:hover
+      transform: none
+
+  .landing-participate, .landing-footer, .app-shell-page .left-sidebar
+    --focus-ring: var(--c-white)
+
+  .landing-participate
+    border-radius: 0
+
+  .landing-footer
+    border-radius: 0
+
+  // ---------- the rule of each section draws in on scroll ----------
+  .landing-explore, .landing-compare, .home-new, .home-blog
+    position: relative
+    margin-top: calc(2 * var(--frame-section))
+    padding-top: var(--frame-section)
+
+    &::before, &::after
+      content: ""
+      position: absolute
+      top: 0
+      left: 0
+
+    &::before
+      right: 0
+      height: 1px
+      background: var(--c-sky-19)
+      transform-origin: left center
+
+    &::after
+      width: 9px
+      height: 9px
+      margin-top: -4px
+      border-radius: var(--radius-round)
+      background: var(--brand-green)
+
+    &.is-inview::before
+      animation: editorial-rule var(--motion-draw) ease-out backwards
+
+    &.is-inview::after
+      animation: editorial-node var(--motion-enter) ease-out backwards
+
+  .landing-explore::after, .home-new::after
+    background: var(--brand-blue)
+
+  // ---------- quotes: pull quotes under a rule, no cards ----------
+  .home-quotes
+    padding-top: var(--frame-section)
+    padding-bottom: var(--frame-gap)
+
+  .home-quotes__card
+    padding: var(--sp-23) 0 0
+    border: 0
+    border-top: var(--bw-1) solid var(--c-sky-19)
+    background: transparent
+
+  .home-quotes__text p
+    font-family: var(--font-display)
+    font-size: var(--fs-28)
+    line-height: var(--lh-3)
+
+  // ---------- numbers row: figures over a hairline ----------
+  .home-stats
+    gap: var(--sp-27)
+
+    .home-stats__item
+      padding: var(--sp-14) 0 0
+      border: 0
+      border-top: var(--bw-1) solid var(--c-gray-85)
+      background: transparent
+
+    .home-stats__value
+      font-family: var(--font-display)
+      font-weight: var(--fw-semibold)
+
+  // ---------- new items and blog teaser: ruled columns ----------
+  .home-new
+    .home-new__groups
+      gap: calc(2 * var(--frame-gap))
+
+    .home-new__group
+      padding: var(--sp-19) 0 0
+      border-right: 0
+      border-bottom: 0
+      border-left: 0
+      background: transparent
+
+    .home-new__name
+      font-family: var(--font-display)
+      font-size: var(--fs-27)
+      font-weight: var(--fw-semibold)
+
+  .home-blog
+    .home-blog__list
+      gap: calc(2 * var(--frame-gap))
+
+    .home-blog__post
+      padding: var(--sp-19) 0 0
+      border: 0
+      border-top: var(--bw-1) solid var(--c-gray-85)
+      background: transparent
+
+  // ---------- shell pages: the banner is a title over a rule, cards are ruled boxes ----------
+  .app-shell-page
+    .banner.box.gradient
+      padding-right: 0
+      padding-left: 0
+      border-bottom-color: var(--c-sky-19)
+
+      &::before
+        right: auto
+        width: 72px
+
+    .box .title, .box .subtitle
+      font-family: var(--font-display)
+
+  // ---------- desktop: hero left, community content right, both at the top ----------
+  @media (min-width: 1024px)
+    .landing-frame
+      display: grid
+      grid-template-columns: minmax(0, 5fr) minmax(0, 7fr)
+      column-gap: calc(2 * var(--frame-gap))
+
+      > *
+        grid-column: 1 / -1
+
+      > .landing-dashboard__intro
+        grid-column: 1
+        grid-row: 1
+        margin-bottom: 0
+
+      > .landing-opening
+        display: contents
+
+      // the opening has no box here, so each part gets its row: quotes under the first
+      // row (hero and updates), then the onboarding strip
+      > .home-quotes
+        grid-row: 2
+
+    // the frame sets the first child of a section to margin-top 0; this selector outranks it
+    .landing-frame > .landing-opening > .landing-activity
+      grid-column: 2
+      grid-row: 1
+      margin-top: var(--space-6)
+
+    .landing-onboarding
+      display: grid
+      grid-column: 1 / -1
+      grid-row: 3
+      grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(210px, auto)
+      grid-template-rows: auto auto 1fr
+      column-gap: calc(2 * var(--frame-gap))
+      align-items: start
+      min-height: 0
+      margin-top: var(--frame-gap)
+
+      > .landing-eyebrow, > h2, > p
+        grid-column: 1
+
+      h2
+        max-width: none
+
+      .landing-onboarding__steps
+        grid-column: 2
+        grid-row: 1 / -1
+        margin: 0
+
+      .landing-button
+        grid-column: 3
+        grid-row: 1 / span 2
+        margin-top: 0
+
+      .landing-text-link
+        grid-column: 3
+        grid-row: 3
+
+  // ---------- tablet and phone: type left, a small head art right ----------
+  @media (max-width: 1023px)
+    .landing-dashboard__intro
+      grid-template-columns: minmax(0, 1fr) auto
+      grid-template-rows: auto
+      column-gap: var(--sp-19)
+
+    .landing-hero__copy
+      padding-bottom: var(--sp-27)
+
+    .landing-hero__art, .landing-hero__graphic
+      grid-row: 1
+      grid-column: 2
+      height: clamp(150px, 30vw, 290px)
+      margin-top: 0
+
+    .landing-onboarding
+      min-height: 0
+
+  @media (max-width: 760px)
+    .landing-dashboard__intro
+      grid-template-columns: minmax(0, 1fr)
+      margin-top: var(--sp-9)
+
+    .landing-hero__copy
+      padding: var(--sp-23) 0 var(--sp-23)
+
+    .landing-hero__wordmark
+      width: 190px
+      margin-bottom: var(--sp-14)
+
+    .landing-hero__summary
+      max-width: none
+      margin-top: var(--sp-9) !important
+      padding-right: 128px
+      font-size: 1.28rem
+
+    // the head art is at the top right: the text beside it stays clear of it
+    .landing-hero__copy .landing-eyebrow
+      padding-right: 128px
+
+    .landing-bridge
+      display: none
+
+    .landing-hero__art, .landing-hero__graphic
+      position: absolute
+      top: var(--sp-23)
+      right: 0
+      bottom: auto
+      left: auto
+      height: 128px
+
+    .landing-activity
+      padding-top: var(--sp-23)
+
+// The head art and its lines move at different speeds while the page scrolls. The scroll
+// position drives the motion, so there is no duration; reduced motion turns it off.
+@supports (animation-timeline: scroll())
+  @media (prefers-reduced-motion: no-preference) and (min-width: 1024px)
+    [data-design="editorial"]
+      .landing-hero__art
+        animation: editorial-drift-far linear both
+        animation-timeline: scroll(root)
+        animation-range: 0 720px
+
+      .landing-hero__graphic
+        animation: editorial-drift-near linear both
+        animation-timeline: scroll(root)
+        animation-range: 0 720px
+
+@keyframes editorial-draw
+  from
+    stroke-dashoffset: 1
+
+@keyframes editorial-node
+  from
+    opacity: 0
+    transform: scale(0)
+
+@keyframes editorial-rule
+  from
+    transform: scaleX(0)
+
+@keyframes editorial-drift-far
+  to
+    translate: 0 26px
+
+@keyframes editorial-drift-near
+  to
+    translate: 0 -22px
