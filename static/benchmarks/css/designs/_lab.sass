@@ -90,9 +90,6 @@
     background-size: 220% 100%
     animation: lab-shift var(--motion-ambient) ease-in-out infinite alternate
 
-    &.is-offscreen, &.is-offscreen *
-      animation-play-state: paused
-
   .landing-dashboard__intro
     grid-template-columns: minmax(0, 1fr) minmax(0, 0.94fr)
     min-height: 0
@@ -285,6 +282,13 @@
       grid-row: 2
       width: auto
       height: 118px
+
+// Off screen: every endless animation of the stage stops (home-motion.js sets the class on
+// the hero, the quotes strip and the opening row). This rule is the last animation rule of
+// the direction and outranks the animation shorthands above, which reset the play state.
+[data-design="lab"] .landing-dashboard .landing-frame
+  .is-offscreen, .is-offscreen *
+    animation-play-state: paused
 
 // Reduced motion: no loop. The signals rest at the middle of the bridge.
 @media (prefers-reduced-motion: reduce)
