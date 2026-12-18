@@ -59,6 +59,105 @@ def load_news():
     return entries
 
 
+TESTIMONIALS_FILE = os.path.join(settings.BASE_DIR, 'testimonials.yaml')
+TESTIMONIAL_PHOTO_DIR = 'benchmarks/img/testimonials'
+TESTIMONIAL_QUOTE_LIMIT = 280
+
+
+def _testimonial_text(item, field, required):
+    """The stripped string of ``field``; None when absent. Raises ValueError with a reason."""
+    value = item.get(field)
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if required:
+            raise ValueError(f"missing {field}")
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{field} is not text")
+    return " ".join(value.split())
+
+
+def _testimonial(item):
+    """One valid homepage quote from a ``testimonials.yaml`` entry; ValueError names the reason.
+
+    Problems with the optional ``photo`` and ``link`` drop that field and are returned as
+    warnings; the entry itself stays.
+    """
+    from urllib.parse import urlparse
+    from benchmarks.public_names import initials, public_display_name
+
+    if not isinstance(item, dict):
+        raise ValueError("not a mapping")
+    if item.get('consent') is not True and str(item.get('consent')).strip().lower() != 'yes':
+        raise ValueError("no consent: yes")
+    name = public_display_name(_testimonial_text(item, 'name', required=True))
+    if not name:
+        raise ValueError("name may not be shown")
+    institution = _testimonial_text(item, 'institution', required=True)
+    quote = _testimonial_text(item, 'quote', required=True)
+    if len(quote) > TESTIMONIAL_QUOTE_LIMIT:
+        raise ValueError(f"quote longer than {TESTIMONIAL_QUOTE_LIMIT} characters")
+    role = _testimonial_text(item, 'role', required=False)
+
+    problems = []
+    photo = _testimonial_text(item, 'photo', required=False)
+    if photo:
+        if '/' in photo or '\\' in photo or photo.startswith('.'):
+            problems.append("photo is not a plain file name")
+            photo = None
+        elif not os.path.isfile(os.path.join(
+                settings.BASE_DIR, 'static', TESTIMONIAL_PHOTO_DIR, photo)):
+            problems.append("photo file not found")
+            photo = None
+        else:
+            photo = f"{TESTIMONIAL_PHOTO_DIR}/{photo}"
+    link = _testimonial_text(item, 'link', required=False)
+    if link:
+        parsed = urlparse(link)
+        if parsed.scheme.lower() not in ('http', 'https') or not parsed.netloc:
+            problems.append("link is not an http or https address")
+            link = None
+
+    entry = {
+        'quote': quote, 'name': name, 'institution': institution, 'role': role,
+        'photo': photo, 'link': link, 'initials': initials(name),
+    }
+    return entry, problems
+
+
+def load_testimonials():
+    """Load the homepage quotes from ``testimonials.yaml``, in file order.
+
+    Each returned entry is a dict with ``quote``, ``name`` (passed through
+    ``public_display_name``), ``institution``, ``initials``, and ``role``, ``photo`` (a static
+    path) and ``link`` (http or https), each None when absent. An invalid entry is skipped with
+    a warning that names its index and the reason, never its content. Returns an empty list if
+    the file is missing or invalid.
+    """
+    if not os.path.exists(TESTIMONIALS_FILE):
+        return []
+    try:
+        with open(TESTIMONIALS_FILE, encoding='utf-8') as f:
+            raw = yaml.safe_load(f) or []
+    except (yaml.YAMLError, OSError, UnicodeDecodeError) as exc:
+        logger.warning("Could not load testimonials.yaml: %s", type(exc).__name__)
+        return []
+    if not isinstance(raw, list):
+        logger.warning("Could not load testimonials.yaml: the top level is not a list")
+        return []
+
+    entries = []
+    for index, item in enumerate(raw):
+        try:
+            entry, problems = _testimonial(item)
+        except ValueError as exc:
+            logger.warning("Skipped testimonials.yaml entry %d: %s", index, exc)
+            continue
+        for problem in problems:
+            logger.warning("testimonials.yaml entry %d: %s", index, problem)
+        entries.append(entry)
+    return entries
+
+
 def cache_page_for_public_only(timeout: int):
     """
     Cache decorator that only caches public leaderboard requests.

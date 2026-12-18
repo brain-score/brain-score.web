@@ -1,0 +1,29 @@
+# Homepage "Who's using Brain-Score" quotes. The section stays hidden while this list is empty.
+#
+# Add an entry only after the person has agreed in writing that Brain-Score may show their
+# quote, name, institution and photo on the homepage. Record that agreement with
+# `consent: yes`; an entry without it is skipped.
+#
+# Fields of one entry:
+#   name         required. The person's name as they want it shown.
+#   institution  required. University, institute or company.
+#   quote        required. One sentence, at most 280 characters; a longer quote is skipped.
+#   role         optional. For example "PhD student" or "Principal investigator".
+#   photo        optional. A file name (no folder) in static/benchmarks/img/testimonials/.
+#                Square, 160x160 pixels, webp or jpg, under 40 kB. Without a photo, or when
+#                the file is missing, the homepage shows the person's initials.
+#   link         optional. An http or https address, for example the person's lab page.
+#   consent      required: yes.
+#
+# 1 to 3 entries show as a static row; 4 or more rotate (4 to 6 is best). The homepage cache
+# keeps the old list for up to 15 minutes after a deploy.
+#
+# Example (remove the leading "# " to use it):
+# - name: Sample Researcher
+#   institution: Example University
+#   role: Postdoctoral fellow
+#   quote: Brain-Score lets my lab compare a new model against many brain measurements in one step.
+#   photo: sample-researcher.webp
+#   link: https://example.org/lab
+#   consent: yes
+[]
