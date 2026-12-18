@@ -15,23 +15,17 @@ class TestSpeciesFilterFlag(SimpleTestCase):
 
 
 class TestChampionViewFlags(SimpleTestCase):
-    """The champion mark needs to know whether the grid ranks the public leaderboard."""
+    """The champion mark is hidden in the profile view; the page tells the grid which view it is."""
 
     def render(self, context):
         return render_to_string('benchmarks/leaderboard/ag-grid-leaderboard-content.html',
                                 {'domain': 'vision', **context})
 
-    def test_public_leaderboard_flags(self):
-        html = self.render({'is_profile_view': False, 'include_public': True})
-        self.assertIn('is_profile_view: false,', html)
-        self.assertIn('include_public: true', html)
+    def test_public_leaderboard_flag(self):
+        self.assertIn('is_profile_view: false\n', self.render({'is_profile_view': False}))
 
-    def test_profile_view_without_public_models_flags(self):
-        html = self.render({'is_profile_view': True, 'include_public': False})
-        self.assertIn('is_profile_view: true,', html)
-        self.assertIn('include_public: false', html)
+    def test_profile_view_flag(self):
+        self.assertIn('is_profile_view: true\n', self.render({'is_profile_view': True}))
 
-    def test_missing_flags_render_as_false(self):
-        html = self.render({})
-        self.assertIn('is_profile_view: false,', html)
-        self.assertIn('include_public: false', html)
+    def test_missing_flag_renders_as_false(self):
+        self.assertIn('is_profile_view: false\n', self.render({}))

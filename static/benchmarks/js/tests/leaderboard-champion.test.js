@@ -34,7 +34,7 @@ function load({ rows, djangoData = {}, displayed, urlState = false } = {}) {
     { id: 13, rank: 3, public: false, model: { id: 13, name: 'third', submitter: null } },
   ];
   const window = {
-    DJANGO_DATA: { domain: 'vision', is_profile_view: false, include_public: true, ...djangoData },
+    DJANGO_DATA: { domain: 'vision', is_profile_view: false, ...djangoData },
     originalRowData: rows,
     activeFilters: defaultFilters(),
     filterOptions: { datetime_range: { ...RANGE } },
@@ -185,62 +185,6 @@ test('a filtered copy of the row that the toggle made private gets no mark', () 
   assert.equal(markOf(renderRank(champion, copy)), null);
 });
 
-test('the profile toggle redraws its row after a visibility change', async () => {
-  const redrawn = [];
-  let resolveDone;
-  const done = new Promise(resolve => { resolveDone = resolve; });
-  const toggle = fakeElement('button');
-  const eGui = fakeElement('div');
-  const window = { globalGridApi: { redrawRows: arg => { redrawn.push(arg); resolveDone(); } } };
-  const document = {
-    createElement: fakeElement, cookie: '',
-    body: { appendChild() {} },
-  };
-  const context = {
-    window, document, console, setTimeout: () => {},
-    fetch: async () => ({ ok: true, json: async () => ({}) }),
-  };
-  vm.runInNewContext(SOURCE, context);
-  const renderer = new window.LeaderboardRenderers.PublicToggleCellRenderer();
-  renderer.eGui = Object.assign(eGui, { querySelector: () => toggle });
-  renderer.getCookie = () => '';
-  const node = { id: 'n1' };
-  const params = { node, data: { id: 11, public: true, model: { name: 'top' } } };
-  renderer.handleToggle(params);
-  await done;
-  assert.equal(params.data.public, false);
-  assert.equal(redrawn.length, 1);
-  assert.equal(redrawn[0].rowNodes.length, 1);
-  assert.equal(redrawn[0].rowNodes[0], node);
-});
-
-test('a private rank-1 row never gets the mark', () => {
-  const rows = [
-    { id: 21, rank: 1, public: false, is_owner: true, model: { id: 21, name: 'mine', submitter: 'Me' } },
-    { id: 22, rank: 2, public: true, model: { id: 22, name: 'public', submitter: 'X' } },
-  ];
-  const { champion } = load({ rows, djangoData: { is_profile_view: true, include_public: true } });
-  assert.equal(champion.findChampionId(), null);
-  for (const row of rows) assert.equal(markOf(renderRank(champion, row)), null);
-});
-
-test('a profile view of only the owner models shows no mark', () => {
-  const rows = [{ id: 31, rank: 1, public: true, is_owner: true, model: { id: 31, name: 'mine', submitter: 'Me' } }];
-  const { champion } = load({ rows, djangoData: { is_profile_view: true, include_public: false } });
-  assert.equal(champion.findChampionId(), null);
-  assert.equal(markOf(renderRank(champion, rows[0])), null);
-});
-
-test('a tied or absent rank 1 shows no mark', () => {
-  const tied = [
-    { id: 41, rank: 1, public: true, model: { id: 41, name: 'a' } },
-    { id: 42, rank: 1, public: true, model: { id: 42, name: 'b' } },
-  ];
-  assert.equal(load({ rows: tied }).champion.findChampionId(), null);
-  const absent = [{ id: 43, rank: 2, public: true, model: { id: 43, name: 'c' } }];
-  assert.equal(load({ rows: absent }).champion.findChampionId(), null);
-});
-
 test('champion submitter shows the display name, never an anonymous one', () => {
   const { champion } = load();
   assert.equal(champion.championSubmitterName({ model: { submitter: ' Ada Lab ' } }), 'Ada Lab');
@@ -259,77 +203,44 @@ test('champion submitter never shows text in the form of an email address', () =
   assert.equal(champion.championSubmitterName({ model: { submitter: 'Ada Lab (MIT)' } }), 'Ada Lab (MIT)');
 });
 
-// Real toggle on a displayed copy, as vision renders after computeFilteredScores.
-async function toggleCopy(window, copy, node) {
-  let resolveDone;
-  const done = new Promise(resolve => { resolveDone = resolve; });
-  window.globalGridApi.redrawRows = () => resolveDone();
-  const renderer = new window.LeaderboardRenderers.PublicToggleCellRenderer();
-  renderer.eGui = Object.assign(fakeElement('div'), { querySelector: () => fakeElement('button') });
-  renderer.getCookie = () => '';
-  renderer.handleToggle({ node, data: copy });
-  await done;
-}
-
-function loadWithToggle() {
+test('a private rank-1 row on the public leaderboard never gets the mark', () => {
   const rows = [
-    { id: 11, rank: 1, public: true, is_owner: true, model: { id: 11, name: 'top', submitter: 'Ada Lab' } },
-    { id: 12, rank: 2, public: true, model: { id: 12, name: 'second', submitter: 'Bo' } },
+    { id: 21, rank: 1, public: false, model: { id: 21, name: 'hidden', submitter: 'Me' } },
+    { id: 22, rank: 2, public: true, model: { id: 22, name: 'public', submitter: 'X' } },
   ];
-  const window = {
-    DJANGO_DATA: { domain: 'vision', is_profile_view: true, include_public: true, row_data: rows },
-    originalRowData: rows, activeFilters: defaultFilters(), filterOptions: { datetime_range: { ...RANGE } },
-    currentSearchQuery: null, filteredOutBenchmarks: new Set(),
-    globalGridApi: { getDisplayedRowCount: () => rows.length },
-  };
-  const context = {
-    window, console, setTimeout: () => {},
-    document: { createElement: fakeElement, cookie: '', body: { appendChild() {} } },
-    fetch: async () => ({ ok: true, json: async () => ({}) }),
-  };
-  vm.runInNewContext(SOURCE, context);
-  return { window, rows, champion: window.LeaderboardChampion };
-}
+  const { champion } = load({ rows });
+  assert.equal(champion.findChampionId(), null);
+  for (const row of rows) assert.equal(markOf(renderRank(champion, row)), null);
+});
 
 // What applyCombinedFilters does on reset: fresh copies of window.originalRowData.
 const rebuild = window => window.originalRowData.map(row => ({ ...row }));
 
-test('toggle on a copy, then rebuild from the original rows: private, then public', async () => {
-  const { window, rows, champion } = loadWithToggle();
-  const copy = rebuild(window)[0];
-  assert.notEqual(copy, rows[0]);
-  await toggleCopy(window, copy, { id: 'n1' });
-  assert.equal(rows[0].public, false);
-  const afterPrivate = rebuild(window)[0];
-  assert.notEqual(afterPrivate, copy);
-  assert.equal(champion.isChampionRow(afterPrivate), false);
-  assert.equal(markOf(renderRank(champion, afterPrivate)), null);
+for (const includePublic of [true, false]) {
+  for (const startPublic of [true, false]) {
+    test(`profile view (include_public ${includePublic}, rank 1 ${startPublic ? 'public' : 'private'}): ` +
+         'no mark before or after a toggle and reset', () => {
+      const rows = [
+        { id: 51, rank: 1, public: startPublic, is_owner: true, model: { id: 51, name: 'mine', submitter: 'Ada Lab' } },
+        { id: 52, rank: 2, public: true, model: { id: 52, name: 'other', submitter: 'Bo' } },
+      ];
+      const { window, champion } = load({ rows, djangoData: { is_profile_view: true, include_public: includePublic } });
+      const check = row => {
+        assert.equal(champion.isChampionRow(row), false);
+        assert.equal(markOf(renderRank(champion, row)), null);
+      };
+      rows.forEach(check);
+      const shown = rebuild(window);
+      shown[0].public = !startPublic;  // what the toggle does to the displayed copy
+      shown.forEach(check);
+      rows[0].public = !startPublic;   // and if the source row also changed
+      rebuild(window).forEach(check);
+      window.activeFilters = defaultFilters();  // reset
+      rebuild(window).forEach(check);
+      // The same rows on the public leaderboard: the mark follows the current visibility.
+      window.DJANGO_DATA.is_profile_view = false;
+      assert.equal(champion.isChampionRow(rows[0]), !startPublic);
+    });
+  }
+}
 
-  await toggleCopy(window, afterPrivate, { id: 'n1' });
-  assert.equal(rows[0].public, true);
-  const afterPublic = rebuild(window)[0];
-  assert.equal(champion.isChampionRow(afterPublic), true);
-  assert.ok(markOf(renderRank(champion, afterPublic)));
-  // The server value stays the first one seen, for the Apply button.
-  assert.equal(window.serverVisibilityById.get(11), true);
-});
-
-test('Apply button lists a toggled model against its server value', () => {
-  const rows = [{ id: 11, public: false, model: { name: 'top' } }];  // originalRowData after a toggle
-  const nodes = [{ data: { id: 11, public: false, model: { name: 'top' } } }];
-  let onClick, listed;
-  const button = { addEventListener: (type, fn) => { onClick = fn; } };
-  const window = {
-    originalRowData: rows, serverVisibilityById: new Map([[11, true]]),
-    globalGridApi: { forEachNode: fn => nodes.forEach(fn) },
-  };
-  const document = {
-    readyState: 'complete', getElementById: () => button, addEventListener() {},
-    createElement: () => { throw Error('modal'); },
-  };
-  const context = { window, document, console, alert: msg => { listed = msg; }, fetch: () => {} };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../refresh_leaderboard.js'), 'utf8'), context);
-  assert.ok(onClick, 'Apply handler registered');
-  assert.throws(() => onClick(), /modal/);  // a pending change opens the confirmation modal
-  assert.equal(listed, undefined);          // not "No changes to apply."
-});

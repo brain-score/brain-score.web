@@ -25,11 +25,7 @@
         const current = node.data;
         const original = originalById.get(current.id);
         if (!original) return;
-        // A toggle also updates originalRowData; the server value is kept per changed model.
-        const serverPublic = window.serverVisibilityById;
-        const origPublic = serverPublic && serverPublic.has(current.id)
-          ? serverPublic.get(current.id)
-          : (original.public === true || original.public === 'true' || original.public === 1 || original.public === '1');
+        const origPublic = original.public === true || original.public === 'true' || original.public === 1 || original.public === '1';
         const currPublic = current.public === true || current.public === 'true' || current.public === 1 || current.public === '1';
         if (origPublic !== currPublic) {
           pending.push({ name: current?.model?.name || `ID ${current.id}` , to: currPublic ? 'public' : 'private' });

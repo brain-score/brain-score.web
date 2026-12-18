@@ -68,9 +68,8 @@ PublicToggleCellRenderer.prototype.handleToggle = function(params) {
     return response.json();
   })
   .then(data => {
-    // Update the row data, and the retained source rows that filters rebuild from
+    // Update the row data
     params.data.public = newPublicStatus;
-    recordVisibilityChange(modelId, newPublicStatus);
 
     // Update the UI
     const toggleButton = this.eGui.querySelector('.toggle-switch');
@@ -78,9 +77,9 @@ PublicToggleCellRenderer.prototype.handleToggle = function(params) {
       toggleButton.setAttribute('aria-pressed', newPublicStatus ? 'true' : 'false');
       toggleButton.title = newPublicStatus ? 'Make private' : 'Make public';
 
-      // Redraw the row: rank mark and row class depend on its visibility
+      // Trigger AG-Grid refresh
       if (window.globalGridApi) {
-        window.globalGridApi.redrawRows({ rowNodes: [params.node] });
+        window.globalGridApi.refreshCells({ rowNodes: [params.node] });
       }
     }
 
@@ -110,24 +109,6 @@ PublicToggleCellRenderer.prototype.handleToggle = function(params) {
     alert('Failed to update model visibility. Please try again.');
   });
 };
-// Filters and reset rebuild the grid from window.originalRowData (the same array as
-// DJANGO_DATA.row_data), so a toggle must reach those rows too. The first server value of
-// each changed model is kept in window.serverVisibilityById for the Apply button.
-function recordVisibilityChange(modelId, isPublic) {
-  if (!window.serverVisibilityById) window.serverVisibilityById = new Map();
-  const sources = new Set([window.originalRowData, window.DJANGO_DATA && window.DJANGO_DATA.row_data]);
-  sources.forEach(rows => {
-    if (!Array.isArray(rows)) return;
-    rows.forEach(row => {
-      if (!row || row.id !== modelId) return;
-      if (!window.serverVisibilityById.has(modelId)) {
-        window.serverVisibilityById.set(modelId, isLeaderboardRowPublic(row));
-      }
-      row.public = isPublic;
-    });
-  });
-}
-
 PublicToggleCellRenderer.prototype.getCookie = function(name) {
   let cookieValue = null;
   if (document.cookie && document.cookie !== '') {
@@ -151,7 +132,8 @@ window.LeaderboardRenderers = {
 // =====================================
 // CHAMPION (#1) MARK
 // =====================================
-// The mark means "current #1 overall": the one public row whose server-side rank is 1.
+// The mark means "#1 on the public leaderboard": the one public row whose server-side rank
+// is 1. The profile view, where owners change visibility, never shows it.
 // It shows only while nothing narrows or re-dates the ranking (model filters, search,
 // benchmark selection, wayback date). Rank is never recomputed on the client, so with
 // such a filter active the mark is absent rather than moved to another row.
@@ -162,12 +144,9 @@ function isLeaderboardRowPublic(row) {
 }
 
 // Id of the unique public rank-1 row in the unfiltered data, or null (absent or tied).
-// Only the rank-1 lookup is cached; visibility is read on every call because the profile
-// toggle changes `public` in place.
+// Only the rank-1 lookup is cached; visibility is read on every call.
 function findChampionId() {
   const data = window.DJANGO_DATA || {};
-  // A profile view without public models ranks only the owner's models: no public #1 there.
-  if (data.is_profile_view && !data.include_public) return null;
   const rows = window.originalRowData || data.row_data || [];
   if (findChampionId.rows !== rows) {
     findChampionId.rows = rows;
@@ -218,6 +197,8 @@ function isRankingFiltered() {
 }
 
 function isChampionRow(row) {
+  // The profile view never shows the mark, in any state.
+  if ((window.DJANGO_DATA || {}).is_profile_view) return false;
   // The rendered row can be a filtered copy: check its own visibility too.
   if (!row || row.rank !== 1 || !isLeaderboardRowPublic(row)) return false;
   const championId = findChampionId();
