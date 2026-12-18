@@ -166,6 +166,8 @@
 
   // ---------- type ----------
   --font-sans: "Open Sans", sans-serif
+  // headings and the hero statement; a direction may name another installed family
+  --font-display: var(--font-sans)
   --fw-semibold: 600
   --fw-bold: 700
   --fw-heavy: 800
@@ -301,12 +303,34 @@
   --surface-shell-gradient-after: radial-gradient(circle, var(--c-sky-57-a12), transparent 68%)
   --surface-shell-left-sidebar: linear-gradient(180deg, var(--c-teal-11b) 0%, var(--c-teal-15) 58%, var(--c-teal-19b) 100%)
 
+  // ---------- shell parts: what a direction changes on the application shell ----------
+  --shell-banner-surface: var(--c-white-a94)
+  --shell-banner-border: var(--c-gray-89)
+  --shell-banner-shadow: var(--shadow-4)
+  --shell-banner-title: var(--c-sky-19)
+  --shell-banner-text: var(--c-sky-41)
+  --shell-card-surface: var(--c-white-a96)
+  --shell-card-border: var(--c-gray-89)
+  --shell-card-shadow: var(--shadow-3)
+  --shell-card-filter: none
+
+  // ---------- focus: the ring that a direction draws around a focused link or control ----------
+  --focus-ring: var(--c-green-32)
+
   // ---------- motion: transition durations, shortest first ----------
   --motion-1: 120ms
   --motion-2: 140ms
   --motion-3: 150ms
   --motion-4: 160ms
   --motion-5: 180ms
+  // graphic motion: an element that enters, a line that draws, one stagger step, a signal
+  // that travels, a slow ambient loop, a number that counts up (0ms: no count)
+  --motion-enter: 700ms
+  --motion-draw: 1600ms
+  --motion-stagger: 90ms
+  --motion-pulse: 4200ms
+  --motion-ambient: 28s
+  --motion-count: 0ms
 
 // Reduced motion: every duration is zero. The selector outranks a direction block.
 @media (prefers-reduced-motion: reduce)
@@ -316,3 +340,9 @@
     --motion-3: 0ms
     --motion-4: 0ms
     --motion-5: 0ms
+    --motion-enter: 0ms
+    --motion-draw: 0ms
+    --motion-stagger: 0ms
+    --motion-pulse: 0ms
+    --motion-ambient: 0ms
+    --motion-count: 0ms

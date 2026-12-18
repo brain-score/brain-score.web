@@ -42,10 +42,11 @@
     overflow: hidden
     margin: var(--sp-16) 0 var(--sp-27)
     padding: var(--sp-30) var(--sp-32)
-    border: 1px solid var(--c-gray-89)
+    border: 1px solid var(--shell-banner-border)
     border-radius: var(--radius-8)
-    background: var(--c-white-a94)
-    box-shadow: var(--shadow-4)
+    background: var(--shell-banner-surface)
+    box-shadow: var(--shell-banner-shadow)
+    backdrop-filter: var(--shell-card-filter)
 
     &::before
       content: ''
@@ -72,7 +73,8 @@
       position: relative
       z-index: 1
       margin: 0
-      color: var(--c-sky-19)
+      color: var(--shell-banner-title)
+      font-family: var(--font-display)
       line-height: 1.15
       letter-spacing: -0.025em
 
@@ -85,7 +87,7 @@
       z-index: 1
       max-width: 850px
       margin-top: var(--sp-9)
-      color: var(--c-sky-41)
+      color: var(--shell-banner-text)
       font-size: var(--fs-25)
       line-height: 1.6
 
@@ -96,10 +98,11 @@
     background: var(--brand-green)
 
   .box:not(.banner)
-    border: 1px solid var(--c-gray-89)
+    border: 1px solid var(--shell-card-border)
     border-radius: var(--radius-8)
-    background-color: var(--c-white-a96)
-    box-shadow: var(--shadow-3)
+    background-color: var(--shell-card-surface)
+    box-shadow: var(--shell-card-shadow)
+    backdrop-filter: var(--shell-card-filter)
 
   .title, .subtitle
     color: var(--c-sky-21)
