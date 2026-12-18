@@ -88,9 +88,17 @@ function drawerSetup(phone) {
         }
     };
     let observer = null;
+    // one media query list, as in a browser: its matches follows the width and its change
+    // listeners run when the width crosses 768 px
+    const media = {matches: phone, listeners: [], addEventListener(type, fn) { if (type === 'change') this.listeners.push(fn); }};
     const win = Object.assign(fakeWindow(phone), {
+        matchMedia(query) { assert.equal(query, '(max-width: 768px)'); return media; },
         MutationObserver: function (fn) { observer = fn; this.observe = () => {}; }
     });
+    function resize(toPhone) {
+        media.matches = toPhone;
+        media.listeners.forEach(fn => fn({matches: toPhone}));
+    }
     const close = {listeners: {}, addEventListener(t, fn) { this.listeners[t] = fn; }, focus() { doc.activeElement = close; }};
     const panel = {
         classList: classList(['hidden']),
@@ -101,11 +109,12 @@ function drawerSetup(phone) {
     const button = {
         attributes: {},
         setAttribute(k, v) { this.attributes[k] = v; },
+        removeAttribute(k) { delete this.attributes[k]; },
         focus() { doc.activeElement = button; },
         click() { panel.classList.toggle('hidden'); observer(); }
     };
     const drawer = mobile.setupFilterDrawer(doc, win);
-    return {doc, panel, button, close, drawer};
+    return {doc, panel, button, close, drawer, resize};
 }
 
 test('filter drawer: opening on a phone moves focus to its close button', () => {
@@ -136,4 +145,43 @@ test('filter drawer: nothing changes on a wide screen', () => {
     assert.equal(doc.activeElement, null);
     assert.equal(doc.key('Escape').prevented, false);
     assert.equal(doc.documentElement.classList.contains('filters-drawer-open'), false);
+});
+
+test('filter drawer: an open desktop panel that becomes phone width turns into the drawer', () => {
+    const {doc, button, close, drawer, resize} = drawerSetup(false);
+    button.click();
+    assert.equal(button.attributes['aria-expanded'], undefined);
+    resize(true);
+    assert.equal(drawer.isOpen(), true);
+    assert.equal(doc.activeElement, close);
+    assert.equal(button.attributes['aria-expanded'], 'true');
+    assert.equal(doc.documentElement.classList.contains('filters-drawer-open'), true);
+    assert.equal(doc.key('Escape').prevented, true);
+    assert.equal(doc.documentElement.classList.contains('filters-drawer-open'), false);
+});
+
+test('filter drawer: an open drawer that becomes desktop width drops the scroll lock', () => {
+    const {doc, button, close, drawer, resize} = drawerSetup(true);
+    button.click();
+    assert.equal(doc.documentElement.classList.contains('filters-drawer-open'), true);
+    resize(false);
+    assert.equal(drawer.isOpen(), false);
+    assert.equal(doc.documentElement.classList.contains('filters-drawer-open'), false);
+    assert.equal(button.attributes['aria-expanded'], undefined);
+    // the close button is not shown on a wide screen: focus goes to the filter button
+    assert.equal(doc.activeElement, button);
+    assert.equal(doc.key('Escape').prevented, false);
+    // back to phone width with the panel still open: the drawer again
+    resize(true);
+    assert.equal(doc.documentElement.classList.contains('filters-drawer-open'), true);
+    assert.equal(doc.activeElement, close);
+});
+
+test('filter drawer: a closed panel stays closed across the boundary', () => {
+    const {doc, button, resize} = drawerSetup(true);
+    assert.equal(button.attributes['aria-expanded'], 'false');
+    resize(false);
+    resize(true);
+    assert.equal(doc.documentElement.classList.contains('filters-drawer-open'), false);
+    assert.equal(doc.activeElement, null);
 });

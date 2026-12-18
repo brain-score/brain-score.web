@@ -52,21 +52,32 @@
         function isOpen() { return isPhone(win) && !panel.classList.contains('hidden'); }
         function toggle() { var b = button(); if (b) b.click(); }
 
+        // Runs when the panel class changes and when the width crosses the phone boundary
+        // (rotation, resize). An open panel that becomes a drawer gets focus and the scroll
+        // lock; a drawer that becomes the inline desktop panel loses the scroll lock, and
+        // focus on its close button (not shown on a wide screen) goes to the filter button.
         function sync() {
+            var phone = isPhone(win);
             var open = isOpen();
+            var b = button();
+            if (b) {
+                if (phone) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+                else if (b.removeAttribute) b.removeAttribute('aria-expanded');
+            }
             if (open === wasOpen) return;
             wasOpen = open;
             doc.documentElement.classList.toggle('filters-drawer-open', open);
-            var b = button();
-            if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
             if (open) (closeButton || panel).focus();
-            else if (b) b.focus();
+            else if (b && (phone || (closeButton && doc.activeElement === closeButton))) b.focus();
         }
 
-        if (isPhone(win) && button()) button().setAttribute('aria-expanded', 'false');
+        sync();
         if (win.MutationObserver) {
             new win.MutationObserver(sync).observe(panel, {attributes: true, attributeFilter: ['class']});
         }
+        var media = win.matchMedia ? win.matchMedia(PHONE_QUERY) : null;
+        if (media && media.addEventListener) media.addEventListener('change', sync);
+        else if (media && media.addListener) media.addListener(sync);
         if (closeButton) closeButton.addEventListener('click', toggle);
         doc.addEventListener('keydown', function (event) {
             if (!isOpen()) return;
