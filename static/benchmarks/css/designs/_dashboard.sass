@@ -1,0 +1,68 @@
+// Direction "dashboard": the homepage of PR 582, data first, compact opening. It is active
+// only on an explicit ?design=dashboard with the switch on; the default look (data-design
+// "default", production) takes nothing from this file. Its colours, type and spacing are
+// the :root values of _design_tokens.sass; this file holds only what the direction adds: the compact opening on a phone (issue 599) and the
+// motion (numbers count up once, map points settle into place).
+//
+// A direction <name> is three parts: designs/_<name>.sass (token overrides and layout under
+// [data-design="<name>"], imported in main.sass after "app-shell"), an optional hero graphic
+// templates/benchmarks/home/hero/_<name>.html (included by home/_home_hero.html), and the name in DESIGNS
+// (benchmarks/context_processors.py). A direction never overrides a --brand-* token and
+// never changes a content partial or landing_context().
+
+// Part 1 of 2: tokens.
+[data-design="dashboard"]
+  --motion-count: 1100ms
+
+// Part 2 of 2: layout and motion.
+[data-design="dashboard"]
+  // map points settle into place when the map enters the window
+  .landing-space.is-inview .landing-space__point
+    transform-box: fill-box
+    transform-origin: center
+    animation: dashboard-settle var(--motion-enter) cubic-bezier(0.2, 0.8, 0.2, 1) backwards
+
+    @for $i from 1 through 8
+      &:nth-child(8n + #{$i})
+        animation-delay: calc(var(--motion-stagger) * #{$i - 1})
+
+  // the opening on a phone: the first community content stays in the first screen
+  @media (max-width: 760px)
+    .landing-dashboard__intro
+      min-height: 0
+
+    .landing-hero__copy
+      padding: var(--sp-27) 7% var(--sp-27)
+
+    .landing-hero__wordmark
+      width: 210px
+      margin-bottom: var(--sp-14)
+
+    .landing-hero__summary
+      margin-top: var(--sp-11) !important
+      font-size: var(--fs-24)
+      line-height: 1.6
+
+    .landing-bridge
+      margin-top: var(--sp-20)
+
+    .landing-hero__art
+      left: auto
+      width: 44%
+      height: 100%
+      min-height: 0
+      opacity: 0.5
+      mask-image: linear-gradient(90deg, transparent, black 70%)
+
+      &::before
+        display: none
+
+      img
+        right: -34%
+        bottom: -10%
+        height: 96%
+
+@keyframes dashboard-settle
+  from
+    opacity: 0
+    transform: translate(10px, 14px) scale(0.4)

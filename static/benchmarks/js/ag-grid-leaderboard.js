@@ -46,11 +46,17 @@ ModelCellRenderer.prototype.init = function(params) {
 
   this.eGui.appendChild(nameRow);
 
-  // add submitter
-  if (params.value.submitter) {
+  // add submitter; the champion row shows it prominently (named submitters only).
+  // Text with the form of an email address is never written, in any row.
+  const champion = window.LeaderboardChampion;
+  const isChampion = !!champion && champion.isChampionRow(params.data);
+  const name = !champion ? null
+    : isChampion ? champion.championSubmitterName(params.data)
+    : champion.ordinarySubmitterName(params.data);
+  if (name) {
     const contributor = document.createElement('div');
-    contributor.className = 'model-submitter';
-    contributor.textContent = params.value.submitter;
+    contributor.className = isChampion ? 'model-submitter champion-submitter' : 'model-submitter';
+    contributor.textContent = name;
     this.eGui.appendChild(contributor);
   }
 };
@@ -391,6 +397,8 @@ function initializeGrid(rowData, columnDefs, benchmarkGroups) {
       rankColumn = columnDefs.splice(rankColumnIndex, 1)[0];
     }
     
+    rankColumn.cellRenderer = 'rankCellRenderer';
+
     // Insert pinned columns at the beginning in correct order: Rank, Model, Status, Filtered Score
     columnDefs.unshift(filteredScoreColumn);
     columnDefs.unshift(groupStatusColumn);
@@ -410,6 +418,7 @@ function initializeGrid(rowData, columnDefs, benchmarkGroups) {
     components: {
       // Core cell renderers
       modelCellRenderer: ModelCellRenderer,
+      rankCellRenderer: window.LeaderboardChampion?.RankCellRenderer,
       scoreCellRenderer: ScoreCellRenderer,
 
       // Group status functionality
@@ -423,6 +432,13 @@ function initializeGrid(rowData, columnDefs, benchmarkGroups) {
       leafComponent: window.LeaderboardHeaderComponents?.LeafHeaderComponent,
     },
     suppressFieldDotNotation: true,
+
+    // Current #1 overall: subtle row highlight, shown under the same rule as the rank mark
+    getRowClass: params => (
+      window.LeaderboardChampion?.isChampionRow(params.data) ? 'champion-row' : undefined
+    ),
+    // Search filters without new row data; redraw so the mark follows the filter state
+    onFilterChanged: params => params.api.redrawRows(),
 
     // External filter for logical search
     isExternalFilterPresent: () => {
@@ -462,6 +478,8 @@ function initializeGrid(rowData, columnDefs, benchmarkGroups) {
           { colId: `average_${(window.DJANGO_DATA && window.DJANGO_DATA.domain) || 'vision'}_v0`, hide: false, sort: 'desc' }
         ]
       });
+      // On a phone: narrow pinned rank and model columns (leaderboard/core/mobile-layout.js)
+      window.LeaderboardMobile?.applyPhoneColumns(params.api, window);
 
             // Auto-expand columns for benchmarks linked from a news headline (?new=<slug>)
       if (typeof window.LeaderboardHeaderComponents?.expandNewBenchmarkColumns === 'function') {
@@ -573,6 +591,7 @@ function setInitialColumnState() {
   window.globalGridApi.applyColumnState({
     state: initialColumnState
   });
+  window.LeaderboardMobile?.applyPhoneColumns(window.globalGridApi, window);
 }
 
 // Filters, hierarchy, URL state, citation export and header helpers are owned by the

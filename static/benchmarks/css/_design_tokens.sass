@@ -1,0 +1,391 @@
+// Design tokens: the colours, fonts, type steps, spacing steps, radii, shadows and motion
+// durations of the homepage (dashboard part of landing_page.sass) and of the app shell
+// (app-shell.sass). Those files name a token; they hold no literal value of these kinds.
+// Sizes of single elements (widths, heights, decorative offsets) stay in the component
+// rules. The page frame (_frame.sass) owns width, gutters, gaps and the heading scale.
+//
+// A design direction is one block of overrides scoped by [data-design="<name>"] (the
+// <html> element carries it; benchmarks.context_processors.site_design) plus an optional
+// layout file: see designs/_dashboard.sass. The default look (PR 582) is the :root values
+// below; the page then carries the value "default", which no direction block matches. A direction never overrides a --brand-* token.
+
+:root
+  // ---------- brand: fixed values ----------
+  --brand-blue: #47B7DE
+  --brand-green: #45C676
+  --champion-gold: #{$champion_gold}
+  --champion-ink: #{$champion_ink}
+  --champion-gold-a14: #{rgba($champion_gold, 0.14)}
+
+  // ---------- palette: --c-<hue family>-<lightness %>[-a<alpha %>] ----------
+  --c-ink-gray4: #{$brainscore_gray4}
+  --c-sky-link: #{$brainscore_sky}
+  --c-white: white
+  --c-white-a07: rgba(255,255,255,0.07)
+  --c-white-a08: rgba(255,255,255,0.08)
+  --c-white-a10: rgba(255,255,255,0.1)
+  --c-white-a12: rgba(255,255,255,0.12)
+  --c-white-a15: rgba(255,255,255,0.15)
+  --c-white-a20: rgba(255,255,255,0.2)
+  --c-white-a35: rgba(255,255,255,0.35)
+  --c-white-a45: rgba(255,255,255,0.45)
+  --c-white-a46: rgba(255,255,255,0.46)
+  --c-white-a60: rgba(255,255,255,0.6)
+  --c-white-a74: rgba(255,255,255,0.74)
+  --c-white-a84: rgba(255,255,255,0.84)
+  --c-white-a88: rgba(255,255,255,0.88)
+  --c-white-a90: rgba(255,255,255,0.9)
+  --c-white-a92: rgba(255,255,255,0.92)
+  --c-white-a94: rgba(255,255,255,0.94)
+  --c-white-a96: rgba(255,255,255,0.96)
+  --c-white-a97: rgba(255,255,255,0.97)
+  --c-gray-45: #6b7d78
+  --c-gray-52: #7b8990
+  --c-gray-53: #7d8a93
+  --c-gray-54: #7f8c95
+  --c-gray-71: #aebdb6
+  --c-gray-75: #b7c7c0
+  --c-gray-82: #c6dbd8
+  --c-gray-83: #cbdad3
+  --c-gray-84: #cfddd6
+  --c-gray-84-a88: rgba(207,221,214,0.88)
+  --c-gray-85: #d4ded9
+  --c-gray-86: #e5d9d0
+  --c-gray-87: #d4e9e6
+  --c-gray-87b: #d9e4de
+  --c-gray-87c: #d7e7e4
+  --c-gray-87d: #d7e4de
+  --c-gray-88: #d5ebe7
+  --c-gray-88b: #d9e9e7
+  --c-gray-89: #dce8e2
+  --c-gray-89b: #dfe9e4
+  --c-gray-90: #e1ebe6
+  --c-gray-91: #e3ece7
+  --c-gray-91b: #dcf2e4
+  --c-gray-91c: #e4ece8
+  --c-gray-92: #e3f0ee
+  --c-gray-92b: #e8efeb
+  --c-gray-93: #f5efe4
+  --c-gray-94: #e8f7ed
+  --c-gray-94b: #e5f5fb
+  --c-gray-95: #f1ebf7
+  --c-gray-95-a70: rgba(240,246,243,0.7)
+  --c-gray-95b: #e8effc
+  --c-gray-95c: #e9f6fb
+  --c-gray-95d: #eaf6fb
+  --c-gray-96: #f1f8fb
+  --c-gray-96b: #f2faf5
+  --c-gray-96c: #f4f8f6
+  --c-gray-96d: #f1f8f4
+  --c-gray-96e: #f1faf5
+  --c-gray-97: #f6faf8
+  --c-gray-97b: #f4fbf7
+  --c-gray-98: #f8fbf9
+  --c-gray-99: #fbfdfc
+  --c-gray-99b: #fcfefd
+  --c-green-12: #07372a
+  --c-green-24: #116b3b
+  --c-green-26: #137340
+  --c-green-27: #10783e
+  --c-green-32: #168b4b
+  --c-green-32-a32: rgba(22,139,75,0.32)
+  --c-green-32-a35: rgba(22,139,75,0.35)
+  --c-green-40: #24aa68
+  --c-green-41: #2fa47a
+  --c-green-46: #2dbd74
+  --c-green-48: #35bf79
+  --c-green-52-a08: rgba(69,198,118,0.08)
+  --c-green-52-a09: rgba(69,198,118,0.09)
+  --c-green-52-a10: rgba(69,198,118,0.1)
+  --c-green-52-a16: rgba(69,198,118,0.16)
+  --c-green-55: #55c5a2
+  --c-green-56: #5dbf9c
+  --c-green-62: #74c997
+  --c-green-64: #6ed89a
+  --c-green-68: #7cdda2
+  --c-green-68b: #9ebbb0
+  --c-green-70: #80e6a7
+  --c-green-70-a12: rgba(128,230,167,0.12)
+  --c-green-70-a13: rgba(128,230,167,0.13)
+  --c-green-70-a14: rgba(128,230,167,0.14)
+  --c-green-70-a16: rgba(128,230,167,0.16)
+  --c-green-73: #8aebaf
+  --c-green-81: #b8e3c8
+  --c-green-88-a94: rgba(207,242,232,0.94)
+  --c-green-90-a98: rgba(211,246,224,0.98)
+  --c-teal-11: #082f2b
+  --c-teal-11b: #062d32
+  --c-teal-13: #073b36
+  --c-teal-15: #083b42
+  --c-teal-15-a20: rgba(8,59,66,0.2)
+  --c-teal-16: #0a4a48
+  --c-teal-19: #0b5254
+  --c-teal-19b: #0b4e56
+  --c-teal-39: #58706b
+  --c-teal-67: #9cb8b5
+  --c-teal-77: #b9d1ce
+  --c-teal-8: #061f21
+  --c-teal-8-a45: rgba(6,31,33,0.45)
+  --c-teal-8-a72: rgba(6,31,33,0.72)
+  --c-teal-8-a88: rgba(6,31,33,0.88)
+  --c-teal-83: #b8eaf1
+  --c-sky-11-a08: rgba(0,27,54,0.08)
+  --c-sky-19: #203442
+  --c-sky-21: #263a47
+  --c-sky-27: #334a55
+  --c-sky-27b: #344b57
+  --c-sky-27c: #116879
+  --c-sky-28: #15647c
+  --c-sky-29: #126e82
+  --c-sky-32: #1b708a
+  --c-sky-34: #405f6c
+  --c-sky-34b: #087da6
+  --c-sky-35: #137d9f
+  --c-sky-35b: #137f9f
+  --c-sky-38: #526a72
+  --c-sky-38b: #52656f
+  --c-sky-39: #1689b1
+  --c-sky-41: #5b6b78
+  --c-sky-44: #64757d
+  --c-sky-44b: #2797b7
+  --c-sky-45: #64747f
+  --c-sky-45b: #65767f
+  --c-sky-46: #687983
+  --c-sky-47: #279fc8
+  --c-sky-49: #71808b
+  --c-sky-50: #36a9c8
+  --c-sky-50b: #37aaca
+  --c-sky-51: #77858e
+  --c-sky-53: #7a8993
+  --c-sky-53b: #778c97
+  --c-sky-53c: #7a8892
+  --c-sky-53d: #7b8992
+  --c-sky-54: #7c8b96
+  --c-sky-56: #83909a
+  --c-sky-57-a07: rgba(71,183,222,0.07)
+  --c-sky-57-a08: rgba(71,183,222,0.08)
+  --c-sky-57-a09: rgba(71,183,222,0.09)
+  --c-sky-57-a12: rgba(71,183,222,0.12)
+  --c-sky-78: #9de5f3
+  --c-sky-83: #b9dfec
+  --c-sky-87-a96: rgba(199,236,247,0.96)
+  --c-blue-45: #3f67a7
+  --c-blue-80: #b6cbf2
+  --c-violet-43: #75508c
+  --c-violet-82: #dcc6ea
+
+  // ---------- type ----------
+  --font-sans: "Open Sans", sans-serif
+  // headings and the hero statement; a direction may name another installed family
+  --font-display: var(--font-sans)
+  --fw-semibold: 600
+  --fw-bold: 700
+  --fw-heavy: 800
+  // type steps, smallest first, and the two fluid titles
+  --fs-1: 0.52rem
+  --fs-2: 0.61rem
+  --fs-3: 10px
+  --fs-4: 0.63rem
+  --fs-5: 0.64rem
+  --fs-6: 0.65rem
+  --fs-7: 0.66rem
+  --fs-8: 0.67rem
+  --fs-9: 0.68rem
+  --fs-10: 11px
+  --fs-11: 0.69rem
+  --fs-12: 0.7rem
+  --fs-13: 0.72rem
+  --fs-14: 0.73rem
+  --fs-15: 0.75rem
+  --fs-16: 0.76rem
+  --fs-17: 0.77rem
+  --fs-18: 0.79rem
+  --fs-19: 0.8rem
+  --fs-20: 0.82rem
+  --fs-21: 0.83rem
+  --fs-22: 0.84rem
+  --fs-23: 0.86rem
+  --fs-24: 0.88rem
+  --fs-25: 0.9rem
+  --fs-26: 0.93rem
+  --fs-27: 1rem
+  --fs-28: 1.15rem
+  --fs-29: 1.85rem
+  --fs-home-title: clamp(2.35rem, 4vw, 4.25rem)
+  --fs-shell-title: clamp(1.8rem, 2.5vw, 2.55rem)
+  // line heights, tightest first, and the letter spacing of upper-case labels
+  --lh-1: 1.1
+  --lh-2: 1.3
+  --lh-3: 1.4
+  --lh-4: 1.6
+  --ls-caps: 0.05em
+
+  // ---------- border widths ----------
+  --bw-1: 1px
+  --bw-accent: 4px
+
+  // ---------- spacing steps (padding, margin, gap), smallest first ----------
+  --sp-1: 1px
+  --sp-2: 2px
+  --sp-3: 3px
+  --sp-4: 4px
+  --sp-5: 5px
+  --sp-6: 6px
+  --sp-7: 0.4rem
+  --sp-8: 7px
+  --sp-9: 8px
+  --sp-10: 9px
+  --sp-11: 10px
+  --sp-12: 0.65rem
+  --sp-13: 11px
+  --sp-14: 12px
+  --sp-15: 13px
+  --sp-16: 14px
+  --sp-17: 15px
+  --sp-18: 1rem
+  --sp-19: 16px
+  --sp-20: 18px
+  --sp-21: 1.15rem
+  --sp-22: 19px
+  --sp-23: 20px
+  --sp-24: 21px
+  --sp-25: 22px
+  --sp-26: 23px
+  --sp-27: 24px
+  --sp-28: 25px
+  --sp-29: 26px
+  --sp-30: 27px
+  --sp-31: 28px
+  --sp-32: 30px
+  --sp-33: 32px
+  --sp-34: 34px
+  --sp-35: 35px
+  --sp-36: 38px
+  --sp-37: 42px
+  --sp-38: 48px
+  --sp-39: 54px
+  --sp-40: 56px
+  --sp-41: 58px
+  --sp-42: 64px
+  --sp-43: 88px
+  --sp-44: 114px
+  --sp-45: 265px
+
+  // ---------- radius ----------
+  --radius-1: 4px
+  --radius-2: 5px
+  --radius-3: 6px
+  --radius-4: 7px
+  --radius-5: 8px
+  --radius-6: 9px
+  --radius-7: 10px
+  --radius-8: 12px
+  --radius-9: 14px
+  --radius-10: 22px
+  --radius-11: 24px
+  --radius-12: 32px
+  --radius-pill: 999px
+  --radius-round: 50%
+
+  // ---------- shadow ----------
+  --shadow-1: 0 0 0 1px rgba(0, 27, 54, 0.08)
+  --shadow-2: 0 0 0 2px rgba(22, 139, 75, 0.12)
+  --shadow-3: 0 10px 28px rgba(0, 27, 54, 0.055)
+  --shadow-4: 0 12px 32px rgba(0, 27, 54, 0.07)
+  --shadow-5: 0 12px 32px rgba(0, 45, 51, 0.16)
+  --shadow-6: 0 14px 34px rgba(0, 27, 54, 0.14)
+  --shadow-7: 0 17px 34px rgba(0, 27, 54, 0.1)
+  --shadow-8: 0 1px 4px rgba(0, 45, 51, 0.12)
+  --shadow-9: 0 20px 45px rgba(0, 0, 0, 0.15)
+  --shadow-10: 0 20px 54px rgba(20, 103, 78, 0.1)
+  --shadow-11: 0 4px 12px rgba(14, 92, 75, 0.14)
+  --shadow-12: 0 4px 20px rgba(0, 27, 54, 0.04)
+  --shadow-13: 0 7px 18px rgba(22, 139, 75, 0.18)
+  --shadow-14: 0 7px 18px rgba(31, 143, 139, 0.22)
+  --shadow-15: 0 7px 22px rgba(0, 27, 54, 0.13)
+  --shadow-16: 8px 0 28px rgba(0, 27, 54, 0.1)
+
+  // ---------- surfaces: backgrounds made of palette tokens ----------
+  --surface-dashboard: radial-gradient(circle at 8% 4%, var(--c-green-52-a10), transparent 25rem), radial-gradient(circle at 92% 28%, var(--c-sky-57-a09), transparent 28rem), linear-gradient(180deg, var(--c-gray-99) 0%, var(--c-gray-96e) 48%, var(--c-gray-99) 100%)
+  --surface-dashboard-intro: linear-gradient(118deg, var(--c-green-90-a98) 0%, var(--c-green-88-a94) 44%, var(--c-sky-87-a96) 100%)
+  --surface-bridge-line: linear-gradient(90deg, var(--brand-blue), var(--c-green-55) 54%, var(--brand-green))
+  --surface-button: linear-gradient(105deg, var(--c-green-48), var(--c-sky-50))
+  --surface-button-hover: linear-gradient(105deg, var(--c-green-40), var(--c-sky-44b))
+  --surface-panel-before: linear-gradient(90deg, var(--brand-green), var(--brand-blue))
+  --surface-onboarding: linear-gradient(150deg, var(--c-teal-11) 0%, var(--c-teal-16) 56%, var(--c-sky-27c) 100%)
+  --surface-space: radial-gradient(circle at 48% 42%, var(--c-green-52-a09), transparent 34%), radial-gradient(circle at 58% 58%, var(--c-sky-57-a08), transparent 42%), var(--c-gray-99)
+  --surface-space-is-2d: linear-gradient(var(--c-gray-95-a70) 1px, transparent 1px), linear-gradient(90deg, var(--c-gray-95-a70) 1px, transparent 1px), var(--c-gray-99b)
+  --surface-space-legend-scale: linear-gradient(90deg, var(--brand-blue), var(--c-green-56), var(--c-green-32))
+  --surface-participate: linear-gradient(125deg, var(--c-teal-13) 0%, var(--c-teal-19) 54%, var(--c-sky-29) 100%)
+  --surface-footer: linear-gradient(110deg, var(--c-green-46), var(--c-sky-50b))
+  // parts that a direction with a dark mode restyles: the top bar, its menu on a phone, a
+  // raised control (a pressed switch, an icon button) and the text of a filled button
+  --surface-nav: var(--c-white-a90)
+  --surface-nav-menu: var(--c-white)
+  --surface-raised: var(--c-white)
+  --button-ink: var(--c-white)
+  --surface-shell-app-shell-page: radial-gradient(circle at 9% 4%, var(--c-green-52-a08), transparent 26rem), radial-gradient(circle at 92% 25%, var(--c-sky-57-a07), transparent 30rem), var(--c-gray-99)
+  --surface-shell-gradient-before: linear-gradient(90deg, var(--brand-blue), var(--brand-green))
+  --surface-shell-gradient-after: radial-gradient(circle, var(--c-sky-57-a12), transparent 68%)
+  --surface-shell-left-sidebar: linear-gradient(180deg, var(--c-teal-11b) 0%, var(--c-teal-15) 58%, var(--c-teal-19b) 100%)
+
+  // ---------- shell parts: what a direction changes on the application shell ----------
+  --shell-banner-surface: var(--c-white-a94)
+  --shell-banner-border: var(--c-gray-89)
+  --shell-banner-shadow: var(--shadow-4)
+  --shell-banner-title: var(--c-sky-19)
+  --shell-banner-text: var(--c-sky-41)
+  --shell-card-surface: var(--c-white-a96)
+  --shell-card-border: var(--c-gray-89)
+  --shell-card-shadow: var(--shadow-3)
+  --shell-card-filter: none
+
+  // ---------- hero graphic: what the hero graphic of a direction reads ----------
+  // lines and wires, the fill of a network node, the model side (blue), the brain side
+  // (green), a dot where prediction and recording agree and its halo, labels and the
+  // stimulus sign, the surface under the dot map, the filter of the head art, and the opacity
+  // of a dot at rest
+  --hero-line: var(--c-teal-15-a20)
+  --hero-node: var(--c-white)
+  --hero-model: var(--c-sky-39)
+  --hero-brain: var(--c-green-32)
+  --hero-match: var(--c-teal-15)
+  --hero-halo: var(--brand-green)
+  --hero-ink: var(--c-sky-41)
+  --hero-lens: var(--c-white-a60)
+  --hero-art-filter: none
+  --hero-rest: 0.16
+
+  // ---------- focus: the ring that a direction draws around a focused link or control ----------
+  --focus-ring: var(--c-green-32)
+
+  // ---------- motion: transition durations, shortest first ----------
+  --motion-1: 120ms
+  --motion-2: 140ms
+  --motion-3: 150ms
+  --motion-4: 160ms
+  --motion-5: 180ms
+  // graphic motion: an element that enters, one stagger step, a signal
+  // that travels, one stimulus of the hero graphic, a slow ambient loop, a number that
+  // counts up (0ms: no count)
+  --motion-enter: 700ms
+  --motion-stagger: 90ms
+  --motion-pulse: 4200ms
+  --motion-stimulus: 3600ms
+  --motion-ambient: 28s
+  --motion-count: 0ms
+
+// Reduced motion: every duration is zero. The selector outranks a direction block.
+@media (prefers-reduced-motion: reduce)
+  :root, :root[data-design]
+    --motion-1: 0ms
+    --motion-2: 0ms
+    --motion-3: 0ms
+    --motion-4: 0ms
+    --motion-5: 0ms
+    --motion-enter: 0ms
+    --motion-stagger: 0ms
+    --motion-pulse: 0ms
+    --motion-stimulus: 0ms
+    --motion-ambient: 0ms
+    --motion-count: 0ms
