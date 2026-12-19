@@ -1,0 +1,227 @@
+"""Recorded reasons for benchmark version changes (``benchmark_changes.yaml``): loader,
+lookup, and the server-side display paths (version tag, trend markers)."""
+import os
+import tempfile
+from datetime import date
+from unittest import mock
+
+import yaml
+from django.template.loader import render_to_string
+from django.test import SimpleTestCase
+
+from benchmarks import benchmark_changes as bc
+from benchmarks.views import model_trends
+
+
+def _entry(**overrides):
+    entry = {'date': date(2026, 12, 19), 'benchmarks': ['Example2026.V1-tau-ridgecv'], 'version': 2,
+             'summary': 'The score is now divided by the noise ceiling.', 'link': '/blog/example/'}
+    entry.update(overrides)
+    return entry
+
+
+CHANGES = bc.parse_changes([
+    _entry(),
+    _entry(date=date(2026, 1, 15), benchmarks=['Example2015.*-pls'], version=4,
+           summary='Normalization corrected.', link=''),
+])
+
+
+class ParseChangesTests(SimpleTestCase):
+    def test_valid_entries_are_sorted_newest_first(self):
+        self.assertEqual([c['date'] for c in CHANGES], [date(2026, 12, 19), date(2026, 1, 15)])
+        self.assertEqual(CHANGES[0]['benchmarks'], ['Example2026.V1-tau-ridgecv'])
+        self.assertEqual(CHANGES[1]['link'], '')
+
+    def test_empty_file_gives_no_changes(self):
+        self.assertEqual(bc.parse_changes(None), [])
+
+    def test_invalid_entries_are_refused(self):
+        cases = {
+            'missing summary': [_entry(summary='')],
+            'missing benchmarks': [_entry(benchmarks=[])],
+            'date as text': [_entry(date='19.12.2026')],
+            'version zero': [_entry(version=0)],
+            'version as text': [_entry(version='2')],
+            'version as bool': [_entry(version=True)],
+            'benchmark not text': [_entry(benchmarks=[3])],
+            'version suffix in name': [_entry(benchmarks=['Example2026.V1-tau-ridgecv_v2'])],
+            'unknown field': [_entry(slug='new')],
+            'two-line summary': [_entry(summary='one\ntwo')],
+            'unsafe link': [_entry(link='javascript:alert(1)')],
+            'same benchmark version twice': [_entry(), _entry(date=date(2026, 12, 20))],
+            'not a list': {'date': date(2026, 1, 1)},
+            'entry not a mapping': ['text'],
+        }
+        for name, raw in cases.items():
+            with self.subTest(name), self.assertRaises(bc.BenchmarkChangesError):
+                bc.parse_changes(raw)
+
+
+class RepositoryFileTests(SimpleTestCase):
+    """The committed file must load; a broken file would silently show no reasons."""
+
+    def test_committed_file_is_valid(self):
+        with open(bc.CHANGES_FILE, encoding='utf-8') as f:
+            changes = bc.parse_changes(yaml.safe_load(f))
+        self.assertEqual(len(changes), 8)
+        named = [p for c in changes for p in c['benchmarks']]
+        self.assertFalse([p for p in named if p.startswith('Coggan2024')])
+        self.assertEqual(len(named), len(set(named)))
+        self.assertTrue(all(c['link'] == '/blog/noise_ceiling_corrections/' for c in changes))
+
+    def test_committed_file_answers_the_known_versions(self):
+        changes = bc.load_benchmark_changes()
+        self.assertEqual(bc.find_change('MajajHong2015.IT-pls_v4', changes=changes)['date'], date(2026, 1, 15))
+        self.assertEqual(bc.find_change('Gifford2022.IT-ridgecv', 3, changes=changes)['date'], date(2026, 2, 23))
+        self.assertEqual(bc.find_change('Zerbe2026_fmri.V4-ood-ridgecv_v2', changes=changes)['date'],
+                         date(2026, 12, 19))
+        self.assertIsNone(bc.find_change('Zerbe2026_fmri.V4-ood-ridgecv_v1', changes=changes))
+        self.assertIsNone(bc.find_change('Zerbe2026_fmri.V4-cka_v2', changes=changes))
+        self.assertIsNone(bc.find_change('Coggan2024_fMRI.V1-rdm_v2', changes=changes))
+
+
+class LoaderTests(SimpleTestCase):
+    def test_reloads_after_the_file_changes_and_survives_a_broken_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'benchmark_changes.yaml')
+            with open(path, 'w', encoding='utf-8') as f:
+                yaml.safe_dump([_entry()], f)
+            self.assertEqual(len(bc.load_benchmark_changes(path)), 1)
+            self.assertIs(bc.load_benchmark_changes(path), bc.load_benchmark_changes(path))  # cached
+
+            with open(path, 'w', encoding='utf-8') as f:
+                yaml.safe_dump([_entry(), _entry(benchmarks=['Other2026.IT-pls'])], f)
+            os.utime(path, ns=(1, 2_000_000_000_000_000_000))
+            self.assertEqual(len(bc.load_benchmark_changes(path)), 2)
+
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write('- date: 2026-12-19\n  version: two\n')
+            os.utime(path, ns=(1, 3_000_000_000_000_000_000))
+            with self.assertLogs('benchmarks.benchmark_changes', level='ERROR'):
+                self.assertEqual(bc.load_benchmark_changes(path), [])
+
+    def test_missing_file_gives_no_changes(self):
+        self.assertEqual(bc.load_benchmark_changes('/nonexistent/benchmark_changes.yaml'), [])
+
+
+class LookupTests(SimpleTestCase):
+    def test_split_identifier(self):
+        self.assertEqual(bc.split_identifier('Example2015.IT-pls_v4'), ('Example2015.IT-pls', 4))
+        self.assertEqual(bc.split_identifier('Example2026_fmri.V1-ridgecv'), ('Example2026_fmri.V1-ridgecv', None))
+        self.assertEqual(bc.split_identifier(''), ('', None))
+
+    def test_find_change_by_suffix_or_explicit_version(self):
+        self.assertEqual(bc.find_change('Example2026.V1-tau-ridgecv_v2', changes=CHANGES), CHANGES[0])
+        self.assertEqual(bc.find_change('Example2026.V1-tau-ridgecv', 2, changes=CHANGES), CHANGES[0])
+        self.assertEqual(bc.find_change('Example2026.V1-tau-ridgecv_v9', '2', changes=CHANGES), CHANGES[0])
+        self.assertIsNone(bc.find_change('Example2026.V1-tau-ridgecv', 1, changes=CHANGES))
+        self.assertIsNone(bc.find_change('Example2026.V1-tau-ridgecv', None, changes=CHANGES))
+        self.assertIsNone(bc.find_change('Example2026.V1-tau-ridgecv', 'x', changes=CHANGES))
+
+    def test_glob_patterns_match_the_version_free_name(self):
+        self.assertEqual(bc.find_change('Example2015.V4-pls_v4', changes=CHANGES), CHANGES[1])
+        self.assertIsNone(bc.find_change('Example2015public.V4-pls_v4', changes=CHANGES))
+
+    def test_changes_for_benchmark_newest_version_first(self):
+        changes = bc.parse_changes([_entry(version=2), _entry(version=3, date=date(2026, 12, 30))])
+        self.assertEqual([c['version'] for c in bc.changes_for_benchmark('Example2026.V1-tau-ridgecv_v3', changes)],
+                         [3, 2])
+        self.assertEqual(bc.changes_for_benchmark('Unrelated.IT-pls', changes), [])
+
+    def test_changes_for_client_lists_only_shown_fields(self):
+        fields = ['Example2026.V1-tau-ridgecv_v2', 'Example2015.IT-pls_v4', 'Unrelated.IT-pls_v1']
+        out = bc.changes_for_client(fields, CHANGES)
+        self.assertEqual(out, [
+            {'date': '2026-12-19', 'version': 2, 'summary': CHANGES[0]['summary'], 'link': '/blog/example/',
+             'fields': ['Example2026.V1-tau-ridgecv_v2']},
+            {'date': '2026-01-15', 'version': 4, 'summary': 'Normalization corrected.', 'link': '',
+             'fields': ['Example2015.IT-pls_v4']},
+        ])
+        self.assertEqual(bc.changes_for_client(['Unrelated.IT-pls_v1'], CHANGES), [])
+
+    def test_changes_in_range(self):
+        self.assertEqual(bc.changes_in_range(date(2026, 1, 1), date(2026, 6, 30), CHANGES), [CHANGES[1]])
+
+    def test_tooltip(self):
+        self.assertEqual(bc.change_tooltip(CHANGES[0]),
+                         'Version 2 (2026-12-19): The score is now divided by the noise ceiling.')
+
+
+@mock.patch.object(bc, 'load_benchmark_changes', return_value=CHANGES)
+class VersionTagTests(SimpleTestCase):
+    def render(self, **context):
+        return render_to_string('benchmarks/benchmark_version.html', context)
+
+    def test_recorded_version_links_to_details_with_tooltip(self, _load):
+        html = self.render(version=2, identifier='Example2026.V1-tau-ridgecv_v2')
+        self.assertIn('<a href="/blog/example/"', html)
+        self.assertIn('title="Version 2 (2026-12-19): The score is now divided by the noise ceiling."', html)
+        self.assertIn('aria-label="Benchmark version 2.', html)
+        self.assertIn('>v2</a>', html)
+
+    def test_recorded_version_without_link_is_focusable(self, _load):
+        html = self.render(version=4, identifier='Example2015.IT-pls_v4')
+        self.assertIn('tabindex="0"', html)
+        self.assertIn('title="Version 4 (2026-01-15): Normalization corrected."', html)
+        self.assertNotIn('<a ', html)
+
+    def test_version_without_record_and_without_identifier_is_unchanged(self, _load):
+        for context in ({'version': 1, 'identifier': 'Example2026.V1-tau-ridgecv_v1'}, {'version': 3}):
+            with self.subTest(context):
+                html = self.render(**context)
+                self.assertIn('<span title="benchmark version" class="tag benchmark-version">v', html)
+                self.assertNotIn('benchmark-version--changed', html)
+        self.assertEqual(self.render(version=None).strip(), '')
+
+
+class TrendMarkerTests(SimpleTestCase):
+    dates = ['2025-12-31', '2026-01-31', '2026-02-28', '2026-12-19']
+    ys = [0.30, 0.32, 0.33, 0.35]
+    edges = {'2025-11|2025-12': ['Example2015.IT-pls'], '2026-11|2026-12': ['Example2026.V1-tau-ridgecv']}
+
+    def plot(self):
+        plot = model_trends._build_trend_plot_json(self.dates, list(self.ys), 'score', self.dates[0], self.dates[-1])
+        plot['trendMeta'] = {'defaultLines': ['Overall.'], 'points': [{'lines': ['p']} for _ in self.dates]}
+        return plot
+
+    def test_groups_by_plotted_month_and_aggregate_leaves(self):
+        groups = model_trends._version_change_groups(self.dates, self.ys, self.edges, CHANGES)
+        self.assertEqual(groups, {1: [CHANGES[1]], 3: [CHANGES[0]]})
+
+    def test_change_outside_the_aggregate_or_the_range_has_no_marker(self):
+        self.assertEqual(model_trends._version_change_groups(self.dates, self.ys, {}, CHANGES), {})
+        self.assertEqual(model_trends._version_change_groups(self.dates[:1], self.ys[:1], self.edges, CHANGES), {})
+
+    def test_overlay_adds_markers_without_changing_values(self):
+        plot = self.plot()
+        line = dict(plot['data'][0])
+        groups = model_trends._version_change_groups(self.dates, self.ys, self.edges, CHANGES)
+        model_trends._apply_version_change_overlay(plot, self.dates, self.ys, groups)
+
+        self.assertEqual(plot['data'][0], line)
+        marker = plot['data'][1]
+        self.assertEqual(marker['mode'], 'markers')
+        self.assertEqual(marker['x'], ['2026-01-31', '2026-12-19'])
+        self.assertEqual(marker['y'], [0.32, 0.35])
+        self.assertEqual(marker['customdata'], [[1], [3]])
+        self.assertIn('Normalization corrected.', marker['text'][0])
+        self.assertIn('Benchmark version change (2026-01-15, version 4)', plot['trendMeta']['points'][1]['lines'][-1])
+        self.assertEqual(plot['trendMeta']['points'][0]['lines'], ['p'])
+        self.assertIn('Diamond markers', plot['trendMeta']['defaultLines'][-1])
+        self.assertEqual([c['date'] for c in plot['versionChanges']], ['2026-01-15', '2026-12-19'])
+
+    def test_overlay_without_changes_leaves_the_plot_alone(self):
+        plot = self.plot()
+        model_trends._apply_version_change_overlay(plot, self.dates, self.ys, {})
+        self.assertEqual(len(plot['data']), 1)
+        self.assertNotIn('versionChanges', plot)
+
+    def test_list_under_the_chart(self):
+        html = render_to_string('benchmarks/_trend_version_changes.html', {'version_changes': [
+            {'date': '2026-01-15', 'version': 4, 'summary': 'Normalization corrected.', 'link': '/blog/example/',
+             'benchmarks': ['Example2015.*-pls']}]})
+        self.assertIn('Benchmark version changes in this period', html)
+        self.assertIn('<time datetime="2026-01-15">2026-01-15</time>, version 4:', html)
+        self.assertIn('href="/blog/example/"', html)
+        self.assertEqual(render_to_string('benchmarks/_trend_version_changes.html', {}).strip(), '')

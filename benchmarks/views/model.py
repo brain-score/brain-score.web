@@ -10,6 +10,7 @@ from django.template.defaulttags import register
 from .index import get_context, display_model, display_submitter, get_visibility
 from .leaderboard import get_ag_grid_context
 from .model_trends import load_and_build_score_trend, load_and_build_rank_trend
+from .. import benchmark_changes  # noqa: F401 -- registers the version-change template filters
 from ..benchmark_metadata.filters import model_page_meta
 from ..models import FinalModelContext, ModelMetadataRelationship
 from ..model_metadata import repository as metadata_repository

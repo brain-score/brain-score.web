@@ -562,6 +562,65 @@ def _build_trend_plot_json(dates, ys, kind, range_start, range_end, shade_region
     }
 
 
+def _version_change_groups(dates, ys, edges_map, changes=None):
+    """Recorded benchmark version changes (``benchmark_changes.yaml``) in the plotted months.
+
+    Returns ``{point_index: [change, ...]}``. A change counts when it names a leaf of the
+    plotted aggregate (the leaves of ``edges_map``) and its month is one of ``dates``."""
+    from ..benchmark_changes import load_benchmark_changes, matches
+    changes = load_benchmark_changes() if changes is None else changes
+    aggregate_leaves = {leaf for leaves in (edges_map or {}).values() for leaf in (leaves or [])}
+    month_index = {}
+    for i, d in enumerate(dates):
+        month_index.setdefault(str(d)[:7], i)
+    groups = {}
+    for change in sorted(changes, key=lambda c: c['date']):
+        idx = month_index.get(change['date'].strftime('%Y-%m'))
+        if idx is None or ys[idx] is None:
+            continue
+        if not any(matches(leaf, change) for leaf in aggregate_leaves):
+            continue
+        groups.setdefault(idx, []).append(change)
+    return groups
+
+
+def _change_line(change):
+    return (f"Benchmark version change ({change['date'].isoformat()}, version {change['version']}): "
+            f"{change['summary']}")
+
+
+def _apply_version_change_overlay(plot_json, dates, ys, groups):
+    """Add a marker at each month with recorded version changes, the summary on hover and
+    in that month's sidebar lines, and ``versionChanges`` for the list under the chart.
+    The plotted values do not change."""
+    if not groups:
+        return plot_json
+    indices = sorted(groups)
+    plot_json['data'].append({
+        'x': [dates[i] for i in indices], 'y': [ys[i] for i in indices],
+        'type': 'scatter', 'mode': 'markers', 'name': 'benchmark version change',
+        'customdata': [[i] for i in indices],
+        'text': ['<br>'.join(_change_line(c) for c in groups[i]) for i in indices],
+        'marker': {'symbol': 'diamond', 'size': 11, 'color': '#ffffff',
+                   'line': {'color': '#363636', 'width': 1.5}},
+        'hovertemplate': '%{text}<extra></extra>',
+        'showlegend': False,
+    })
+    meta = plot_json.get('trendMeta') or {}
+    for i in indices:
+        if i < len(meta.get('points', [])):
+            meta['points'][i]['lines'] = list(meta['points'][i]['lines']) + [_change_line(c) for c in groups[i]]
+    if 'defaultLines' in meta:
+        meta['defaultLines'] = list(meta['defaultLines']) + [
+            'Diamond markers: benchmark version changes; the reasons are listed under the chart.']
+    plot_json['versionChanges'] = [
+        {'date': c['date'].isoformat(), 'version': c['version'], 'summary': c['summary'],
+         'link': c['link'], 'benchmarks': c['benchmarks']}
+        for i in indices for c in groups[i]
+    ]
+    return plot_json
+
+
 def _pad_date_range(range_start, range_end):
     """Extend a date range so endpoint markers don't sit flush against the chart
     edges. ~3% of the span, floored to 7 days. Returns input unchanged on parse failure."""
@@ -679,7 +738,8 @@ def load_and_build_score_trend(model_id, domain):
                 'scored_new_deltas': _load_focal_scored_new_leaves(model_id, domain, edges),
             },
         )
-        return plot_json
+        return _apply_version_change_overlay(
+            plot_json, dates, scores, _version_change_groups(dates, scores, edges))
     except Exception:
         _logger.exception('score trend build failed for model %s domain %s', model_id, domain)
         return None
@@ -773,7 +833,8 @@ def load_and_build_rank_trend(model_id, domain, focal_is_public=True):
                 'scored_new_deltas': _load_focal_scored_new_leaves(model_id, domain, edges),
             },
         )
-        return plot_json
+        return _apply_version_change_overlay(
+            plot_json, dates, ranks_out, _version_change_groups(dates, ranks_out, edges))
     except Exception:
         _logger.exception('rank trend build failed for model %s domain %s', model_id, domain)
         return None

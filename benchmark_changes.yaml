@@ -1,0 +1,79 @@
+# Recorded reasons for benchmark version changes, newest first.
+# The website shows these reasons where a visitor meets a version change: the version tag,
+# the leaderboard for a past date, the model trend plots and the benchmark page.
+# The file only explains changes; it does not change any score.
+#
+# Each entry:
+#   date        YYYY-MM-DD from which the new version is shown on the leaderboard.
+#   benchmarks  list of benchmark identifiers without version suffix; exact names or
+#               shell-style glob patterns (e.g. "Papale2025.*-ridgecv").
+#   version     the new version number (integer, at least 1) that the change introduced.
+#   summary     one plain sentence: the reason for the change.
+#   link        optional page with details (a site path like /blog/... or an https URL).
+- date: 2026-12-19
+  benchmarks:
+    - Zerbe2026_fmri.V1-tau-ridgecv
+    - Zerbe2026_fmri.V1-ood-ridgecv
+    - Zerbe2026_fmri.V2-tau-ridgecv
+    - Zerbe2026_fmri.V2-ood-ridgecv
+    - Zerbe2026_fmri.V4-tau-ridgecv
+    - Zerbe2026_fmri.V4-ood-ridgecv
+    - Zerbe2026_fmri.IT-tau-ridgecv
+    - Zerbe2026_fmri.IT-ood-ridgecv
+  version: 2
+  summary: The explained-variance score is now divided by the noise ceiling, not by its square root.
+  link: /blog/noise_ceiling_corrections/
+- date: 2026-12-19
+  benchmarks:
+    - Maniquet2024-confusion_similarity
+  version: 2
+  summary: The correlation score is now divided by the square root of the split-half reliability (ceiling 0.535 to 0.833).
+  link: /blog/noise_ceiling_corrections/
+- date: 2026-03-02
+  benchmarks:
+    - Papale2025.V1-ridgecv
+    - Papale2025.V4-ridgecv
+    - Papale2025.IT-ridgecv
+  version: 3
+  summary: Score normalization corrected from (r / ceiling)^2 to r^2 / ceiling.
+  link: /blog/noise_ceiling_corrections/
+- date: 2026-02-24
+  benchmarks:
+    - Hebart2023_fmri.V1-ridgecv
+    - Hebart2023_fmri.V2-ridgecv
+    - Hebart2023_fmri.V4-ridgecv
+    - Hebart2023_fmri.IT-ridgecv
+  version: 3
+  summary: Score normalization corrected from (r / ceiling)^2 to r^2 / ceiling.
+  link: /blog/noise_ceiling_corrections/
+- date: 2026-02-23
+  benchmarks:
+    - Gifford2022.IT-ridgecv
+  version: 3
+  summary: Score normalization corrected from (r / ceiling)^2 to r^2 / ceiling.
+  link: /blog/noise_ceiling_corrections/
+- date: 2026-01-15
+  benchmarks:
+    - FreemanZiemba2013.V1-pls
+    - FreemanZiemba2013.V2-pls
+  version: 3
+  summary: Score normalization corrected from (r / ceiling)^2 to r^2 / ceiling.
+  link: /blog/noise_ceiling_corrections/
+- date: 2026-01-15
+  benchmarks:
+    - MajajHong2015.V4-pls
+    - MajajHong2015.IT-pls
+  version: 4
+  summary: Score normalization corrected from (r / ceiling)^2 to r^2 / ceiling.
+  link: /blog/noise_ceiling_corrections/
+- date: 2026-01-15
+  benchmarks:
+    - Sanghavi2020.V4-pls
+    - Sanghavi2020.IT-pls
+    - SanghaviJozwik2020.V4-pls
+    - SanghaviJozwik2020.IT-pls
+    - SanghaviMurty2020.V4-pls
+    - SanghaviMurty2020.IT-pls
+  version: 2
+  summary: Score normalization corrected from (r / ceiling)^2 to r^2 / ceiling.
+  link: /blog/noise_ceiling_corrections/

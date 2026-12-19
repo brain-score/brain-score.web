@@ -1,0 +1,16 @@
+{# Recorded benchmark version changes in the plotted period (diamond markers on the chart). #}
+{% if version_changes %}
+<div class="trend-version-changes">
+    <p class="is-size-7 has-text-weight-semibold mb-1">Benchmark version changes in this period</p>
+    <ul class="is-size-7">
+        {% for change in version_changes %}
+        <li>
+            <time datetime="{{ change.date }}">{{ change.date }}</time>, version {{ change.version }}:
+            {{ change.summary }}
+            ({{ change.benchmarks|join:", " }})
+            {% if change.link %}<a href="{{ change.link }}" aria-label="Details on the version {{ change.version }} change of {{ change.date }}">Details</a>{% endif %}
+        </li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}

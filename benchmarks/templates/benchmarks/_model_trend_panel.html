@@ -33,6 +33,7 @@
               </aside>
             </div>
           </div>
+          {% include "benchmarks/_trend_version_changes.html" with version_changes=score_trend_plot_json.versionChanges %}
           {{ score_trend_plot_json|json_script:"model-score-trend-plot-data" }}
           {% else %}
           <p class="help">Score trend is not available for this model.</p>
@@ -58,6 +59,7 @@
               </aside>
             </div>
           </div>
+          {% include "benchmarks/_trend_version_changes.html" with version_changes=rank_trend_plot_json.versionChanges %}
           {{ rank_trend_plot_json|json_script:"model-rank-trend-plot-data" }}
           {% else %}
           <p class="help">Rank trend is not available for this model.</p>

@@ -181,6 +181,24 @@ function applyCombinedFilters(skipColumnToggle = false, skipAutoSort = false) {
         }
       });
     }
+
+    // Recorded reasons for version changes after the wayback date (benchmark_changes.yaml).
+    if (window.LeaderboardVersionChanges) {
+      let shownFields = null;
+      if (isWaybackActive) {
+        shownFields = new Set();
+        timestampFilteredData.forEach(row => {
+          Object.keys(row).forEach(key => {
+            const cell = row[key];
+            if (cell && typeof cell === 'object' && cell.version_valid_from != null &&
+                !window.waybackHiddenBenchmarks.has(key)) {
+              shownFields.add(key);
+            }
+          });
+        });
+      }
+      window.LeaderboardVersionChanges.updateNotice(isWaybackActive ? maxTimestamp * 1000 : null, shownFields);
+    }
   } else {
     // No wayback filtering active, clear the cache
     window.waybackHiddenBenchmarks.clear();
@@ -388,6 +406,7 @@ function applyWaybackTimestampFilter(rowData) {
 
       // Step 1: Determine which version was active at wayback date
       let activeVersionData = null;
+      let activeVersionKey = null;
 
       // Check if this score has version timeline data (leaf benchmarks only)
       if (scoreObj.version_valid_from !== undefined && scoreObj.version_valid_from !== null) {
@@ -410,6 +429,7 @@ function applyWaybackTimestampFilter(rowData) {
 
               if (waybackMs >= hvFrom && waybackMs < hvTo) {
                 activeVersionData = data;
+                activeVersionKey = ver;
                 break;
               }
             }
@@ -467,6 +487,15 @@ function applyWaybackTimestampFilter(rowData) {
             }
           } catch (error) {
             newRow[key] = { ...newRow[key], value: "X", color: "#E0E1E2", waybackExcluded: true };
+          }
+        }
+
+        // An earlier version's value: attach the recorded reason of the later change(s).
+        if (activeVersionData !== scoreObj && !newRow[key].waybackExcluded && window.LeaderboardVersionChanges) {
+          const note = window.LeaderboardVersionChanges.noteForField(
+            window.DJANGO_DATA?.benchmark_changes, key, waybackMs, activeVersionKey);
+          if (note) {
+            newRow[key] = { ...newRow[key], versionNote: note };
           }
         }
       } else {
