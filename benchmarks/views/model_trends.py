@@ -562,25 +562,40 @@ def _build_trend_plot_json(dates, ys, kind, range_start, range_end, shade_region
     }
 
 
+def _aggregate_leaves_by_month(edges_map):
+    """``[(month, leaf)]`` from the month edges: the month in which each leaf entered the
+    plotted aggregate (an edge ``'prev|curr'`` lists the leaves new in ``curr``)."""
+    first = {}
+    for key, leaves in (edges_map or {}).items():
+        curr = str(key).split('|', 1)[-1]
+        for leaf in leaves or []:
+            if leaf not in first or curr < first[leaf]:
+                first[leaf] = curr
+    return first
+
+
 def _version_change_groups(dates, ys, edges_map, changes=None):
     """Recorded benchmark version changes (``benchmark_changes.yaml``) in the plotted months.
 
-    Returns ``{point_index: [change, ...]}``. A change counts when it names a leaf of the
-    plotted aggregate (the leaves of ``edges_map``) and its month is one of ``dates``."""
+    Returns ``{point_index: [(change, matched_leaves), ...]}``. A change marks its month only
+    when one of its names matches a leaf that is in the plotted aggregate by that month (per
+    ``edges_map``); ``matched_leaves`` are those leaves only."""
     from ..benchmark_changes import load_benchmark_changes, matches
     changes = load_benchmark_changes() if changes is None else changes
-    aggregate_leaves = {leaf for leaves in (edges_map or {}).values() for leaf in (leaves or [])}
+    leaf_since = _aggregate_leaves_by_month(edges_map)
     month_index = {}
     for i, d in enumerate(dates):
         month_index.setdefault(str(d)[:7], i)
     groups = {}
     for change in sorted(changes, key=lambda c: c['date']):
-        idx = month_index.get(change['date'].strftime('%Y-%m'))
+        month = change['date'].strftime('%Y-%m')
+        idx = month_index.get(month)
         if idx is None or ys[idx] is None:
             continue
-        if not any(matches(leaf, change) for leaf in aggregate_leaves):
+        matched = sorted(leaf for leaf, since in leaf_since.items() if since <= month and matches(leaf, change))
+        if not matched:
             continue
-        groups.setdefault(idx, []).append(change)
+        groups.setdefault(idx, []).append((change, matched))
     return groups
 
 
@@ -600,7 +615,7 @@ def _apply_version_change_overlay(plot_json, dates, ys, groups):
         'x': [dates[i] for i in indices], 'y': [ys[i] for i in indices],
         'type': 'scatter', 'mode': 'markers', 'name': 'benchmark version change',
         'customdata': [[i] for i in indices],
-        'text': ['<br>'.join(_change_line(c) for c in groups[i]) for i in indices],
+        'text': ['<br>'.join(_change_line(c) for c, _ in groups[i]) for i in indices],
         'marker': {'symbol': 'diamond', 'size': 11, 'color': '#ffffff',
                    'line': {'color': '#363636', 'width': 1.5}},
         'hovertemplate': '%{text}<extra></extra>',
@@ -609,14 +624,14 @@ def _apply_version_change_overlay(plot_json, dates, ys, groups):
     meta = plot_json.get('trendMeta') or {}
     for i in indices:
         if i < len(meta.get('points', [])):
-            meta['points'][i]['lines'] = list(meta['points'][i]['lines']) + [_change_line(c) for c in groups[i]]
+            meta['points'][i]['lines'] = list(meta['points'][i]['lines']) + [_change_line(c) for c, _ in groups[i]]
     if 'defaultLines' in meta:
         meta['defaultLines'] = list(meta['defaultLines']) + [
             'Diamond markers: benchmark version changes; the reasons are listed under the chart.']
     plot_json['versionChanges'] = [
         {'date': c['date'].isoformat(), 'version': c['version'], 'summary': c['summary'],
-         'link': c['link'], 'benchmarks': c['benchmarks']}
-        for i in indices for c in groups[i]
+         'link': c['link'], 'benchmarks': matched}
+        for i in indices for c, matched in groups[i]
     ]
     return plot_json
 

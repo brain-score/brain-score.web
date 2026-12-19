@@ -118,6 +118,8 @@ function applyCombinedFilters(skipColumnToggle = false, skipAutoSort = false) {
 
   // Apply wayback timestamp filtering first
   let timestampFilteredData = filteredData;
+  // Past date for the version-change notice (null when no past date is selected)
+  let versionNoticeWaybackMs = null;
   // Cache benchmarks hidden by wayback filtering (all X values set by wayback, not originally X)
   window.waybackHiddenBenchmarks = new Set();
   
@@ -182,22 +184,8 @@ function applyCombinedFilters(skipColumnToggle = false, skipAutoSort = false) {
       });
     }
 
-    // Recorded reasons for version changes after the wayback date (benchmark_changes.yaml).
-    if (window.LeaderboardVersionChanges) {
-      let shownFields = null;
-      if (isWaybackActive) {
-        shownFields = new Set();
-        timestampFilteredData.forEach(row => {
-          Object.keys(row).forEach(key => {
-            const cell = row[key];
-            if (cell && typeof cell === 'object' && cell.version_valid_from != null &&
-                !window.waybackHiddenBenchmarks.has(key)) {
-              shownFields.add(key);
-            }
-          });
-        });
-      }
-      window.LeaderboardVersionChanges.updateNotice(isWaybackActive ? maxTimestamp * 1000 : null, shownFields);
+    if (isWaybackActive) {
+      versionNoticeWaybackMs = maxTimestamp * 1000;
     }
   } else {
     // No wayback filtering active, clear the cache
@@ -218,6 +206,15 @@ function applyCombinedFilters(skipColumnToggle = false, skipAutoSort = false) {
   // Additional pass: Remove models where global score is 'X'
   if (typeof applyGlobalScoreModelRemoval === 'function') {
     finalData = applyGlobalScoreModelRemoval(finalData);
+  }
+
+  // Recorded reasons for version changes after the past date (benchmark_changes.yaml):
+  // only earlier-version scores that the final rows really show, in columns not excluded.
+  if (window.LeaderboardVersionChanges) {
+    const shown = versionNoticeWaybackMs == null ? null :
+      window.LeaderboardVersionChanges.shownEarlierVersions(
+        finalData, window.filteredOutBenchmarks, window.waybackHiddenBenchmarks);
+    window.LeaderboardVersionChanges.updateNotice(versionNoticeWaybackMs, shown);
   }
 
   // Recalculate colors after filtering (skip benchmarks with blue colors from excluded children)
@@ -491,11 +488,12 @@ function applyWaybackTimestampFilter(rowData) {
         }
 
         // An earlier version's value: attach the recorded reason of the later change(s).
-        if (activeVersionData !== scoreObj && !newRow[key].waybackExcluded && window.LeaderboardVersionChanges) {
-          const note = window.LeaderboardVersionChanges.noteForField(
+        if (activeVersionData !== scoreObj && !newRow[key].waybackExcluded) {
+          newRow[key] = { ...newRow[key], waybackShownVersion: activeVersionKey };
+          const note = window.LeaderboardVersionChanges?.noteForField(
             window.DJANGO_DATA?.benchmark_changes, key, waybackMs, activeVersionKey);
           if (note) {
-            newRow[key] = { ...newRow[key], versionNote: note };
+            newRow[key].versionNote = note;
           }
         }
       } else {

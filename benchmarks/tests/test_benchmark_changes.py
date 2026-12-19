@@ -49,6 +49,12 @@ class ParseChangesTests(SimpleTestCase):
             'unknown field': [_entry(slug='new')],
             'two-line summary': [_entry(summary='one\ntwo')],
             'unsafe link': [_entry(link='javascript:alert(1)')],
+            'network path': [_entry(link='//example.invalid/a')],
+            'backslash path': [_entry(link='/\\example.invalid/a')],
+            'http link': [_entry(link='http://example.org/a')],
+            'https without host': [_entry(link='https:///a')],
+            'control character': [_entry(link='/blog/a\x00b')],
+            'non-text field name': [{**_entry(), 7: 'x'}],
             'same benchmark version twice': [_entry(), _entry(date=date(2026, 12, 20))],
             'not a list': {'date': date(2026, 1, 1)},
             'entry not a mapping': ['text'],
@@ -85,7 +91,64 @@ class RepositoryFileTests(SimpleTestCase):
         self.assertIsNone(bc.find_change('Coggan2024_fMRI.V1-rdm_v2', changes=changes))
 
 
+class LinkTests(SimpleTestCase):
+    def test_safe_links(self):
+        for link in ('/blog/noise_ceiling_corrections/', '/vision/leaderboard/?new=x#top',
+                     'https://doi.org/10.1371/journal.pcbi.1014999', 'https://github.com/brain-score/vision/pull/2766'):
+            with self.subTest(link):
+                self.assertTrue(bc.is_safe_link(link))
+
+    def test_unsafe_links(self):
+        for link in ('//example.invalid/a', '/\\example.invalid/a', '/a\\b', '/a b', '/a\tb', '/a\nb',
+                     '/a\x01', '/a\x7f', 'https://', 'https:///a', 'http://example.org', 'HTTPS://example.org',
+                     'https://user:pw@example.org/', 'https://example.org/a b', 'https:\\\\example.org',
+                     'javascript:alert(1)', 'blog/a', '', None):
+            with self.subTest(link):
+                self.assertFalse(bc.is_safe_link(link))
+
+
 class LoaderTests(SimpleTestCase):
+    def write(self, path, data, stamp):
+        mode = 'wb' if isinstance(data, bytes) else 'w'
+        with open(path, mode, **({} if mode == 'wb' else {'encoding': 'utf-8'})) as f:
+            f.write(data)
+        os.utime(path, ns=(1, stamp))
+
+    def test_any_load_error_gives_an_empty_list_and_a_valid_file_loads_again(self):
+        valid = yaml.safe_dump([_entry()])
+        broken = {
+            'impossible date': '- date: 2026-02-30\n  benchmarks: [A.IT-pls]\n  version: 2\n  summary: s\n',
+            'non-text key': valid.rstrip('\n') + '\n  7: extra\n',
+            'invalid utf-8': b'- date: 2026-12-19\n  summary: \xff\xfe\n',
+            'yaml syntax': '- date: [unclosed\n',
+            'validation': '- date: 2026-12-19\n  version: two\n',
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'benchmark_changes.yaml')
+            stamp = 1_000_000_000_000_000_000
+            for name, data in broken.items():
+                with self.subTest(name):
+                    stamp += 1_000_000_000
+                    self.write(path, valid, stamp)
+                    self.assertEqual(len(bc.load_benchmark_changes(path)), 1)
+                    stamp += 1_000_000_000
+                    self.write(path, data, stamp)
+                    with self.assertLogs('benchmarks.benchmark_changes', level='ERROR'):
+                        self.assertEqual(bc.load_benchmark_changes(path), [])
+                    stamp += 1_000_000_000
+                    self.write(path, valid, stamp)
+                    self.assertEqual(len(bc.load_benchmark_changes(path)), 1)
+
+    def test_an_unexpected_error_is_contained(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'benchmark_changes.yaml')
+            self.write(path, yaml.safe_dump([_entry()]), 5_000_000_000_000_000_000)
+            with mock.patch.object(bc, 'parse_changes', side_effect=RuntimeError('boom')), \
+                    self.assertLogs('benchmarks.benchmark_changes', level='ERROR'):
+                self.assertEqual(bc.load_benchmark_changes(path), [])
+            self.write(path, yaml.safe_dump([_entry()]), 6_000_000_000_000_000_000)
+            self.assertEqual(len(bc.load_benchmark_changes(path)), 1)
+
     def test_reloads_after_the_file_changes_and_survives_a_broken_file(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, 'benchmark_changes.yaml')
@@ -191,7 +254,19 @@ class TrendMarkerTests(SimpleTestCase):
 
     def test_groups_by_plotted_month_and_aggregate_leaves(self):
         groups = model_trends._version_change_groups(self.dates, self.ys, self.edges, CHANGES)
-        self.assertEqual(groups, {1: [CHANGES[1]], 3: [CHANGES[0]]})
+        self.assertEqual(groups, {1: [(CHANGES[1], ['Example2015.IT-pls'])],
+                                  3: [(CHANGES[0], ['Example2026.V1-tau-ridgecv'])]})
+
+    def test_leaf_added_later_marks_no_earlier_month_and_lists_only_matched_leaves(self):
+        # Example2015.IT-pls enters the aggregate in 2026-03; Example2015.V4-pls (also named by
+        # the glob) only in 2026-12. The January change must not mark January.
+        edges = {'2026-02|2026-03': ['Example2015.IT-pls'], '2026-11|2026-12': ['Example2015.V4-pls']}
+        self.assertEqual(model_trends._version_change_groups(self.dates, self.ys, edges, CHANGES), {})
+        late = bc.parse_changes([_entry(date=date(2026, 12, 19), benchmarks=['Example2015.*-pls'], version=5)])
+        self.assertEqual(model_trends._version_change_groups(self.dates, self.ys, edges, late),
+                         {3: [(late[0], ['Example2015.IT-pls', 'Example2015.V4-pls'])]})
+        march = bc.parse_changes([_entry(date=date(2026, 2, 10), benchmarks=['Example2015.*-pls'], version=5)])
+        self.assertEqual(model_trends._version_change_groups(self.dates, self.ys, edges, march), {})
 
     def test_change_outside_the_aggregate_or_the_range_has_no_marker(self):
         self.assertEqual(model_trends._version_change_groups(self.dates, self.ys, {}, CHANGES), {})
@@ -214,6 +289,8 @@ class TrendMarkerTests(SimpleTestCase):
         self.assertEqual(plot['trendMeta']['points'][0]['lines'], ['p'])
         self.assertIn('Diamond markers', plot['trendMeta']['defaultLines'][-1])
         self.assertEqual([c['date'] for c in plot['versionChanges']], ['2026-01-15', '2026-12-19'])
+        self.assertEqual([c['benchmarks'] for c in plot['versionChanges']],
+                         [['Example2015.IT-pls'], ['Example2026.V1-tau-ridgecv']])
 
     def test_overlay_without_changes_leaves_the_plot_alone(self):
         plot = self.plot()

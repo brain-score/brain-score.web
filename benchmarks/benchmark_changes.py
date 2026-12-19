@@ -10,6 +10,8 @@ import re
 import threading
 from datetime import date
 
+from urllib.parse import urlsplit
+
 import yaml
 from django.conf import settings
 
@@ -19,6 +21,10 @@ CHANGES_FILE = os.path.join(settings.BASE_DIR, 'benchmark_changes.yaml')
 REQUIRED_FIELDS = ('date', 'benchmarks', 'version', 'summary')
 ALLOWED_FIELDS = set(REQUIRED_FIELDS) | {'link'}
 _VERSION_SUFFIX = re.compile(r'_v(\d+)$')
+# A local link: one leading slash, then no slash right away (``//host`` is a network path),
+# and no backslash, whitespace or control character anywhere.
+_LOCAL_LINK = re.compile(r'^/(?![/\\])[^\\\s\x00-\x1f\x7f]*$')
+_UNSAFE_CHARS = re.compile(r'[\\\s\x00-\x1f\x7f]')
 
 _cache = {'key': None, 'changes': []}
 _cache_lock = threading.Lock()
@@ -26,6 +32,24 @@ _cache_lock = threading.Lock()
 
 class BenchmarkChangesError(ValueError):
     """The changes file does not follow the documented format."""
+
+
+def is_safe_link(link):
+    """A site path with exactly one leading slash, or an ``https://`` URL with a host.
+    Network paths (``//host``), backslashes, whitespace and control characters are refused."""
+    if not isinstance(link, str) or not link:
+        return False
+    if link.startswith('/'):
+        return bool(_LOCAL_LINK.match(link))
+    if _UNSAFE_CHARS.search(link):
+        return False
+    try:
+        parts = urlsplit(link)
+        host = parts.hostname
+    except ValueError:
+        return False
+    return parts.scheme == 'https' and link.startswith('https://') and bool(host) and not parts.username \
+        and parts.password is None
 
 
 def split_identifier(identifier):
@@ -51,6 +75,8 @@ def parse_changes(raw):
         where = f'entry {number}'
         if not isinstance(item, dict):
             raise BenchmarkChangesError(f'{where}: must be a mapping')
+        if not all(isinstance(key, str) for key in item):
+            raise BenchmarkChangesError(f'{where}: field names must be text')
         missing = [f for f in REQUIRED_FIELDS if item.get(f) in (None, '', [])]
         if missing:
             raise BenchmarkChangesError(f'{where}: missing {", ".join(missing)}')
@@ -77,8 +103,8 @@ def parse_changes(raw):
         if not isinstance(summary, str) or '\n' in summary.strip():
             raise BenchmarkChangesError(f'{where}: summary must be one line of text')
         link = item.get('link') or ''
-        if not isinstance(link, str) or (link and not (link.startswith('/') or link.startswith('https://'))):
-            raise BenchmarkChangesError(f'{where}: link must be a site path or an https URL')
+        if not isinstance(link, str) or (link and not is_safe_link(link)):
+            raise BenchmarkChangesError(f'{where}: link must be a site path or an https URL with a host')
         changes.append({
             'date': change_date, 'benchmarks': patterns, 'version': version,
             'summary': summary.strip(), 'link': link,
@@ -95,7 +121,7 @@ def load_benchmark_changes(path=None):
     path = path or CHANGES_FILE
     try:
         stat = os.stat(path)
-    except OSError:
+    except (OSError, ValueError):
         return []
     key = (path, stat.st_mtime_ns, stat.st_size)
     with _cache_lock:
@@ -104,8 +130,8 @@ def load_benchmark_changes(path=None):
     try:
         with open(path, encoding='utf-8') as f:
             changes = parse_changes(yaml.safe_load(f))
-    except (yaml.YAMLError, OSError, BenchmarkChangesError) as exc:
-        logger.error(f'Could not load {os.path.basename(path)}: {exc}')
+    except Exception as exc:  # any read, decode, YAML or validation error: never break a page
+        logger.error(f'Could not load {os.path.basename(path)}: {type(exc).__name__}: {exc}')
         changes = []
     with _cache_lock:
         _cache['key'], _cache['changes'] = key, changes

@@ -17,13 +17,48 @@
     return changes.filter(c => c && typeof c.date === 'string' && c.date > day);
   }
 
-  // Changes after the wayback day that touch at least one of the shown fields.
-  // shownFields: optional Set of column ids; without it every change field counts.
-  function summarize(changes, waybackMs, shownFields) {
+  function hasScore(cell) {
+    if (!cell || typeof cell !== 'object') return false;
+    const v = cell.value;
+    return v !== null && v !== undefined && v !== '' && v !== 'X' && !isNaN(Number(v));
+  }
+
+  // Map column id -> Set of earlier versions whose scores the rows show. Only cells that the
+  // wayback filter swapped to a historical version (waybackShownVersion) and that hold a
+  // score count; excluded and wayback-hidden columns do not.
+  function shownEarlierVersions(rows, excluded, hidden) {
+    const skip = id => (excluded && excluded.has && excluded.has(id)) || (hidden && hidden.has && hidden.has(id));
+    const shown = new Map();
+    (rows || []).forEach(row => {
+      Object.keys(row || {}).forEach(key => {
+        const cell = row[key];
+        if (!cell || typeof cell !== 'object' || cell.waybackShownVersion == null) return;
+        if (!hasScore(cell) || skip(key)) return;
+        const version = Number(cell.waybackShownVersion);
+        if (isNaN(version)) return;
+        if (!shown.has(key)) shown.set(key, new Set());
+        shown.get(key).add(version);
+      });
+    });
+    return shown;
+  }
+
+  // A change explains a shown value when it introduced a later version than the one shown.
+  function explains(change, versions) {
+    for (const v of versions) {
+      if (Number(change.version) > v) return true;
+    }
+    return false;
+  }
+
+  // Changes after the wayback day that explain at least one shown earlier-version score.
+  // shown: Map column id -> Set of shown earlier versions (from shownEarlierVersions).
+  function summarize(changes, waybackMs, shown) {
     const fields = new Set();
     const items = [];
+    if (!shown || typeof shown.get !== 'function') return { count: 0, items: items };
     changesAfter(changes, waybackMs).forEach(c => {
-      const hit = (c.fields || []).filter(f => !shownFields || shownFields.has(f));
+      const hit = (c.fields || []).filter(f => shown.has(f) && explains(c, shown.get(f)));
       if (!hit.length) return;
       hit.forEach(f => fields.add(f));
       items.push({ date: c.date, version: c.version, summary: c.summary, link: c.link, fields: hit });
@@ -90,16 +125,17 @@
   }
 
   // Called by the filter coordinator after each filter pass; waybackMs null = no past date.
-  function updateNotice(waybackMs, shownFields) {
+  function updateNotice(waybackMs, shown) {
     const doc = root.document;
     if (!doc) return;
     const el = doc.getElementById('waybackVersionNotice');
     const changes = (root.DJANGO_DATA && root.DJANGO_DATA.benchmark_changes) || [];
-    renderNotice(el, waybackMs == null ? null : summarize(changes, waybackMs, shownFields), doc);
+    renderNotice(el, waybackMs == null ? null : summarize(changes, waybackMs, shown), doc);
   }
 
   root.LeaderboardVersionChanges = {
     changesAfter: changesAfter,
+    shownEarlierVersions: shownEarlierVersions,
     summarize: summarize,
     noticeText: noticeText,
     noteForField: noteForField,
