@@ -34,7 +34,47 @@
         return {li: li, list: ul};
     }
 
-    function renderAttributionList(ulEl, lines) {
+    /** A site path with one leading slash, or an https URL; anything else gets no link. */
+    function isSafeLink(link) {
+        if (typeof link !== 'string' || !link) return false;
+        if (/[\\\s\x00-\x1f\x7f]/.test(link)) return false;
+        if (link.charAt(0) === '/') return link.charAt(1) !== '/';
+        return /^https:\/\/[^\/?#@]+(?:[\/?#]|$)/.test(link);
+    }
+
+    /** The recorded version changes of the hovered or pinned month, as text nodes. */
+    function appendVersionChanges(ulEl, changes) {
+        if (!ulEl || !changes || !changes.length) return;
+        var label = document.createElement('li');
+        label.className = 'attr-label';
+        label.textContent = changes.length === 1 ? 'Benchmark version change:' : 'Benchmark version changes:';
+        ulEl.appendChild(label);
+        changes.forEach(function (c) {
+            var li = document.createElement('li');
+            li.className = 'attr-note attr-version-change';
+            var names = (c.benchmarks || []).join(', ');
+            // On the compare page the model comes first, so its coloured dot marks the entry.
+            li.appendChild(document.createTextNode((c.model ? c.model + ': ' : '') +
+                c.date + ', version ' + c.version + ': ' + c.summary + (names ? ' (' + names + ')' : '')));
+            if (isSafeLink(c.link)) {
+                var a = document.createElement('a');
+                a.href = c.link;
+                a.textContent = 'Details';
+                a.setAttribute('aria-label', 'Details on the version ' + c.version + ' change of ' + c.date);
+                li.appendChild(document.createTextNode(' '));
+                li.appendChild(a);
+            }
+            ulEl.appendChild(li);
+        });
+    }
+
+    /** The summary lines of a trend panel, with the marker hint when the month has changes. */
+    function summaryLines(meta) {
+        var lines = (meta && meta.defaultLines) || [];
+        return meta && meta.versionChangeHint ? lines.concat([meta.versionChangeHint]) : lines;
+    }
+
+    function renderAttributionList(ulEl, lines, versionChanges) {
         if (!ulEl) return;
         ulEl.innerHTML = '';
         var sink = ulEl;  // bullets after a "... and N more." marker land in its <details>
@@ -72,6 +112,7 @@
             if (d.querySelector('.attr-more-list').children.length) return;
             d.parentNode.textContent = d.querySelector('summary').textContent;
         });
+        appendVersionChanges(ulEl, versionChanges);
     }
 
     function eventTouchesPlot(gd, e) {
@@ -173,6 +214,38 @@
             });
         }
         return bar;
+    }
+
+    /* Keyboard access: one button per month with recorded changes, before the list, that pins
+       the month with ``onSelect``; Tab then reaches its Details links. No record, no control. */
+    function ensureVersionMonthControl(aside, ulEl, points, onSelect) {
+        if (!aside || !ulEl) return;
+        var old = aside.querySelector('.trend-version-months');
+        if (old) old.parentNode.removeChild(old);
+        var months = [];
+        (points || []).forEach(function (point, idx) {
+            if (point && point.versionChanges && point.versionChanges.length) months.push(idx);
+        });
+        if (!months.length) return;
+        var box = document.createElement('div');
+        box.className = 'trend-version-months is-flex is-flex-wrap-wrap is-align-items-center';
+        box.setAttribute('role', 'group');
+        box.setAttribute('aria-label', 'Months with benchmark version changes');
+        var label = document.createElement('span');
+        label.textContent = 'Version changes:';
+        box.appendChild(label);
+        months.forEach(function (idx) {
+            var first = points[idx].versionChanges[0];
+            var month = String(first.month || first.date).slice(0, 7);
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'button is-small is-light trend-version-month';
+            button.textContent = month;
+            button.setAttribute('aria-label', 'Show the benchmark version changes of ' + month);
+            button.addEventListener('click', onSelect.bind(null, idx));
+            box.appendChild(button);
+        });
+        ulEl.parentNode.insertBefore(box, ulEl);
     }
 
     /* Draggable divider between the plot column and the attribution column.
@@ -314,10 +387,13 @@
     window.BrainScoreTrendHover = {
         applyLogo: applyLogo,
         renderAttributionList: renderAttributionList,
+        summaryLines: summaryLines,
+        isSafeLink: isSafeLink,
         eventTouchesPlot: eventTouchesPlot,
         nearestIndexFromMouseX: nearestIndexFromMouseX,
         bindPlotlyHover: bindPlotlyHover,
         ensureHoldBar: ensureHoldBar,
+        ensureVersionMonthControl: ensureVersionMonthControl,
         wireColumnResizers: wireColumnResizers,
         wireResponsiveResize: wireResponsiveResize,
     };

@@ -245,3 +245,122 @@ test('one click on a stability export of a due series builds it and downloads it
     await settle();
     assert.equal(downloads[2], 'svg');
 });
+
+// Recorded benchmark version changes (benchmark_changes.yaml) on the stability timeline.
+function versionPayload() {
+    const change = {date: '2026-01-15', summary: 'Ceiling <b>corrected</b>.', link: '/blog/noise_ceiling_corrections/'};
+    return {benchmarks: [
+        {id: 'neural_vision_v0', label: 'neural', is_leaf: false, parent_id: null, versions: [{version: 0}]},
+        {id: 'IT_v4', label: 'MajajHong2015.IT-pls', is_leaf: true, parent_id: 'neural_vision_v0', versions: [
+            {version: 3, valid_from: '2020-01-01'},
+            {version: 4, valid_from: '2026-01-16T00:00:00Z', change}
+        ]},
+        {id: 'V1_v3', label: 'FreemanZiemba2013.V1-pls', is_leaf: true, parent_id: 'neural_vision_v0', versions: [
+            {version: 3, valid_from: null, change: Object.assign({}, change, {link: '//evil.example/x'})}
+        ]},
+        {id: 'behavior_v0', label: 'behavior', is_leaf: false, parent_id: null, versions: [{version: 0}]},
+        {id: 'Old_v2', label: 'Old2019', is_leaf: true, parent_id: 'behavior_v0', versions: [
+            {version: 2, valid_from: '2019-01-01', change}
+        ]}
+    ]};
+}
+
+test('version change markers: leaves under the selected benchmarks, inside the plotted range', () => {
+    const dates = ['2025-03-31', '2026-06-30'];
+    const markers = stability.versionChangeMarkers(versionPayload(), ['neural_vision_v0', 'behavior_v0'], dates);
+    // Old2019 lies before the first snapshot; V1 has no valid_from, so the recorded date is used.
+    assert.deepEqual(JSON.parse(JSON.stringify(markers)), [
+        {date: '2026-01-15', changes: [{benchmark: 'FreemanZiemba2013.V1-pls', version: 3,
+            summary: 'Ceiling <b>corrected</b>.', link: ''}]},
+        {date: '2026-01-16', changes: [{benchmark: 'MajajHong2015.IT-pls', version: 4,
+            summary: 'Ceiling <b>corrected</b>.', link: '/blog/noise_ceiling_corrections/'}]}
+    ]);
+    assert.deepEqual(stability.versionChangeMarkers(versionPayload(), ['IT_v4'], dates).map(m => m.date), ['2026-01-16']);
+    assert.deepEqual(stability.versionChangeMarkers(versionPayload(), ['behavior_v0'], dates), []);
+    assert.deepEqual(stability.versionChangeMarkers(versionPayload(), ['IT_v4'], []), []);
+});
+
+test('version change markers add one escaped diamond trace and leave the plotted values alone', () => {
+    const series = [{date: '2025-03-31', r: 0.4, n: 20}, {date: '2026-06-30', r: 0.6, n: 40}];
+    const plain = stability.buildPlotlyStability(series, {compact: false});
+    const markers = stability.versionChangeMarkers(versionPayload(), ['IT_v4'], series.map(p => p.date));
+    const marked = stability.buildPlotlyStability(series, {compact: false, versionMarkers: markers});
+
+    assert.equal(plain.data.length, 2);
+    assert.equal(marked.data.length, 3);
+    assert.deepEqual(marked.data.slice(0, 2), plain.data);
+    assert.deepEqual(marked.layout, plain.layout);
+    const trace = marked.data[2];
+    assert.equal(trace.marker.symbol, 'diamond');
+    assert.deepEqual(trace.x, ['2026-01-16']);
+    assert.equal(trace.showlegend, false);
+    assert.match(trace.text[0], /MajajHong2015\.IT-pls, version 4 \(2026-01-16\): Ceiling &lt;b&gt;corrected&lt;\/b&gt;\./);
+    assert.equal(trace.text[0].includes('<b>'), false);
+});
+
+function popupPage() {
+    const { createDocument } = require('./fake-dom.js');
+    const document = createDocument();
+    document.body.innerHTML =
+        '<div><button id="info" aria-expanded="false" aria-controls="popup" hidden>i</button>' +
+        '<button id="expand">Expand</button><div id="popup" role="dialog" tabindex="-1" hidden></div></div>';
+    const button = document.getElementById('info');
+    const popup = document.getElementById('popup');
+    stability.wireVersionPopup(document, button, popup);
+    return { document, button, popup };
+}
+
+test('the info popup lists the recorded changes with text nodes and safe links', () => {
+    const { document, button, popup } = popupPage();
+    const markers = stability.versionChangeMarkers(versionPayload(), ['neural_vision_v0'], ['2025-03-31', '2026-06-30']);
+    stability.renderVersionPopup(document, button, popup, markers);
+
+    assert.equal(button.hidden, false);
+    assert.equal(popup.hidden, true);
+    const items = popup.querySelectorAll('li');
+    assert.equal(items.length, 2);
+    assert.equal(items[0].childNodes[0].nodeType, 3);
+    assert.equal(items[0].childNodes[0].data,
+        '2026-01-15, FreemanZiemba2013.V1-pls, version 3: Ceiling <b>corrected</b>.');
+    assert.equal(items[0].querySelector('a'), null);  // unsafe link: no anchor
+    const link = items[1].querySelector('a');
+    assert.equal(link.getAttribute('href'), '/blog/noise_ceiling_corrections/');
+    assert.equal(link.getAttribute('aria-label'), 'Details on version 4 of MajajHong2015.IT-pls');
+});
+
+test('the info popup opens with the keyboard, closes on Escape and returns focus', () => {
+    const { pressEnter, pressEscape, pressTab } = require('./fake-dom.js');
+    const { document, button, popup } = popupPage();
+    const markers = stability.versionChangeMarkers(versionPayload(), ['IT_v4'], ['2025-03-31', '2026-06-30']);
+    stability.renderVersionPopup(document, button, popup, markers);
+
+    button.focus();
+    pressEnter(document);
+    assert.equal(popup.hidden, false);
+    assert.equal(button.getAttribute('aria-expanded'), 'true');
+    assert.equal(document.activeElement, popup);
+    assert.equal(pressTab(document).textContent, 'Details');
+
+    let documentEscapes = 0;  // the expanded panel's own Escape handler must not also run
+    document.addEventListener('keydown', () => { documentEscapes += 1; });
+    pressEscape(document);
+    assert.equal(popup.hidden, true);
+    assert.equal(button.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.activeElement, button);
+    assert.equal(documentEscapes, 0);
+
+    pressEnter(document);
+    assert.equal(popup.hidden, false);
+    button.focus();
+    pressEnter(document);  // the button toggles it closed again
+    assert.equal(popup.hidden, true);
+});
+
+test('no info button without a recorded change', () => {
+    const { document, button, popup } = popupPage();
+    button.hidden = false;
+    stability.renderVersionPopup(document, button, popup, []);
+    assert.equal(button.hidden, true);
+    assert.equal(popup.hidden, true);
+    assert.equal(popup.childNodes.length, 0);
+});

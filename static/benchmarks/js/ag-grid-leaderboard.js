@@ -184,6 +184,12 @@ ScoreCellRenderer.prototype.init = function(params) {
   pill.className = 'score-pill';
   pill.textContent = display;
   pill.style.backgroundColor = bg;
+  // Past-date view: the value is from an earlier benchmark version.
+  if (cellObj.versionNote && display !== 'X') {
+    pill.classList.add('score-pill--earlier-version');
+    pill.title = cellObj.versionNote;
+    pill.setAttribute('aria-label', display + '. ' + cellObj.versionNote);
+  }
   this.eGui.appendChild(pill);
 };
 ScoreCellRenderer.prototype.getGui = function() {

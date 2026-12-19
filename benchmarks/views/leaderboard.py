@@ -11,6 +11,7 @@ from django.shortcuts import render
 
 from ..benchmark_metadata.filters import (REGION_ORDER, SPECIES_ORDER, filter_entry, options,
                                          public_data_value)
+from ..benchmark_changes import changes_for_client
 from ..models import Model
 from ..public_names import has_at_sign, public_display_name
 from ..utils import cache_get_context, cache_page_for_public_only, load_news
@@ -677,6 +678,8 @@ def get_ag_grid_context(user=None, domain="vision", benchmark_filter=None, model
         'benchmark_ids': json.dumps(benchmark_ids),
         'version_windows': json.dumps(json_serializable(version_windows)),
         'benchmark_bibtex_map': context['benchmark_bibtex_map'],
+        # Recorded reasons for version changes of the shown leaf benchmarks (benchmark_changes.yaml).
+        'benchmark_changes': json.dumps(changes_for_client([b.identifier for b in leaves])),
 
         # Essential metadata
         'domain': context['domain'],
@@ -697,6 +700,7 @@ def get_ag_grid_context(user=None, domain="vision", benchmark_filter=None, model
     script_blob_keys = (
         'row_data', 'version_windows', 'column_defs', 'benchmark_groups', 'filter_options',
         'benchmark_metadata', 'benchmark_tree', 'benchmark_ids', 'benchmark_bibtex_map',
+        'benchmark_changes',
     )
     for key in script_blob_keys:
         minimal_context[key] = (minimal_context[key]

@@ -3,6 +3,7 @@ import re
 from decimal import Decimal
 from typing import Any, Dict, List
 
+from benchmarks.benchmark_changes import change_fields, find_change, load_benchmark_changes
 from benchmarks.models import FinalBenchmarkContext, FinalModelContext
 from benchmarks.model_metadata.architecture import get_compare_metadata
 
@@ -262,7 +263,12 @@ def _build_compare_dashboard_payload(
         })
 
     benchmark_payload_by_type = {item["type_id"]: item for item in benchmark_payload}
+    recorded_changes = load_benchmark_changes()
     for type_id, versions in version_windows.items():
+        for window in versions.values():
+            change = find_change(type_id, window["version"], recorded_changes)
+            if change:
+                window["change"] = change_fields(change)
         benchmark_payload_by_type[type_id]["versions"] = sorted(
             versions.values(), key=lambda item: item["version"]
         )

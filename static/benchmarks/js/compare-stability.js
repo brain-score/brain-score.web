@@ -227,6 +227,121 @@
         });
     }
 
+    /** A site path with one leading slash, or an https URL; anything else gets no link. */
+    function isSafeLink(link) {
+        if (typeof link !== 'string' || !link) return false;
+        if (/[\\\s\x00-\x1f\x7f]/.test(link)) return false;
+        if (link.charAt(0) === '/') return link.charAt(1) !== '/';
+        return /^https:\/\/[^\/?#@]+(?:[\/?#]|$)/.test(link);
+    }
+
+    function escapeHoverText(text) {
+        return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    /** Recorded changes of the leaves under the selected benchmarks, grouped by the date the new
+        version became valid; only dates inside the plotted range. */
+    function versionChangeMarkers(payload, benchmarkIds, dates) {
+        if (!dates || !dates.length) return [];
+        var first = String(dates[0]).slice(0, 10);
+        var last = String(dates[dates.length - 1]).slice(0, 10);
+        var benchmarks = (payload && payload.benchmarks) || [];
+        var byId = {};
+        benchmarks.forEach(function (benchmark) { byId[benchmark.id] = benchmark; });
+        var wanted = {};
+        (benchmarkIds || []).forEach(function (id) { if (id) wanted[id] = true; });
+        function selected(benchmark) {
+            var seen = {};
+            for (var current = benchmark; current && !seen[current.id]; current = byId[current.parent_id]) {
+                if (wanted[current.id]) return true;
+                seen[current.id] = true;
+            }
+            return false;
+        }
+        var groups = {};
+        benchmarks.forEach(function (benchmark) {
+            if (!benchmark.is_leaf || !selected(benchmark)) return;
+            (benchmark.versions || []).forEach(function (version) {
+                var change = version.change;
+                if (!change) return;
+                var date = String(version.valid_from || change.date || '').slice(0, 10);
+                if (!date || date < first || date > last) return;
+                (groups[date] = groups[date] || []).push({
+                    benchmark: benchmark.label || benchmark.id,
+                    version: version.version,
+                    summary: change.summary,
+                    link: isSafeLink(change.link) ? change.link : ''
+                });
+            });
+        });
+        return Object.keys(groups).sort().map(function (date) {
+            return {date: date, changes: groups[date]};
+        });
+    }
+
+    function versionMarkerText(marker) {
+        return marker.changes.map(function (change) {
+            return 'Benchmark version change: ' + change.benchmark + ', version ' + change.version +
+                ' (' + marker.date + '): ' + change.summary;
+        }).join('\n');
+    }
+
+    /** Fill the info popup with the markers' changes (text nodes, safe links); no marker, no button. */
+    function renderVersionPopup(document, button, popup, markers) {
+        if (!button || !popup) return;
+        while (popup.firstChild) popup.removeChild(popup.firstChild);
+        var has = !!(markers && markers.length);
+        button.hidden = !has;
+        if (!has) {
+            popup.hidden = true;
+            button.setAttribute('aria-expanded', 'false');
+            return;
+        }
+        var head = document.createElement('strong');
+        head.textContent = 'Benchmark version changes in this chart';
+        popup.appendChild(head);
+        var list = document.createElement('ul');
+        markers.forEach(function (marker) {
+            marker.changes.forEach(function (change) {
+                var item = document.createElement('li');
+                item.appendChild(document.createTextNode(
+                    marker.date + ', ' + change.benchmark + ', version ' + change.version + ': ' + change.summary));
+                if (change.link) {
+                    var link = document.createElement('a');
+                    link.href = change.link;
+                    link.textContent = 'Details';
+                    link.setAttribute('aria-label', 'Details on version ' + change.version + ' of ' + change.benchmark);
+                    item.appendChild(document.createTextNode(' '));
+                    item.appendChild(link);
+                }
+                list.appendChild(item);
+            });
+        });
+        popup.appendChild(list);
+    }
+
+    /** Escape closes the popup and returns focus to the button. */
+    function wireVersionPopup(document, button, popup) {
+        if (!button || !popup) return;
+        function setOpen(open) {
+            popup.hidden = !open;
+            button.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) popup.focus();
+        }
+        button.addEventListener('click', function (event) {
+            event.preventDefault();
+            setOpen(popup.hidden);
+        });
+        function onKeydown(event) {
+            if (event.key !== 'Escape' || popup.hidden) return;
+            event.stopPropagation();  // the expanded panel also closes on Escape
+            setOpen(false);
+            button.focus();
+        }
+        button.addEventListener('keydown', onKeydown);
+        popup.addEventListener('keydown', onKeydown);
+    }
+
     function buildPlotlyStability(series, options) {
         options = options || {};
         var compact = !!options.compact;
@@ -257,7 +372,20 @@
                     marker: {color: '#078930', size: 6},
                     hovertemplate: '%{x}<br>Pearson r: %{y:.3f}<br>Paired models: %{customdata}<extra></extra>'
                 }
-            ],
+            ].concat((options.versionMarkers || []).length ? [{
+                x: options.versionMarkers.map(function (marker) { return marker.date; }),
+                y: options.versionMarkers.map(function () { return 1; }),
+                text: options.versionMarkers.map(function (marker) {
+                    return escapeHoverText(versionMarkerText(marker)).replace(/\n/g, '<br>') +
+                        '<br>The i button above the chart lists the reasons with links.';
+                }),
+                type: 'scatter',
+                mode: 'markers',
+                name: 'Benchmark version change',
+                showlegend: false,
+                marker: {symbol: 'diamond', size: 9, color: '#ffffff', line: {color: '#26342d', width: 1.5}},
+                hovertemplate: '%{text}<extra></extra>'
+            }] : []),
             layout: {
                 height: compact ? 230 : (options.expandedHeight || 640),
                 margin: compact ? {t: 8, r: 10, b: 30, l: 35} : {t: 45, r: 95, b: 65, l: 80},
@@ -358,6 +486,9 @@
         var downloadCsv = document.getElementById('benchmark-stability-download-csv');
         var expandButton = document.getElementById('benchmark-stability-expand');
         var panel = document.getElementById('benchmark-correlation-stability-panel');
+        var versionButton = document.getElementById('benchmark-stability-version-button');
+        var versionPopup = document.getElementById('benchmark-stability-version-popup');
+        wireVersionPopup(document, versionButton, versionPopup);
         var browserRoot = document.defaultView || {};
         var plotly = browserRoot.Plotly;
         var latestSeries = [];
@@ -415,8 +546,12 @@
                 currentDate: latestState.asOfDate,
                 logoUrl: browserRoot.logo_url,
                 compact: !expanded,
-                expandedHeight: Math.max(500, (browserRoot.innerHeight || 800) - 210)
+                expandedHeight: Math.max(500, (browserRoot.innerHeight || 800) - 210),
+                versionMarkers: versionChangeMarkers(payload, [
+                    latestSelection.firstBenchmarkId, latestSelection.secondBenchmarkId
+                ], latestSeries.map(function (point) { return point.date; }))
             };
+            renderVersionPopup(document, versionButton, versionPopup, latestOptions.versionMarkers);
             var plotted = latestSeries.filter(function (point) { return point.r !== null; });
             var hasCorrelation = plotted.length > 0;
             var largest = Math.max.apply(null, [0].concat(latestSeries.map(function (point) { return point.n; })));
@@ -583,6 +718,9 @@
         createStabilityPlot: createStabilityPlot,
         stabilitySnapshotDates: stabilitySnapshotDates,
         pairedCorrelation: pairedCorrelation,
+        renderVersionPopup: renderVersionPopup,
+        versionChangeMarkers: versionChangeMarkers,
+        wireVersionPopup: wireVersionPopup,
         stabilityToCsv: stabilityToCsv
     };
 }));

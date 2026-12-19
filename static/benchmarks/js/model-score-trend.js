@@ -178,7 +178,7 @@
 
         function restoreDefault() {
             if (pinnedIdx !== null) return;
-            renderAttributionList(ul, meta.defaultLines || []);
+            renderAttributionList(ul, H.summaryLines(meta));
         }
 
         function clearPin() {
@@ -186,7 +186,7 @@
             lastMouseIdx = -1;
             if (holdBar) holdBar.classList.remove('is-active');
             if (aside) aside.classList.remove('trend-attribution-panel--pinned');
-            renderAttributionList(ul, meta.defaultLines || []);
+            renderAttributionList(ul, H.summaryLines(meta));
         }
 
         function setPin(idx) {
@@ -195,12 +195,13 @@
             if (!entry || !entry.lines) return;
             pinnedIdx = idx;
             lastMouseIdx = idx;
-            renderAttributionList(ul, entry.lines);
+            renderAttributionList(ul, entry.lines, entry.versionChanges);
             if (holdBar) holdBar.classList.add('is-active');
             if (aside) aside.classList.add('trend-attribution-panel--pinned');
         }
 
         holdBar = ensureHoldBar(aside, clearPin);
+        H.ensureVersionMonthControl(aside, ul, points, setPin);
 
         function onKeydown(e) {
             if (e.key !== 'Escape' || pinnedIdx === null) return;
@@ -218,7 +219,7 @@
             if (idx < 0) return;
             lastMouseIdx = idx;
             var entry = points[idx];
-            if (entry && entry.lines) renderAttributionList(ul, entry.lines);
+            if (entry && entry.lines) renderAttributionList(ul, entry.lines, entry.versionChanges);
         }, function () {
             if (pinnedIdx !== null) return;
             restoreDefault();
@@ -231,7 +232,7 @@
             if (idx === lastMouseIdx) return;
             lastMouseIdx = idx;
             var entry = points[idx];
-            if (entry && entry.lines) renderAttributionList(ul, entry.lines);
+            if (entry && entry.lines) renderAttributionList(ul, entry.lines, entry.versionChanges);
         }
         function onPlotMouseLeave() {
             if (pinnedIdx !== null) return;
