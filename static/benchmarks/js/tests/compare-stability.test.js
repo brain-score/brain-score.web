@@ -245,3 +245,95 @@ test('one click on a stability export of a due series builds it and downloads it
     await settle();
     assert.equal(downloads[2], 'svg');
 });
+
+// Recorded benchmark version changes (benchmark_changes.yaml) on the stability timeline.
+function versionPayload() {
+    const change = {date: '2026-01-15', summary: 'Ceiling <b>corrected</b>.', link: '/blog/noise_ceiling_corrections/'};
+    return {benchmarks: [
+        {id: 'neural_vision_v0', label: 'neural', is_leaf: false, parent_id: null, versions: [{version: 0}]},
+        {id: 'IT_v4', label: 'MajajHong2015.IT-pls', is_leaf: true, parent_id: 'neural_vision_v0', versions: [
+            {version: 3, valid_from: '2020-01-01'},
+            {version: 4, valid_from: '2026-01-16T00:00:00Z', change}
+        ]},
+        {id: 'V1_v3', label: 'FreemanZiemba2013.V1-pls', is_leaf: true, parent_id: 'neural_vision_v0', versions: [
+            {version: 3, valid_from: null, change: Object.assign({}, change, {link: '//evil.example/x'})}
+        ]},
+        {id: 'behavior_v0', label: 'behavior', is_leaf: false, parent_id: null, versions: [{version: 0}]},
+        {id: 'Old_v2', label: 'Old2019', is_leaf: true, parent_id: 'behavior_v0', versions: [
+            {version: 2, valid_from: '2019-01-01', change}
+        ]}
+    ]};
+}
+
+test('version change markers: leaves under the selected benchmarks, inside the plotted range', () => {
+    const dates = ['2025-03-31', '2026-06-30'];
+    const markers = stability.versionChangeMarkers(versionPayload(), ['neural_vision_v0', 'behavior_v0'], dates);
+    // Old2019 lies before the first snapshot; V1 has no valid_from, so the recorded date is used.
+    assert.deepEqual(JSON.parse(JSON.stringify(markers)), [
+        {date: '2026-01-15', changes: [{benchmark: 'FreemanZiemba2013.V1-pls', version: 3,
+            summary: 'Ceiling <b>corrected</b>.', link: ''}]},
+        {date: '2026-01-16', changes: [{benchmark: 'MajajHong2015.IT-pls', version: 4,
+            summary: 'Ceiling <b>corrected</b>.', link: '/blog/noise_ceiling_corrections/'}]}
+    ]);
+    assert.deepEqual(stability.versionChangeMarkers(versionPayload(), ['IT_v4'], dates).map(m => m.date), ['2026-01-16']);
+    assert.deepEqual(stability.versionChangeMarkers(versionPayload(), ['behavior_v0'], dates), []);
+    assert.deepEqual(stability.versionChangeMarkers(versionPayload(), ['IT_v4'], []), []);
+});
+
+test('version change markers add one escaped diamond trace and leave the plotted values alone', () => {
+    const series = [{date: '2025-03-31', r: 0.4, n: 20}, {date: '2026-06-30', r: 0.6, n: 40}];
+    const plain = stability.buildPlotlyStability(series, {compact: false});
+    const markers = stability.versionChangeMarkers(versionPayload(), ['IT_v4'], series.map(p => p.date));
+    const marked = stability.buildPlotlyStability(series, {compact: false, versionMarkers: markers});
+
+    assert.equal(plain.data.length, 2);
+    assert.equal(marked.data.length, 3);
+    assert.deepEqual(marked.data.slice(0, 2), plain.data);
+    assert.deepEqual(marked.layout, plain.layout);
+    const trace = marked.data[2];
+    assert.equal(trace.marker.symbol, 'diamond');
+    assert.deepEqual(trace.x, ['2026-01-16']);
+    assert.equal(trace.showlegend, false);
+    assert.match(trace.text[0], /MajajHong2015\.IT-pls, version 4 \(2026-01-16\): Ceiling &lt;b&gt;corrected&lt;\/b&gt;\./);
+    assert.equal(trace.text[0].includes('<b>'), false);
+});
+
+function noteDocument() {
+    function element(tag) {
+        return {
+            tagName: tag, childNodes: [], attributes: {}, hidden: true, _text: '',
+            get firstChild() { return this.childNodes[0] || null; },
+            removeChild(child) { this.childNodes.splice(this.childNodes.indexOf(child), 1); },
+            appendChild(child) { this.childNodes.push(child); return child; },
+            setAttribute(name, value) { this.attributes[name] = value; },
+            set textContent(value) { this.childNodes = []; this._text = String(value); },
+            get textContent() { return this._text + this.childNodes.map(c => c.nodeType === 3 ? c.data : c.textContent).join(''); }
+        };
+    }
+    return {createElement: element, createTextNode: data => ({nodeType: 3, data: String(data)})};
+}
+
+test('the reason note shows the marker of the wayback date with text nodes and safe links', () => {
+    const document = noteDocument();
+    const note = document.createElement('p');
+    const markers = stability.versionChangeMarkers(versionPayload(), ['neural_vision_v0'], ['2025-03-31', '2026-06-30']);
+
+    stability.renderVersionNote(document, note, markers, '2026-01-16');
+    assert.equal(note.hidden, false);
+    assert.equal(note.childNodes[0].textContent, 'Benchmark version change on 2026-01-16:');
+    const line = note.childNodes[2];
+    assert.equal(line.childNodes[0].nodeType, 3);
+    assert.equal(line.childNodes[0].data, 'MajajHong2015.IT-pls, version 4: Ceiling <b>corrected</b>.');
+    const link = line.childNodes[2];
+    assert.equal(link.tagName, 'a');
+    assert.equal(link.href, '/blog/noise_ceiling_corrections/');
+    assert.equal(link.textContent, 'Details');
+    assert.equal(link.attributes['aria-label'], 'Details on version 4 of MajajHong2015.IT-pls');
+
+    // Unsafe link: text only. Another date: empty and hidden again.
+    stability.renderVersionNote(document, note, markers, '2026-01-15');
+    assert.equal(note.childNodes[2].childNodes.length, 1);
+    stability.renderVersionNote(document, note, markers, '2026-06-30');
+    assert.equal(note.hidden, true);
+    assert.equal(note.childNodes.length, 0);
+});
