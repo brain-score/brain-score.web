@@ -208,14 +208,20 @@ class CompetitionPageTests(SimpleTestCase):
 
     def get_with_file(self, data):
         """The anonymous page for a data file with this content; validation must log an error."""
+        return self.get_with_text(json.dumps(data))
+
+    def get_with_text(self, text):
+        """The anonymous page for a data file with this text; the load must log an error and
+        cache nothing."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         path = Path(folder.name) / 'competition2022.json'
-        path.write_text(json.dumps(data), encoding='utf-8')
+        path.write_text(text, encoding='utf-8')
         competition2022.load_context.cache_clear()
         with patch.object(competition2022, 'DATA_FILE', path), \
                 self.assertLogs('benchmarks.views.competition2022', level='ERROR'):
             response = self.client.get('/competition2022/')
+        self.assertEqual(competition2022.load_context.cache_info().currsize, 0)
         competition2022.load_context.cache_clear()
         return response
 
@@ -277,3 +283,15 @@ class CompetitionPageTests(SimpleTestCase):
                 self.assertLogs('benchmarks.views.competition2022', level='ERROR'):
             response = self.client.get('/competition2022/')
         self.assert_empty_tables(response)
+
+    def test_deep_nesting_in_the_file_gives_empty_tables(self):
+        # json.load of the file itself
+        depth = 100000
+        self.assert_empty_tables(self.get_with_text('[' * depth + '0' + ']' * depth))
+
+    def test_deep_nesting_in_comparison_data_gives_empty_tables(self):
+        # json.loads of the comparison_data text during validation
+        depth = 100000
+        data = copy.deepcopy(self.data)
+        data['comparison_data'] = '[' * depth + ']' * depth
+        self.assert_empty_tables(self.get_with_file(data))

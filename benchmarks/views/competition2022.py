@@ -218,7 +218,7 @@ def empty_context():
 def view(request):
     try:
         context = dict(load_context())
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RecursionError):  # RecursionError: deeply nested JSON
         logger.exception('The 2022 competition data file could not be read')
         context = empty_context()
     else:
