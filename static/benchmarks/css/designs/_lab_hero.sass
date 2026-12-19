@@ -1,9 +1,9 @@
 // Direction "lab", hero graphic: one stimulus goes to a model (network, blue) and to a brain
 // (head art, green); the model predicts the activity of the brain; prediction and recording
 // are compared on the dot map of the cortex, and their agreement fills a ring or a line.
-// Markup: templates/benchmarks/home/hero/_lab.html and _lab_<variant>.html (?hero=a|b).
-// Variant a, overlay: the predicted map slides from the network onto the recorded map.
-// Variant b, front: the prediction sweeps over the recorded activity as a front.
+// Markup: templates/benchmarks/home/hero/_lab.html. The predicted map (a small brain beside the
+// network) slides onto the recorded map inside the head; both have one outline (#hero-brain),
+// so the comparison reads as "same shape, how well do they match".
 // The motion is CSS only. This file comes before designs/_lab.sass in main.sass: the rule of
 // that file that stops the motion off screen must follow every animation rule of this one.
 
@@ -41,12 +41,11 @@
 $lab-stimuli: 5
 $lab-share: 20%
 
-// The activity of one cell (a group of cortex dots, hero/_lab.html): how late a front that
-// comes from the network reaches it (0 to 1), and for each stimulus the recorded level, the
-// predicted level and how well the two agree (0 to 1). The values are an illustration.
-@mixin lab-cell($name, $distance, $recorded, $predicted, $match)
+// The activity of one cell (a group of cortex dots, hero/_lab.html): for each stimulus the
+// recorded level, the predicted level and how well the two agree (0 to 1). The values are an
+// illustration.
+@mixin lab-cell($name, $recorded, $predicted, $match)
   .hero-cell--#{$name}
-    --d: #{$distance}
     @for $s from 1 through $lab-stimuli
       --b#{$s - 1}: #{nth($recorded, $s)}
       --m#{$s - 1}: #{nth($predicted, $s)}
@@ -57,34 +56,33 @@ $lab-share: 20%
   .landing-hero__art img
     filter: var(--hero-art-filter)
 
-  // ---------- hero graphic: the parts that both variants have ----------
   .landing-hero__graphic--lab
     --loop: calc(var(--motion-stimulus) * #{$lab-stimuli})
     // how well prediction and recording agree for each stimulus (an illustration, not a score)
-    --a0: 0.69
-    --a1: 0.52
+    --a0: 0.67
+    --a1: 0.51
     --a2: 0.89
-    --a3: 0.6
-    --a4: 0.78
+    --a3: 0.56
+    --a4: 0.75
 
-    @include lab-cell(a, 0.1, 0.68 0.37 0.26 0.38 0.33, 0.43 0.62 0.24 0.28 0.25, 0.35 0.21 0 0.35 0.44)
-    @include lab-cell(b, 0.13, 0.48 0.72 0.4 0.75 0.41, 0.44 0.32 0.35 0.46 0.57, 1 0 0.92 0.3 0.51)
-    @include lab-cell(c, 0.21, 0.92 0.46 0.4 0.49 0.49, 0.71 0.63 0.39 0.42 0.37, 0.75 0.58 1 0.86 0.54)
-    @include lab-cell(d, 0.29, 0.77 0.67 0.65 0.79 0.71, 0.86 0.37 0.66 0.72 0.65, 1 0.15 1 1 1)
-    @include lab-cell(e, 0.37, 0.76 0.54 0.29 0.32 0.53, 0.63 0.35 0.32 0.34 0.44, 0.88 0.28 0.94 1 0.85)
-    @include lab-cell(f, 0.4, 0.35 0.41 0.49 0.8 0.65, 0.47 0.23 0.49 0.71 0.65, 0.52 0 1 1 1)
-    @include lab-cell(g, 0.46, 0.57 0.62 0.69 0.73 0.92, 0.87 0.38 0.78 0.87 0.82, 0.45 0.26 1 0.91 1)
-    @include lab-cell(h, 0.5, 0.48 0.65 0.22 0.28 0.47, 0.43 0.25 0.25 0.26 0.46, 1 0 0 0 1)
-    @include lab-cell(i, 0.5, 0.57 0.88 0.43 0.51 0.77, 0.73 0.41 0.51 0.49 0.78, 0.75 0 0.85 1 1)
-    @include lab-cell(j, 0.63, 0.31 0.83 0.26 0.48 0.5, 0.35 0.36 0.28 0.25 0.57, 0.9 0 0 0 0.98)
-    @include lab-cell(k, 0.64, 0.55 0.76 0.68 0.55 0.86, 0.83 0.72 0.79 0.71 0.92, 0.45 1 0.96 0.7 1)
-    @include lab-cell(l, 0.66, 0.34 0.96 0.51 0.75 0.7, 0.53 0.67 0.57 0.44 0.84, 0.24 0.56 1 0.23 0.88)
-    @include lab-cell(m, 0.69, 0.63 0.29 0.42 0.33 0.67, 0.5 0.37 0.46 0.49 0.48, 0.76 0.58 0.98 0.29 0.55)
-    @include lab-cell(n, 0.78, 0.75 0.41 0.71 0.29 0.76, 0.66 0.62 0.77 0.7 0.59, 1 0.37 1 0 0.72)
-    @include lab-cell(o, 0.79, 0.21 0.77 0.44 0.79 0.43, 0.27 0.56 0.44 0.28 0.55, 0 0.59 1 0 0.66)
-    @include lab-cell(p, 0.84, 0.48 0.56 0.96 0.45 0.56, 0.54 0.84 0.98 0.81 0.62, 0.98 0.47 1 0.19 1)
-    @include lab-cell(q, 0.84, 0.27 0.68 0.76 0.72 0.45, 0.36 0.77 0.76 0.52 0.59, 0.36 1 1 0.58 0.65)
-    @include lab-cell(r, 0.97, 0.39 0.33 0.82 0.26 0.47, 0.32 0.56 0.8 0.67 0.36, 0.66 0.12 1 0 0.56)
+    @include lab-cell(a, 0.6 0.31 0.23 0.35 0.29, 0.37 0.62 0.22 0.25 0.22, 0.25 0 0 0.24 0)
+    @include lab-cell(b, 0.78 0.54 0.4 0.58 0.45, 0.62 0.57 0.38 0.42 0.37, 0.78 1 1 0.56 0.74)
+    @include lab-cell(c, 0.68 0.42 0.22 0.24 0.39, 0.47 0.37 0.23 0.25 0.32, 0.47 0.91 0 0 0.72)
+    @include lab-cell(d, 0.88 0.62 0.53 0.56 0.7, 0.9 0.44 0.57 0.58 0.57, 1 0.54 1 1 0.83)
+    @include lab-cell(e, 0.46 0.6 0.59 0.9 0.64, 0.58 0.26 0.56 0.74 0.68, 0.74 0 1 0.87 1)
+    @include lab-cell(f, 0.26 0.37 0.35 0.71 0.47, 0.31 0.19 0.33 0.52 0.55, 0.59 0 1 0.6 0.86)
+    @include lab-cell(g, 0.66 0.62 0.73 0.79 0.86, 0.91 0.34 0.79 0.86 0.74, 0.63 0.1 1 1 0.94)
+    @include lab-cell(h, 0.44 0.77 0.25 0.35 0.52, 0.45 0.3 0.28 0.27 0.54, 1 0 0 0.51 1)
+    @include lab-cell(i, 0.49 0.84 0.61 0.57 0.89, 0.81 0.62 0.72 0.65 0.94, 0.32 0.65 0.9 0.97 1)
+    @include lab-cell(j, 0.51 0.26 0.34 0.37 0.6, 0.44 0.29 0.38 0.47 0.45, 0.92 0 0.96 0.66 0.63)
+    @include lab-cell(k, 0.3 0.94 0.52 0.77 0.64, 0.46 0.68 0.56 0.4 0.79, 0.23 0.64 1 0.1 0.82)
+    @include lab-cell(l, 0.22 0.81 0.36 0.73 0.43, 0.26 0.49 0.36 0.24 0.54, 0 0.31 1 0 0.7)
+    @include lab-cell(m, 0.7 0.47 0.69 0.36 0.77, 0.76 0.64 0.78 0.73 0.7, 1 0.58 1 0 1)
+    @include lab-cell(n, 0.37 0.69 0.85 0.62 0.56, 0.52 0.86 0.87 0.65 0.71, 0.45 0.82 1 1 0.78)
+    @include lab-cell(o, 0.74 0.28 0.57 0.22 0.77, 0.52 0.46 0.61 0.54 0.44, 0.52 0.13 1 0 0.21)
+    @include lab-cell(p, 0.2 0.46 0.65 0.5 0.29, 0.22 0.56 0.61 0.4 0.38, 0 0.82 1 0.68 0.55)
+    @include lab-cell(q, 0.41 0.35 0.9 0.26 0.45, 0.36 0.62 0.88 0.75 0.4, 0.89 0.11 1 0 0.96)
+    @include lab-cell(r, 0.41 0.23 0.66 0.18 0.52, 0.28 0.41 0.66 0.56 0.28, 0.26 0 1 0 0)
 
   .hero-stop--model
     stop-color: var(--brand-blue)
@@ -96,12 +94,6 @@ $lab-share: 20%
     fill: none
     stroke: var(--hero-line)
     stroke-width: 1
-
-  .hero-bridge
-    fill: none
-    stroke: url(#hero-lab-signal)
-    stroke-width: 1.5
-    opacity: 0.7
 
   .hero-node--model
     fill: var(--hero-node)
@@ -129,8 +121,8 @@ $lab-share: 20%
       &.hero-step-#{$s}
         animation-delay: calc(var(--motion-stimulus) * #{$s})
 
-  // a signal that travels along a line: to the model and to the brain, through the network,
-  // and (variant b) from the network to the head
+  // a signal that travels along a line: from the stimulus to the model and to the brain, and
+  // through the network
   .hero-pulse
     fill: none
     stroke-width: 3
@@ -146,13 +138,46 @@ $lab-share: 20%
       stroke: var(--hero-model)
       animation: lab-pulse-model var(--motion-stimulus) ease-in-out infinite backwards
 
-    &.hero-pulse--bridge
-      stroke: url(#hero-lab-signal)
-      animation: lab-pulse-bridge var(--motion-stimulus) ease-in-out infinite backwards
-
     @for $i from 0 through 2
       &.hero-step-#{$i}
         animation-delay: calc(var(--motion-stimulus) * #{$i * 0.03})
+
+  // ---------- the brain: one outline (#hero-brain) for every part ----------
+  // The outline is drawn over the skull of the head art, in the coordinates of the box that
+  // the head art and the graphic share (designs/_lab.sass); hero/_lab.html gives the rule.
+  // Under the dots: the surface of the brain and its glow, which is a blurred copy of the
+  // outline and shows how well prediction and recording agree.
+  .hero-lens
+    fill: var(--hero-lens)
+
+  .hero-glow
+    fill: var(--hero-halo)
+    filter: blur(9px)
+    opacity: 0
+    animation: lab-glow var(--loop) ease-in-out infinite
+
+  .hero-sulci
+    fill: none
+    stroke: var(--hero-line)
+    stroke-width: 1.2
+    stroke-linecap: round
+
+  // the outline of the recorded brain, and on it the line that grows to the agreement
+  .hero-ring
+    fill: none
+    stroke: var(--hero-line)
+    stroke-width: 1.5
+    stroke-linejoin: round
+
+    &.hero-ring--level
+      stroke: url(#hero-lab-signal)
+      stroke-width: 3
+      stroke-linecap: round
+      // the outline has the length 100 (pathLength); the gap is longer than the outline and
+      // the rest offset is past its end, so the round cap of the line does not show at rest
+      stroke-dasharray: 100 110
+      stroke-dashoffset: 101px
+      animation: lab-ring var(--loop) ease-in-out infinite
 
   // the dot maps: recorded activity (green), predicted activity (blue, a wider dot under the
   // green one, so it shows as a rim) and the dots where the two agree (bright, on top)
@@ -164,6 +189,7 @@ $lab-share: 20%
     stroke: var(--hero-brain)
     stroke-width: 9
     opacity: var(--hero-rest)
+    animation: lab-brain var(--loop) ease-in-out infinite
 
   .hero-map--model .hero-cell
     stroke: var(--hero-model)
@@ -177,72 +203,25 @@ $lab-share: 20%
       stroke: var(--hero-match)
       stroke-width: 9
       opacity: 0
+      animation: lab-match var(--loop) ease-in-out infinite
 
-  // ---------- hero graphic a, overlay: the predicted map slides onto the recorded map ----------
-  .hero-lens
-    fill: var(--hero-lens)
+  // the predicted brain: the same outline and the same dots, small, beside the network; it
+  // slides onto the recorded brain to be compared with it
+  .hero-map--model
+    transform-origin: 507px 146px
+    transform: translate(-287px, 106px) scale(0.34)
+    animation: lab-slide var(--motion-stimulus) cubic-bezier(0.45, 0, 0.2, 1) infinite
 
-  .hero-ring
-    fill: none
-    stroke: var(--hero-line)
-    stroke-width: 1.5
+    .hero-cell
+      animation: lab-model var(--loop) ease-in-out infinite
 
-    &.hero-ring--level
-      stroke: url(#hero-lab-signal)
-      stroke-width: 3
-      stroke-linecap: round
-      stroke-dasharray: 100
-      stroke-dashoffset: 100px
-      animation: lab-ring var(--loop) ease-in-out infinite
-
-  .landing-hero__graphic--lab-a
-    .hero-map--model
-      transform-origin: 510px 122px
-      transform: translate(-278px, 128px) scale(0.45)
-      animation: lab-slide var(--motion-stimulus) cubic-bezier(0.45, 0, 0.2, 1) infinite
-
-      .hero-cell
-        animation: lab-model-a var(--loop) ease-in-out infinite
-
-    .hero-map--brain .hero-cell
-      animation: lab-brain-a var(--loop) ease-in-out infinite
-
-    .hero-map--match .hero-cell
-      animation: lab-match-a var(--loop) ease-in-out infinite
-
-  // ---------- hero graphic b, front: the prediction sweeps over the recorded activity ----------
-  .hero-front
+  .hero-outline
     fill: none
     stroke: var(--hero-model)
-    stroke-width: 2
-    vector-effect: non-scaling-stroke
-    transform-origin: 250px 150px
-    transform: scale(1.5)
+    stroke-width: 2.5
+    stroke-linejoin: round
     opacity: 0
-    animation: lab-front var(--motion-stimulus) linear infinite
-
-  .hero-level
-    fill: none
-    stroke: var(--hero-line)
-    stroke-width: 3
-    stroke-linecap: round
-
-    &.hero-level--value
-      stroke: url(#hero-lab-signal)
-      transform-origin: 440px 212px
-      transform: scaleX(0)
-      animation: lab-level var(--loop) ease-in-out infinite
-
-  // a cell changes when the front reaches it: the front takes 0.18 of a stimulus to cross the map
-  .landing-hero__graphic--lab-b
-    .hero-map--brain .hero-cell
-      animation: lab-brain-b var(--loop) ease-in-out calc(var(--d) * 0.18 * var(--motion-stimulus)) infinite backwards
-
-    .hero-map--model .hero-cell
-      animation: lab-model-b var(--loop) ease-in-out calc(var(--d) * 0.18 * var(--motion-stimulus)) infinite backwards
-
-    .hero-map--match .hero-cell
-      animation: lab-match-b var(--loop) ease-in-out calc(var(--d) * 0.18 * var(--motion-stimulus)) infinite backwards
+    animation: lab-outline var(--motion-stimulus) ease-in-out infinite
 
   // ---------- phone: the whole graphic, smaller, at the right; no labels ----------
   @media (max-width: 760px)
@@ -253,12 +232,13 @@ $lab-share: 20%
     .hero-label
       display: none
 
-// Reduced motion: no loop. The graphic rests in the middle of the first stimulus: the
-// prediction lies partly over the recording (a) or the front is half way across the map (b),
-// the dots that agree glow, and the ring or the line shows the agreement.
+// Reduced motion: no loop. The graphic rests at the comparison of the first stimulus: the
+// predicted brain stays beside the network, and on the recorded brain the dots that agree
+// glow, and the glow and the line on the outline show the agreement.
 @media (prefers-reduced-motion: reduce)
   [data-design="lab"]
-    .hero-glyph, .hero-pulse, .hero-cell, .hero-map--model, .hero-ring--level, .hero-front, .hero-level--value
+    // each selector is as strong as the rule that starts the animation
+    .hero-glyph, .hero-pulse.hero-pulse--input, .hero-pulse.hero-pulse--model, .hero-map .hero-cell, .hero-map--model, .hero-outline, .hero-glow, .hero-ring.hero-ring--level
       animation: none
 
     .hero-glyph.hero-step-0
@@ -273,27 +253,14 @@ $lab-share: 20%
     .hero-map--match .hero-cell
       opacity: calc(var(--q0) * min(var(--b0), var(--m0)))
 
-    .hero-ring--level
-      stroke-dashoffset: calc(100px - 100px * var(--a0))
+    .hero-glow
+      opacity: calc(var(--a0) * 0.5)
 
-    .landing-hero__graphic--lab-a .hero-map--model
-      transform: translate(-106px, 49px) scale(0.79)
+    .hero-ring.hero-ring--level
+      stroke-dashoffset: calc(101px - 101px * var(--a0))
 
-    .hero-front
-      transform: scale(2.6)
-      opacity: 0.85
-
-    .hero-level--value
-      transform: scaleX(var(--a0))
-
-    // variant b: the cells that the front has not reached show the recording only
-    .landing-hero__graphic--lab-b
-      @each $cell in j, k, l, m, n, o, p, q, r
-        .hero-map--brain .hero-cell--#{$cell}
-          opacity: var(--b0)
-
-        .hero-map--model .hero-cell--#{$cell}, .hero-map--match .hero-cell--#{$cell}
-          opacity: 0
+    .hero-outline
+      opacity: 0.9
 
 @keyframes lab-glyph
   0%, 19.6%, 100%
@@ -313,21 +280,24 @@ $lab-share: 20%
   26%, 100%
     stroke-dashoffset: -100
 
-@keyframes lab-pulse-bridge
-  0%, 24%
-    stroke-dashoffset: 5
-  46%, 100%
-    stroke-dashoffset: -100
-
-// variant a: the predicted map waits beside the network, slides onto the head, and returns
-// while its dots are dark
+// the predicted brain waits beside the network, slides onto the head, and returns while it
+// is not visible
 @keyframes lab-slide
   0%, 30%, 96.01%, 100%
-    transform: translate(-278px, 128px) scale(0.45)
+    transform: translate(-287px, 106px) scale(0.34)
   58%, 96%
     transform: translate(0, 0) scale(1)
 
-@keyframes lab-brain-a
+// its outline shows while it waits and slides; on the head the line of the agreement takes over
+@keyframes lab-outline
+  0%, 16%, 94%, 100%
+    opacity: 0
+  26%, 58%
+    opacity: 0.9
+  72%, 86%
+    opacity: 0.35
+
+@keyframes lab-brain
   @for $s from 0 through $lab-stimuli - 1
     #{($s + 0.06) * $lab-share}
       opacity: var(--hero-rest)
@@ -338,7 +308,7 @@ $lab-share: 20%
     #{($s + 0.96) * $lab-share}
       opacity: var(--hero-rest)
 
-@keyframes lab-model-a
+@keyframes lab-model
   @for $s from 0 through $lab-stimuli - 1
     #{$s * $lab-share}, #{($s + 0.16) * $lab-share}
       opacity: 0
@@ -349,7 +319,7 @@ $lab-share: 20%
     #{($s + 0.94) * $lab-share}
       opacity: 0
 
-@keyframes lab-match-a
+@keyframes lab-match
   @for $s from 0 through $lab-stimuli - 1
     #{$s * $lab-share}, #{($s + 0.6) * $lab-share}
       opacity: 0
@@ -358,68 +328,20 @@ $lab-share: 20%
     #{($s + 0.95) * $lab-share}
       opacity: 0
 
+@keyframes lab-glow
+  @for $s from 0 through $lab-stimuli - 1
+    #{$s * $lab-share}, #{($s + 0.6) * $lab-share}
+      opacity: 0
+    #{($s + 0.76) * $lab-share}, #{($s + 0.86) * $lab-share}
+      opacity: calc(var(--a#{$s}) * 0.5)
+    #{($s + 0.97) * $lab-share}
+      opacity: 0
+
 @keyframes lab-ring
   @for $s from 0 through $lab-stimuli - 1
     #{$s * $lab-share}, #{($s + 0.6) * $lab-share}
-      stroke-dashoffset: 100px
+      stroke-dashoffset: 101px
     #{($s + 0.78) * $lab-share}, #{($s + 0.88) * $lab-share}
-      stroke-dashoffset: calc(100px - 100px * var(--a#{$s}))
+      stroke-dashoffset: calc(101px - 101px * var(--a#{$s}))
     #{($s + 0.97) * $lab-share}
-      stroke-dashoffset: 100px
-
-// variant b: the front leaves the bridges at 0.46 of a stimulus and crosses the map
-@keyframes lab-front
-  0%, 44%
-    transform: scale(1.5)
-    opacity: 0
-  46%
-    transform: scale(1.6)
-    opacity: 0.85
-  64%
-    transform: scale(3.66)
-    opacity: 0.85
-  67%, 100%
-    transform: scale(3.9)
-    opacity: 0
-
-@keyframes lab-brain-b
-  @for $s from 0 through $lab-stimuli - 1
-    #{($s + 0.02) * $lab-share}
-      opacity: var(--hero-rest)
-    #{($s + 0.12) * $lab-share}, #{($s + 0.46) * $lab-share}
-      opacity: var(--b#{$s})
-    #{($s + 0.52) * $lab-share}, #{($s + 0.8) * $lab-share}
-      opacity: calc(var(--b#{$s}) * (0.3 + 0.7 * var(--q#{$s})))
-    #{($s + 0.9) * $lab-share}
-      opacity: var(--hero-rest)
-
-@keyframes lab-model-b
-  @for $s from 0 through $lab-stimuli - 1
-    #{$s * $lab-share}, #{($s + 0.46) * $lab-share}
-      opacity: 0
-    #{($s + 0.52) * $lab-share}, #{($s + 0.8) * $lab-share}
-      opacity: calc(var(--m#{$s}) * (0.45 + 0.55 * var(--q#{$s})))
-    #{($s + 0.88) * $lab-share}
-      opacity: 0
-
-@keyframes lab-match-b
-  @for $s from 0 through $lab-stimuli - 1
-    #{$s * $lab-share}, #{($s + 0.48) * $lab-share}
-      opacity: 0
-    #{($s + 0.58) * $lab-share}, #{($s + 0.8) * $lab-share}
-      opacity: calc(var(--q#{$s}) * min(var(--b#{$s}), var(--m#{$s})))
-    #{($s + 0.89) * $lab-share}
-      opacity: 0
-
-// the line goes a little past the level and settles
-@keyframes lab-level
-  @for $s from 0 through $lab-stimuli - 1
-    #{$s * $lab-share}
-      transform: scaleX(0)
-    #{($s + 0.58) * $lab-share}
-      transform: scaleX(0)
-      animation-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1)
-    #{($s + 0.78) * $lab-share}, #{($s + 0.88) * $lab-share}
-      transform: scaleX(var(--a#{$s}))
-    #{($s + 0.97) * $lab-share}
-      transform: scaleX(0)
+      stroke-dashoffset: 101px

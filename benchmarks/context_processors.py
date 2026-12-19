@@ -64,22 +64,6 @@ def design_name(request):
     return DEFAULT_DESIGN
 
 
-# Hero graphics of the direction "lab" (templates/benchmarks/home/hero/_lab_<variant>.html):
-# "a" lays the predicted activity over the recorded activity, "b" sweeps it over as a front.
-HERO_VARIANTS = ("a", "b")
-DEFAULT_HERO = "a"
-
-
-def hero_variant(request, design):
-    """The hero graphic for this request: ``?hero=<variant>`` while the direction "lab" is
-    active (so only with the design switch on); in every other case DEFAULT_HERO."""
-    choice = request.GET.get("hero") if request is not None else None
-    if design == "lab" and choice in HERO_VARIANTS:
-        return choice
-    return DEFAULT_HERO
-
-
 def site_design(request):
     name = design_name(request)
-    return {"site_design": name, "site_design_active": name != DEFAULT_DESIGN,
-            "site_hero": hero_variant(request, name)}
+    return {"site_design": name, "site_design_active": name != DEFAULT_DESIGN}
