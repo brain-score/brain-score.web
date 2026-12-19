@@ -1,5 +1,6 @@
 """Recorded reasons for benchmark version changes (``benchmark_changes.yaml``): loader,
 lookup, and the server-side display paths (version tag, trend markers)."""
+import copy
 import os
 import tempfile
 from datetime import date
@@ -292,10 +293,16 @@ class TrendMarkerTests(SimpleTestCase):
         # The month lines themselves stay as they were; other months get no changes.
         self.assertEqual([p['lines'] for p in points], [['p']] * 4)
         self.assertNotIn('versionChanges', points[0])
-        self.assertEqual(plot['trendMeta']['defaultLines'],
-                         ['Overall.', 'Diamond markers: benchmark version changes. '
-                                      'Hover or click a marker to see the reason.'])
+        self.assertEqual(plot['trendMeta']['defaultLines'], ['Overall.'])
+        self.assertEqual(plot['trendMeta']['versionChangeHint'],
+                         'Diamond markers: benchmark version changes. Hover or click a marker to see the reason.')
         self.assertNotIn('versionChanges', plot)
+
+    def test_overlay_only_adds_keys_and_the_marker_trace(self):
+        plot, base = self.plot(), self.plot()
+        groups = model_trends._version_change_groups(self.dates, self.ys, self.edges, CHANGES)
+        model_trends._apply_version_change_overlay(plot, self.dates, self.ys, groups)
+        self.assertEqual(_without_version_additions(plot), base)
 
     def test_marker_hover_text_escapes_markup(self):
         plot = self.plot()
@@ -317,8 +324,19 @@ class TrendMarkerTests(SimpleTestCase):
         plot = self.plot()
         model_trends._apply_version_change_overlay(plot, self.dates, self.ys, {})
         self.assertEqual(len(plot['data']), 1)
-        self.assertEqual(plot['trendMeta']['defaultLines'], ['Overall.'])
-        self.assertTrue(all('versionChanges' not in p for p in plot['trendMeta']['points']))
+        self.assertEqual(plot, self.plot())
+
+
+def _without_version_additions(plot):
+    """A copy of a trend plot without what the version-change overlay may add: the marker
+    trace, ``versionChanges`` on points and ``versionChangeHint``."""
+    plot = copy.deepcopy(plot)
+    plot['data'] = [t for t in plot['data'] if t.get('name') != 'benchmark version change']
+    meta = plot.get('trendMeta') or {}
+    meta.pop('versionChangeHint', None)
+    for point in meta.get('points', []):
+        point.pop('versionChanges', None)
+    return plot
 
 
 class ComparisonTrendMarkerTests(SimpleTestCase):
@@ -365,10 +383,8 @@ class ComparisonTrendMarkerTests(SimpleTestCase):
                  'benchmarks': ['Example2015.IT-pls']}])
             self.assertEqual(points[3]['versionChanges'][0]['benchmarks'], ['Example2026.V1-tau-ridgecv'])
             self.assertNotIn('versionChanges', points[0])
-            # Only added keys: without them the panel data is the same as without a record.
-            for point in points:
-                point.pop('versionChanges', None)
-            self.assertEqual(points, base['trendMeta']['points'])
-            self.assertEqual(plot['trendMeta']['defaultLines'],
-                             ['Overall.', model_trends.VERSION_CHANGE_SUMMARY_LINE])
-            self.assertEqual(base['trendMeta']['defaultLines'], ['Overall.'])
+            self.assertEqual(plot['trendMeta']['defaultLines'], ['Overall.'])
+            self.assertEqual(plot['trendMeta']['versionChangeHint'], model_trends.VERSION_CHANGE_SUMMARY_LINE)
+            self.assertNotIn('versionChangeHint', base['trendMeta'])
+        # Existing keys and values of the whole response equal the response without a record.
+        self.assertEqual({k: _without_version_additions(v) for k, v in marked.items()}, plain)

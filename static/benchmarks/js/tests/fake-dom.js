@@ -8,7 +8,6 @@ const VOID = new Set(['br', 'img', 'input', 'hr', 'meta', 'link']);
 class Text {
   constructor(data) { this.nodeType = 3; this.data = String(data); this.parentNode = null; }
   get textContent() { return this.data; }
-  get nodeValue() { return this.data; }
 }
 
 class Element {
@@ -32,12 +31,9 @@ class Element {
     };
   }
   get id() { return this.attrs.id || ''; }
-  set id(v) { this.attrs.id = String(v); }
   get className() { return this.attrs.class || ''; }
   set className(v) { this.attrs.class = String(v); }
-  get href() { return this.attrs.href; }
   set href(v) { this.attrs.href = String(v); }
-  get type() { return this.attrs.type; }
   set type(v) { this.attrs.type = String(v); }
   get dataset() {
     const out = {};
@@ -60,8 +56,7 @@ class Element {
   appendChild(child) { return this.insertBefore(child, null); }
   insertBefore(child, ref) {
     if (child.parentNode) child.parentNode.removeChild(child);
-    const kids = child.isFragment ? child.childNodes.slice() : [child];
-    if (child.isFragment) child.childNodes = [];
+    const kids = [child];
     const at = ref ? this.childNodes.indexOf(ref) : this.childNodes.length;
     this.childNodes.splice(at < 0 ? this.childNodes.length : at, 0, ...kids);
     kids.forEach(k => { k.parentNode = this; });
@@ -69,7 +64,6 @@ class Element {
   }
   removeChild(child) { this.childNodes.splice(this.childNodes.indexOf(child), 1); child.parentNode = null; return child; }
   replaceChild(next, old) { this.insertBefore(next, old); return this.removeChild(old); }
-  contains(node) { for (let n = node; n; n = n.parentNode) if (n === this) return true; return false; }
   cloneNode(deep) {
     const copy = new Element(this.ownerDocument, this.tagName.toLowerCase());
     copy.attrs = Object.assign({}, this.attrs);
@@ -82,10 +76,7 @@ class Element {
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
   addEventListener(type, handler, opts) { this.listeners.push({ type, handler, capture: opts === true || !!(opts && opts.capture) }); }
   removeEventListener(type, handler) { this.listeners = this.listeners.filter(l => l.type !== type || l.handler !== handler); }
-  dispatchEvent(event) { return dispatch(this, event); }
-  click() { return dispatch(this, makeEvent('click', { button: 0 })); }
   focus() { this.ownerDocument.activeElement = this; }
-  getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0 }; }
 }
 
 function walk(root, fn) { root.childNodes.forEach(n => { if (n.nodeType === 1) { fn(n); walk(n, fn); } }); }
@@ -165,13 +156,11 @@ function createDocument() {
     activeElement: null,
     createElement: tag => new Element(document, tag),
     createTextNode: data => new Text(data),
-    createDocumentFragment: () => { const f = new Element(document, 'fragment'); f.isFragment = true; return f; },
     getElementById: id => document.body.querySelector('#' + id),
     querySelector: s => document.body.querySelector(s),
     querySelectorAll: s => document.body.querySelectorAll(s),
     addEventListener(type, handler, opts) { Element.prototype.addEventListener.call(document, type, handler, opts); },
     removeEventListener(type, handler) { Element.prototype.removeEventListener.call(document, type, handler); },
-    dispatchEvent: event => dispatch(document, event),
   };
   document.body = new Element(document, 'body');
   document.body.parentNode = null;
@@ -207,4 +196,4 @@ function pressEscape(document) {
   dispatch(document.activeElement || document.body, makeEvent('keydown', { key: 'Escape' }));
 }
 
-module.exports = { createDocument, makeEvent, pressTab, pressEnter, pressEscape, focusable };
+module.exports = { createDocument, pressTab, pressEnter, pressEscape };

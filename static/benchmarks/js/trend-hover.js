@@ -70,6 +70,12 @@
         });
     }
 
+    /** The summary lines of a trend panel, with the marker hint when the month has changes. */
+    function summaryLines(meta) {
+        var lines = (meta && meta.defaultLines) || [];
+        return meta && meta.versionChangeHint ? lines.concat([meta.versionChangeHint]) : lines;
+    }
+
     function renderAttributionList(ulEl, lines, versionChanges) {
         if (!ulEl) return;
         ulEl.innerHTML = '';
@@ -230,7 +236,6 @@
         box.setAttribute('role', 'group');
         box.setAttribute('aria-label', 'Months with benchmark version changes');
         var label = document.createElement('span');
-        label.className = 'trend-version-months-label';
         label.textContent = 'Version changes:';
         box.appendChild(label);
         months.forEach(function (idx) {
@@ -389,6 +394,7 @@
     window.BrainScoreTrendHover = {
         applyLogo: applyLogo,
         renderAttributionList: renderAttributionList,
+        summaryLines: summaryLines,
         isSafeLink: isSafeLink,
         eventTouchesPlot: eventTouchesPlot,
         nearestIndexFromMouseX: nearestIndexFromMouseX,

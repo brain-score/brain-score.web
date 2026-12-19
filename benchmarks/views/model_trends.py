@@ -620,8 +620,8 @@ def _version_change_entry(change, matched):
 def _apply_version_change_overlay(plot_json, dates, ys, groups):
     """Add a marker at each month with recorded version changes, with the summary on hover.
     The month's point in ``trendMeta`` gets ``versionChanges`` (date, version, reason, matched
-    benchmarks, link) for the panel that explains the line; the summary state of the panel
-    gets one line about the markers. The plotted values do not change."""
+    benchmarks, link) for the panel that explains the line, and ``versionChangeHint`` the line
+    about the markers for the summary state. Existing values do not change."""
     if not groups:
         return plot_json
     indices = sorted(groups)
@@ -640,7 +640,7 @@ def _apply_version_change_overlay(plot_json, dates, ys, groups):
         if i < len(meta.get('points', [])):
             meta['points'][i]['versionChanges'] = [_version_change_entry(c, m) for c, m in groups[i]]
     if 'defaultLines' in meta:
-        meta['defaultLines'] = list(meta['defaultLines']) + [VERSION_CHANGE_SUMMARY_LINE]
+        meta['versionChangeHint'] = VERSION_CHANGE_SUMMARY_LINE
     return plot_json
 
 

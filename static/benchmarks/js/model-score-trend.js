@@ -178,7 +178,7 @@
 
         function restoreDefault() {
             if (pinnedIdx !== null) return;
-            renderAttributionList(ul, meta.defaultLines || []);
+            renderAttributionList(ul, H.summaryLines(meta));
         }
 
         function clearPin() {
@@ -186,7 +186,7 @@
             lastMouseIdx = -1;
             if (holdBar) holdBar.classList.remove('is-active');
             if (aside) aside.classList.remove('trend-attribution-panel--pinned');
-            renderAttributionList(ul, meta.defaultLines || []);
+            renderAttributionList(ul, H.summaryLines(meta));
         }
 
         function setPin(idx) {

@@ -114,7 +114,7 @@
     function _wireHover(plotEl, spec, listId) {
         var meta = spec && spec.trendMeta;
         if (!plotEl || !meta) return;
-        var defaults = meta.defaultLines || [];
+        var defaults = H.summaryLines(meta);
         var points = meta.points || [];
         var aside = _findAside(listId);
         var kind = meta.kind || (listId.indexOf('rank') !== -1 ? 'rank' : 'score');

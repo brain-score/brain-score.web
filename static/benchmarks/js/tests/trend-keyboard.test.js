@@ -44,7 +44,8 @@ function trendSpec(withChanges, kind) {
   return {
     data: [{ x: ['2025-12-31', '2026-01-31', '2026-02-28', '2026-12-19'], y: [0.3, 0.32, 0.33, 0.35] }],
     layout: {}, config: {},
-    trendMeta: { kind, defaultLines: ['Overall summary.', 'Diamond markers: benchmark version changes.'], points, nameColors: [] },
+    trendMeta: Object.assign({ kind, defaultLines: ['Overall summary.'], points, nameColors: [] },
+                             withChanges ? { versionChangeHint: 'Diamond markers: benchmark version changes.' } : {}),
   };
 }
 
@@ -131,11 +132,9 @@ test('compare trend: keyboard reaches the recorded change and its Details link o
 test('compare trend: no month control without a recorded change', async () => {
   const document = await loadCompare(false);
   assert.equal(document.querySelector('.trend-version-months'), null);
-  assert.deepEqual(texts(document.getElementById('compare-score-attribution-list')),
-    ['Overall summary.', 'Diamond markers: benchmark version changes.']);
+  // Without a record the summary is the server's lines only, with no marker hint.
+  assert.deepEqual(texts(document.getElementById('compare-score-attribution-list')), ['Overall summary.']);
 });
-
-module.exports = { run, trendSpec, checkPanel, texts, tick };
 
 function modelPage(document, kind, spec) {
   const plotId = 'model-' + kind + '-trend-plot';
@@ -166,5 +165,6 @@ for (const kind of ['score', 'rank']) {
   test(`model trend (${kind}): no month control without a recorded change`, async () => {
     const document = await loadModel(kind, false);
     assert.equal(document.querySelector('.trend-version-months'), null);
+    assert.deepEqual(texts(document.getElementById(`model-${kind}-attribution-list`)), ['Overall summary.']);
   });
 }
