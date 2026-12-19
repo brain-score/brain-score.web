@@ -201,6 +201,7 @@
         }
 
         holdBar = ensureHoldBar(aside, clearPin);
+        H.ensureVersionMonthControl(aside, ul, points, setPin);
 
         function onKeydown(e) {
             if (e.key !== 'Escape' || pinnedIdx === null) return;

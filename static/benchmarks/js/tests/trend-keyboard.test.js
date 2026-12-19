@@ -29,7 +29,7 @@ function run(document, scripts, extra) {
 const CHANGE = { date: '2026-01-15', version: 4, summary: 'Normalization <b>corrected</b>.',
                  link: '/blog/noise_ceiling_corrections/', benchmarks: ['MajajHong2015.IT-pls'] };
 
-function trendSpec(withChanges) {
+function trendSpec(withChanges, kind) {
   const points = [
     { lines: ['Dec 2025: 0.30'] },
     { lines: ['Jan 2026: 0.32'] },
@@ -44,7 +44,7 @@ function trendSpec(withChanges) {
   return {
     data: [{ x: ['2025-12-31', '2026-01-31', '2026-02-28', '2026-12-19'], y: [0.3, 0.32, 0.33, 0.35] }],
     layout: {}, config: {},
-    trendMeta: { defaultLines: ['Overall summary.', 'Diamond markers: benchmark version changes.'], points, nameColors: [] },
+    trendMeta: { kind, defaultLines: ['Overall summary.', 'Diamond markers: benchmark version changes.'], points, nameColors: [] },
   };
 }
 
@@ -113,7 +113,7 @@ async function loadCompare(withChanges) {
   const document = createDocument();
   comparePage(document);
   const requests = [];
-  const payload = { score: trendSpec(withChanges), rank: trendSpec(withChanges) };
+  const payload = { score: trendSpec(withChanges, 'score'), rank: trendSpec(withChanges, 'rank') };
   run(document, ['../compare-trend.js'], {
     fetch: url => { requests.push(url); return Promise.resolve({ ok: true, json: () => Promise.resolve(payload) }); },
   });
@@ -136,3 +136,35 @@ test('compare trend: no month control without a recorded change', async () => {
 });
 
 module.exports = { run, trendSpec, checkPanel, texts, tick };
+
+function modelPage(document, kind, spec) {
+  const plotId = 'model-' + kind + '-trend-plot';
+  document.body.innerHTML =
+    '<div id="trend-tabs"><ul><li class="is-active" data-tab="' + kind + '"><a href="#" class="js-trend-tab" data-tab="' + kind + '">Tab</a></li></ul></div>' +
+    '<div id="trend-tab-' + kind + '" class="trend-tab-panel"><div id="' + plotId + '"></div>' +
+    '<aside class="trend-attribution-panel" id="model-' + kind + '-attribution-aside"><div class="trend-attribution-title">Why this line moves</div>' +
+    '<ul id="model-' + kind + '-attribution-list"></ul></aside></div>' +
+    '<div id="trend-tab-rankings" data-defer-rank-hover="false"></div>' +
+    '<script id="' + plotId + '-data"></script>';
+  document.getElementById(plotId + '-data').textContent = JSON.stringify(spec);
+}
+
+async function loadModel(kind, withChanges) {
+  const document = createDocument();
+  modelPage(document, kind, trendSpec(withChanges, kind));
+  run(document, ['../model-score-trend.js']);
+  await tick();
+  return document;
+}
+
+for (const kind of ['score', 'rank']) {
+  test(`model trend (${kind}): keyboard reaches the recorded change and its Details link`, async () => {
+    const document = await loadModel(kind, true);
+    checkPanel(document, `#model-${kind}-attribution-aside`, `model-${kind}-attribution-list`);
+  });
+
+  test(`model trend (${kind}): no month control without a recorded change`, async () => {
+    const document = await loadModel(kind, false);
+    assert.equal(document.querySelector('.trend-version-months'), null);
+  });
+}

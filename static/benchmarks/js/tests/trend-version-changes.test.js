@@ -87,10 +87,3 @@ test('isSafeLink accepts single-slash paths and https URLs only', () => {
     assert.equal(H.isSafeLink(bad), false, String(bad));
   }
 });
-
-test('model trend passes the month changes to the panel on hover and pin', () => {
-  // The three entry renders in model-score-trend.js must hand over the month's versionChanges.
-  const source = fs.readFileSync(path.join(__dirname, '../model-score-trend.js'), 'utf8');
-  assert.equal((source.match(/renderAttributionList\(ul, entry\.lines, entry\.versionChanges\)/g) || []).length, 3);
-  assert.equal((source.match(/renderAttributionList\(ul, entry\.lines\)/g) || []).length, 0);
-});
