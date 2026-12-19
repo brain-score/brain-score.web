@@ -13,6 +13,7 @@ COPY manage.py /app/
 COPY package.json /app/
 COPY package-lock.json /app/
 COPY news.yaml /app/
+COPY benchmark_changes.yaml /app/
 COPY benchmarks /app/benchmarks
 COPY static /app/static
 COPY web /app/web
