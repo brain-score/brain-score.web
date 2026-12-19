@@ -982,3 +982,22 @@ body.benchmark-correlation-expanded
   margin-bottom: var(--space-3) !important
   padding: var(--space-3) var(--space-4)
   font-size: var(--text-s)
+
+// Phone (768 px and less): the page keeps its desktop layout (a note says so); these rules
+// keep its controls inside the screen width.
+@media (max-width: 768px)
+  .compare-analysis-actions
+    flex: 1 1 100%
+    flex-wrap: wrap
+
+  // a filter menu opens under the whole filter row, not under its own button, so the menu
+  // of the last button stays inside the screen
+  .compare-cohort-filters > div
+    position: relative
+    flex-wrap: wrap
+
+  .compare-cohort-filters .compare-metadata-filter
+    position: static
+
+  .compare-metadata-filter-menu
+    max-width: 100%
