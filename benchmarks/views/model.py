@@ -1,22 +1,24 @@
 import logging
 import threading
 from decimal import Decimal, ROUND_HALF_UP
+from functools import wraps
 import numpy as np
 from django.http import Http404
 from django.db.models import CharField, F, IntegerField, Value
 from django.shortcuts import render
 from django.template.defaulttags import register
+from django.views.decorators.cache import cache_page
+from django.views.decorators.gzip import gzip_page
 
 from .index import get_context, display_model, display_submitter, get_visibility
 from .leaderboard import get_ag_grid_context
 from .model_trends import load_and_build_score_trend, load_and_build_rank_trend
 from ..badges import badges_for_model_page
 from ..benchmark_metadata.filters import model_page_meta
-from ..models import FinalModelContext, ModelMetadataRelationship
+from ..models import FinalModelContext, Model, ModelMetadataRelationship
 from ..model_metadata import repository as metadata_repository
 from ..model_metadata.name_architecture import architecture_for_name
 from ..public_names import public_display_name
-from ..utils import cache_page_for_anonymous
 from time import time
 _logger = logging.getLogger(__name__)
 
@@ -455,16 +457,63 @@ def _legacy_model_card_metadata(model):
     return metadata_repository.finalize_card_context(metadata, 'legacy')
 
 
+_PUBLIC_NOW_ATTR = '_model_page_public_now'
+
+
+def model_public_now(model_id):
+    """``Model.public`` as it is now: one query by primary key. False when the model row
+    does not exist. The ``public`` flag of ``FinalModelContext`` changes only at the next
+    refresh of the materialized view, so it cannot decide who may see a model page."""
+    return bool(Model.objects.filter(pk=model_id).values_list('public', flat=True).first())
+
+
+def cache_page_for_anonymous_by_public_now(timeout):
+    """The anonymous page cache of ``utils.cache_page_for_anonymous``, with one cache key
+    space for each value of ``Model.public`` now.
+
+    The live check runs before the cache lookup. A page that was cached while the model was
+    public is stored under the "public" keys, which a request for a model that is private now
+    never reads, so it is not served after the model becomes private. The decision reads the
+    database only, so a cache (Redis) failure cannot show a private model; production Redis
+    runs with IGNORE_EXCEPTIONS, so a failure is a cache miss and the page still renders.
+    Logged-in users always get a fresh render. The value is kept on the request, so the view
+    does not query it again."""
+    def decorator(view_func):
+        cached = {
+            public: cache_page(timeout, key_prefix=f'model-page-public-{public}')(gzip_page(view_func))
+            for public in (True, False)
+        }
+
+        @wraps(view_func)
+        def wrapper(request, id: int, domain: str):
+            public_now = model_public_now(id)
+            setattr(request, _PUBLIC_NOW_ATTR, public_now)
+            if request.user.is_authenticated:
+                return view_func(request, id=id, domain=domain)
+            return cached[public_now](request, id=id, domain=domain)
+        return wrapper
+    return decorator
+
+
 # Short TTL: model-card metadata syncs every 5 min without bumping the cache version.
-@cache_page_for_anonymous(timeout=5 * 60)
+@cache_page_for_anonymous_by_public_now(timeout=5 * 60)
 def view(request, id: int, domain: str):
     start_time = time()
     # Check if user is logged in
     user = request.user if request.user.is_authenticated else None
+    public_now = getattr(request, _PUBLIC_NOW_ATTR, None)
+    if public_now is None:
+        public_now = model_public_now(id)
 
     # Try to get model object
     try:
         model_obj = FinalModelContext.objects.get(model_id=id, domain=domain)
+        if model_obj.public and not public_now:
+            # The view still says public, but the model is private now: give the page of a
+            # private model. This row is fresh from the database; the cached context rows stay
+            # as they are. A model that is public now but private in the view keeps the
+            # private page until the next refresh.
+            model_obj.public = False
         # Check if user has permission to view this model
         if not model_obj.public:
             if not user:
@@ -498,7 +547,9 @@ def view(request, id: int, domain: str):
         # Get the visibility level for this model
         visibility = get_visibility(model_obj, user)
         # Try to find the model in the context
-        filtered_models = [model for model in context['models'] if model.model_id == id]
+        # Only a model that is public now may use its row of the public context
+        filtered_models = [model for model in context['models'] if model.model_id == id] \
+            if model_obj.public else []
 
         # The below is used to make use of get_context caching and provides a fallback in case returned cache is missing data
         if filtered_models:

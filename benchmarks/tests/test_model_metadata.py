@@ -211,6 +211,7 @@ class MetadataTests(TestCase):
         context = dict(models=[model], benchmarks=[], benchmark_parents={},
                        uniform_parents={}, not_shown_set=set(), BASE_DEPTH=1)
         with patch('benchmarks.views.model.FinalModelContext.objects.get', return_value=model), \
+                patch('benchmarks.views.model.model_public_now', return_value=True), \
                 patch('benchmarks.views.model.get_context', return_value=context), \
                 patch('benchmarks.views.model.load_and_build_score_trend', return_value=None), \
                 patch('benchmarks.views.model.load_and_build_rank_trend', return_value=None), \
@@ -243,6 +244,7 @@ class MetadataTests(TestCase):
                 context = dict(models=[model], benchmarks=[], benchmark_parents={},
                                uniform_parents={}, not_shown_set=set(), BASE_DEPTH=1)
                 with patch('benchmarks.views.model.FinalModelContext.objects.get', return_value=model), \
+                        patch('benchmarks.views.model.model_public_now', return_value=True), \
                         patch('benchmarks.views.model.get_context', return_value=context), \
                         patch('benchmarks.views.model.load_and_build_score_trend', return_value=None), \
                         patch('benchmarks.views.model.load_and_build_rank_trend', return_value=None):
@@ -322,6 +324,7 @@ class MetadataTests(TestCase):
         context = dict(models=[model], benchmarks=[], benchmark_parents={},
                        uniform_parents={}, not_shown_set=set(), BASE_DEPTH=1)
         with patch('benchmarks.views.model.FinalModelContext.objects.get', return_value=model), \
+                patch('benchmarks.views.model.model_public_now', return_value=True), \
                 patch('benchmarks.views.model.get_context', return_value=context), \
                 patch('benchmarks.views.model.load_and_build_score_trend', return_value=None), \
                 patch('benchmarks.views.model.load_and_build_rank_trend', return_value=None):
