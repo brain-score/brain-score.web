@@ -3,14 +3,12 @@
 
 {% block third_party_viz_libs %}{% endblock %}
 
-{# Direction lab only: the mode (dark or light) goes on <html> before the first paint. The stored choice wins, then the system setting. Without script the stylesheet follows the system setting. #}
+{# Direction lab only: the mode (dark or light) goes on <html> before the first paint. The stored choice wins; with no stored choice the mode is light. The system setting does not select the mode. Without script the page is light. #}
 {% block head_early %}{% if site_design == "lab" %}<script>
 (function () {
     var mode = null;
     try { mode = window.localStorage.getItem('brainscore-lab-mode'); } catch (error) { mode = null; }
-    if (mode !== 'dark' && mode !== 'light') {
-        mode = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
+    if (mode !== 'dark' && mode !== 'light') { mode = 'light'; }
     document.documentElement.setAttribute('data-mode', mode);
 }());
 </script>{% endif %}{% endblock %}

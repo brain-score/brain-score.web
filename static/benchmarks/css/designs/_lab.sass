@@ -2,9 +2,10 @@
 // hero graphic that shows what Brain-Score does: one stimulus goes to a model and to a brain,
 // the model predicts the activity of the brain, and the two patterns are compared.
 // Mode: <html data-mode="dark|light">, set before the first paint by the inline script of
-// landing_page.html (stored choice, then the system setting) and changed by the button of the
-// top bar (home-motion.js). The mode covers the homepage, top bar and footer included; the
-// shell pages keep the light look. Without script the system setting selects the mode.
+// landing_page.html (the stored choice; light with no stored choice) and changed by the button
+// of the top bar (home-motion.js). The system setting does not select the mode. The mode covers
+// the homepage, top bar and footer included; the shell pages keep the light look. Without
+// script the page is light.
 // Motion: the glow behind the hero shifts slowly, and the hero graphic (designs/_lab_hero.sass)
 // plays its loop. Both stop while the hero is off screen.
 // How a direction is built: see designs/_dashboard.sass.
@@ -156,12 +157,6 @@
 
   .landing-nav, .landing-dashboard
     @include lab-dark
-
-// no script: the system setting selects the mode
-@media (prefers-color-scheme: dark)
-  [data-design="lab"]:not([data-mode])
-    .landing-nav, .landing-dashboard
-      @include lab-dark
 
 // Part 3 of 3: layout and motion, the same in both modes. The hero graphic is in designs/_lab_hero.sass.
 [data-design="lab"]

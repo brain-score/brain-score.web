@@ -52,19 +52,10 @@
     }
 
     // Direction lab: the mode button of the top bar. The inline script of landing_page.html
-    // puts the mode on <html data-mode> before the first paint (stored choice, then the system
-    // setting). A click changes the mode and stores the choice; with no stored choice the mode
-    // follows a change of the system setting.
+    // puts the mode on <html data-mode> before the first paint (the stored choice; light with
+    // no stored choice). A click changes the mode and stores the choice. The system setting
+    // does not select the mode, and a change of it does not change the page.
     var MODE_KEY = 'brainscore-lab-mode';
-
-    function storedMode() {
-        try {
-            var mode = window.localStorage.getItem(MODE_KEY);
-            return mode === 'dark' || mode === 'light' ? mode : null;
-        } catch (error) {
-            return null;
-        }
-    }
 
     function modeButton() {
         var root = document.documentElement;
@@ -84,12 +75,6 @@
             try { window.localStorage.setItem(MODE_KEY, mode); } catch (error) { /* the choice lasts for this page only */ }
             show(mode);
         });
-        var system = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-        if (system && system.addEventListener) {
-            system.addEventListener('change', function (event) {
-                if (!storedMode()) { show(event.matches ? 'dark' : 'light'); }
-            });
-        }
     }
 
     function start() {

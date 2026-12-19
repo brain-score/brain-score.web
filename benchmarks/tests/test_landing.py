@@ -394,6 +394,10 @@ class DesignDirectionTests(SimpleTestCase):
         self.assertEqual(html.count("<script>"), html.count("</script>") - html.count("<script "))
         self.assertEqual(html.count("localStorage.getItem('brainscore-lab-mode')"), 1)
         self.assertEqual(html.count("setAttribute('data-mode', mode)"), 1)
+        # light is the default: with no stored choice the script sets light, and it does not
+        # read the system setting
+        self.assertEqual(html.count("if (mode !== 'dark' && mode !== 'light') { mode = 'light'; }"), 1)
+        self.assertNotIn("prefers-color-scheme", html)
         # before the stylesheet, so the first paint has the mode
         self.assertLess(html.index("brainscore-lab-mode"), html.index("main.sass"))
         self.assertEqual(len(re.findall(r'<button class="landing-mode-toggle"[^>]* hidden>', html)), 1)
@@ -450,8 +454,14 @@ class DesignDirectionTests(SimpleTestCase):
         self.assertIn("'brainscore-lab-mode'", (TEMPLATES.parent / "landing_page.html").read_text())
         lab = (CSS / "designs" / "_lab.sass").read_text()
         self.assertIn('[data-design="lab"][data-mode="dark"]', lab)
-        # without script the system setting selects the mode
-        self.assertRegex(lab, r'@media \(prefers-color-scheme: dark\)\n  \[data-design="lab"\]:not\(\[data-mode\]\)')
+        # light is the default, also without script: only a stored choice of dark gives the dark
+        # mode, so no stylesheet and no script reads the system setting for it
+        hero = (CSS / "designs" / "_lab_hero.sass").read_text()
+        self.assertIn('[data-design="lab"][data-mode="dark"]', hero)
+        for text in (lab, hero, script, (TEMPLATES.parent / "landing_page.html").read_text()):
+            self.assertNotIn("prefers-color-scheme", text)
+            self.assertNotIn(":not([data-mode])", text)
+        self.assertNotIn("matchMedia", script)
         for path in CSS.rglob("*.sass"):
             if path.name not in ("_lab.sass", "_lab_hero.sass"):
                 with self.subTest(stylesheet=path.name):
