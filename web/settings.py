@@ -51,9 +51,11 @@ DEBUG = os.getenv("DEBUG", "False") == "True"
 # look). An invalid value gives "default". To roll back, set "default". Other pages
 # are not affected.
 HOME_DEFAULT_DESIGN = "lab"
-# ?design=<name> selects an alternative look ("dashboard", "default", "lab") only when
-# DEBUG or this setting is true (benchmarks.context_processors.site_design). Off in
-# production: the parameter is ignored and the homepage is HOME_DEFAULT_DESIGN.
+# ?design=<name> selects an alternative look of the homepage ("dashboard", "default",
+# "lab") only when DEBUG or this setting is true
+# (benchmarks.context_processors.site_design). Off in production: the parameter is ignored
+# and the homepage is HOME_DEFAULT_DESIGN. No other page takes a direction, in any state of
+# this setting, so a cached page never depends on it.
 HOME_DESIGN_SWITCH = False
 # The homepage quotes section (testimonials.yaml, benchmarks.views.landing) shows only when
 # this setting is true. Off: testimonials.yaml is not read and the page has no quotes section.

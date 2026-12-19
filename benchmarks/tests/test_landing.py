@@ -208,6 +208,16 @@ class DesignSwitchTests(SimpleTestCase):
             self.assertEqual(self._design(""), "dashboard")
             self.assertEqual(self._design("", path="/faq/"), "default")
 
+    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "lab", "x"))
+    def test_no_other_page_takes_a_direction_in_any_state_of_the_switch(self, _):
+        for debug, switch in ((False, False), (False, True), (True, False), (True, True)):
+            for default in ("lab", "dashboard", "default"):
+                with override_settings(DEBUG=debug, HOME_DESIGN_SWITCH=switch, HOME_DEFAULT_DESIGN=default):
+                    for query in ("", "?design=lab", "?design=dashboard", "?design=x", "?design=default"):
+                        with self.subTest(debug=debug, switch=switch, default=default, query=query):
+                            self.assertEqual(self._design(query, path="/faq/"), "default")
+                            self.assertEqual(self._design(query, path="/sponsors/"), "default")
+
     def test_the_homepage_data_and_its_cache_hold_no_direction_and_no_mode(self, _):
         """The shared landing cache stores data only. The direction comes from the context
         processor on each request and the mode from the browser, so no cached value depends
@@ -231,6 +241,77 @@ class DesignSwitchTests(SimpleTestCase):
         with override_settings():
             del settings.HOME_DEFAULT_DESIGN
             self.assertEqual(self._design(""), "default")
+
+
+class DesignAndPageCacheTests(SimpleTestCase):
+    """The anonymous page cache (benchmarks.utils.cache_page_for_anonymous: explore, model,
+    compare) and the public one (leaderboard) store rendered HTML. A cached page must not
+    depend on the direction: a page other than the homepage never takes one, so a preview
+    request with the switch on cannot leave a direction in the cache."""
+
+    CACHE = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+                         "LOCATION": "design-page-cache-test"}}
+
+    def _cached_page(self, decorator):
+        from django.contrib.auth.models import AnonymousUser
+        from django.shortcuts import render
+        from django.test import RequestFactory
+        from django.urls import resolve
+        calls = []
+
+        @decorator
+        def page(request):
+            calls.append(request.get_full_path())
+            return render(request, "benchmarks/base.html", {})
+
+        def get(path):
+            request = RequestFactory().get(path)
+            request.user = AnonymousUser()
+            request.resolver_match = resolve(request.path)
+            return page(request).content.decode(), len(calls)
+        return get
+
+    def _decorators(self):
+        from benchmarks.utils import cache_page_for_anonymous, cache_page_for_public_only
+        return {"anonymous": cache_page_for_anonymous(300), "public": cache_page_for_public_only(300)}
+
+    def test_a_preview_request_leaves_no_direction_in_a_cached_page(self):
+        from django.core.cache import cache
+        for name, decorator in self._decorators().items():
+            for path in ("/vision/explore/?design=lab", "/vision/compare/?design=dashboard",
+                         "/model/vision/1?design=lab", "/vision/explore/"):
+                with self.subTest(cache=name, path=path), override_settings(CACHES=self.CACHE):
+                    cache.clear()
+                    get = self._cached_page(decorator)
+                    with override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True):
+                        warm, renders = get(path)
+                    self.assertEqual(renders, 1)
+                    with override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False):
+                        cold, renders = get(path)
+                    self.assertEqual(renders, 1)  # the second response came from the cache
+                    for html in (warm, cold):
+                        self.assertEqual(re.findall(r'data-design="([^"]*)"', html), ["default"])
+                        for part in ("data-mode", "brainscore-lab-mode", "landing-mode-toggle"):
+                            self.assertNotIn(part, html)
+
+    def test_the_homepage_has_no_page_cache(self):
+        """The homepage takes a direction, so its HTML must never be in a page cache: the
+        view is a plain class and each GET renders."""
+        import inspect
+        from django.core.cache import cache
+        from benchmarks.views import landing
+        self.assertNotIn("cache_page", inspect.getsource(landing))
+        with override_settings(CACHES=self.CACHE), \
+                patch("benchmarks.views.landing.landing_context", return_value={}) as context:
+            cache.clear()
+            with override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True):
+                first = self.client.get("/?design=dashboard").content.decode()
+            with override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False):
+                second = self.client.get("/?design=dashboard").content.decode()
+            self.assertEqual(context.call_count, 2)
+            self.assertIn('data-design="dashboard"', first)
+            self.assertIn('data-design="lab"', second)
+            self.assertEqual([key for key in cache._cache if "cache_page" in key or "cache_header" in key], [])
 
 
 # What the direction "lab" adds for its two modes; no other page may hold one of these.
@@ -278,7 +359,7 @@ class DesignDirectionTests(SimpleTestCase):
                 self.assertNotIn("style=", path.read_text())
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
-    def test_each_direction_renders_the_homepage_and_a_shell_page(self, _):
+    def test_each_direction_renders_the_homepage_and_no_other_page(self, _):
         from benchmarks.context_processors import DESIGNS
         for name in DESIGNS:
             with self.subTest(direction=name):
@@ -290,9 +371,9 @@ class DesignDirectionTests(SimpleTestCase):
                     self.assertIn(f"landing-hero__graphic--{name}", home)
                 else:
                     self.assertNotIn("landing-hero__graphic", home)
-                shell = self._html(f"/faq/?design={name}")
-                self.assertIn(f'data-design="{name}"', shell)
-                self.assertIn("app-shell-page", shell)
+                # a direction exists on the homepage only: a shell page ignores the parameter
+                self._assert_default_look(f"/faq/?design={name}", homepage=False)
+                self.assertIn("app-shell-page", self._html(f"/faq/?design={name}"))
 
     def _assert_default_look(self, path, homepage):
         html = self._html(path)
@@ -356,7 +437,8 @@ class DesignDirectionTests(SimpleTestCase):
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
     def test_the_mode_exists_only_on_the_lab_homepage(self, _):
         self._assert_lab_homepage("/?design=lab")
-        for path in ("/?design=dashboard", "/?design=default", "/faq/?design=lab", "/faq/"):
+        for path in ("/?design=dashboard", "/?design=default", "/faq/?design=lab", "/faq/",
+                     "/sponsors/?design=lab"):
             with self.subTest(path=path):
                 html = self._html(path)
                 for part in MODE_PARTS:

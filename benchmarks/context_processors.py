@@ -71,21 +71,24 @@ def _is_homepage(request):
 def design_name(request):
     """The direction for this request.
 
-    The homepage has home_default_design() (production: "lab"); every other page has
-    DEFAULT_DESIGN, so no direction token, mode script or mode button reaches it.
-    ``?design=<name>`` selects an alternative only when settings.DEBUG or
-    settings.HOME_DESIGN_SWITCH is true and the name is one of DESIGNS or DEFAULT_DESIGN;
-    then it applies to the page that was asked for (a preview). With the switch off, and
-    for an unknown name, the parameter is ignored."""
+    A direction exists on the homepage only. Every other page has DEFAULT_DESIGN, whatever
+    the query string and the settings say: no direction token, mode script or mode button
+    reaches it, and its cached HTML (benchmarks.utils.cache_page_for_anonymous and
+    cache_page_for_public_only) cannot depend on a direction. The homepage has no page cache.
+
+    The homepage has home_default_design() (production: "lab"). ``?design=<name>`` selects
+    an alternative there only when settings.DEBUG or settings.HOME_DESIGN_SWITCH is true and
+    the name is one of DESIGNS or DEFAULT_DESIGN. With the switch off, and for an unknown
+    name, the parameter is ignored."""
     from django.conf import settings
 
-    if request is None:
+    if request is None or not _is_homepage(request):
         return DEFAULT_DESIGN
     choice = request.GET.get("design")
     switch_on = settings.DEBUG or getattr(settings, "HOME_DESIGN_SWITCH", False)
     if switch_on and (choice in DESIGNS or choice == DEFAULT_DESIGN):
         return choice
-    return home_default_design() if _is_homepage(request) else DEFAULT_DESIGN
+    return home_default_design()
 
 
 def site_design(request):
