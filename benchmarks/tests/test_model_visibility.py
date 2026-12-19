@@ -1,10 +1,11 @@
 """The model page follows the live ``Model.public`` flag, not the materialized view.
 
-The view ``FinalModelContext`` changes only at its next refresh. After a model goes from
-public to private (``PublicAjax``), the page must give every visitor who is not the owner,
-the submitter or a superuser the response of a private model, also from the anonymous page
-cache. Model names start with ``zzvis`` and emails end in ``.invalid``, so real rows do not
-collide. The class refreshes the materialized views: it is skipped on the shared Jenkins
+The view ``FinalModelContext`` changes only at its next refresh. A visitor without rights (not
+the owner, not the submitter, not a superuser) who asks for the page of a model that is private
+now gets exactly the response of an unknown model id (404), also when the view row still says
+public and also when the anonymous page cache holds the public page. Visitors with rights keep
+the private page. Model names start with ``zzvis`` and emails end in ``.invalid``, so real rows
+do not collide. The class refreshes the materialized views: it is skipped on the shared Jenkins
 database.
 """
 import json
@@ -19,7 +20,8 @@ from django.test import Client, TestCase, override_settings
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from benchmarks.models import BenchmarkInstance, BenchmarkType, Model, Score, User
+from benchmarks.models import BenchmarkInstance, BenchmarkType, Model, Score, Submission, User
+from benchmarks.views.model import MODEL_PAGE_CACHE_CONTROL
 
 # The production cache options (web/settings.py) against a port where no server listens.
 _DEAD_REDIS = {
@@ -48,6 +50,10 @@ def _hero(name):
     return f'<h1 class="title">{name}</h1>'
 
 
+def _statements(captured):
+    return [q['sql'] for q in captured.captured_queries if 'SAVEPOINT' not in q['sql'].upper()]
+
+
 @skipIf(settings.TEST_RUNNER.endswith('ExistingDatabaseTestRunner'),
         'Refreshes the materialized views: run with web.metadata_test_settings on a disposable PostgreSQL')
 @override_settings(ROOT_URLCONF='benchmarks.urls')
@@ -55,19 +61,21 @@ class ModelPageVisibilityTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.owner = User.objects.create(email='vis-owner@example.invalid', display_name='Vis Owner',
-                                        is_active=True)
-        cls.other = User.objects.create(email='vis-other@example.invalid', display_name='Vis Other',
-                                        is_active=True)
-        cls.admin = User.objects.create(email='vis-admin@example.invalid', display_name='Vis Admin',
-                                        is_active=True, is_superuser=True, is_staff=True)
+        def user(key, **extra):
+            return User.objects.create(email=f'vis-{key}@example.invalid', display_name=f'Vis {key.title()}',
+                                       is_active=True, **extra)
+        cls.owner = user('owner')
+        cls.submitter = user('submitter')  # submitted the private models of the owner
+        cls.other = user('other')
+        cls.admin = user('admin', is_superuser=True, is_staff=True)
         kind, _ = BenchmarkType.objects.get_or_create(
             identifier='average_vision', defaults=dict(owner=cls.owner, visible=True))
         leaf = BenchmarkType.objects.create(identifier='zzvis-leaf', owner=cls.owner, visible=True, parent=kind)
         benchmark = BenchmarkInstance.objects.create(benchmark_type=leaf, version=0)
+        submission = Submission.objects.create(submitter=cls.submitter, jenkins_id=0)
 
         def model(name, public):
-            created = Model.objects.create(name=name, owner=cls.owner, public=public)
+            created = Model.objects.create(name=name, owner=cls.owner, public=public, submission=submission)
             Score.objects.create(model=created, benchmark=benchmark, score_ceiled=0.5,
                                  start_timestamp=timezone.now())
             return created
@@ -76,6 +84,7 @@ class ModelPageVisibilityTests(TestCase):
         cls.private = model('zzvis_private', False)
         cls.toggled = model('zzvis_toggled', True)  # public in the view; tests make it private
         _refresh_views()
+        cls.absent_id = Model.objects.order_by('-pk').values_list('pk', flat=True).first() + 100000
 
     def setUp(self):
         cache.clear()
@@ -95,53 +104,79 @@ class ModelPageVisibilityTests(TestCase):
         self.assertEqual(response.status_code, 200)
         return response
 
+    def make_private(self, model):
+        Model.objects.filter(pk=model.pk).update(public=False)  # the view row stays as it is
+
     def toggle(self, model, public):
         response = self.client_for(self.owner).post(
             '/profile/public-ajax/', data=json.dumps({'id': model.pk, 'public': public}),
             content_type='application/json')
         self.assertEqual(response.status_code, 200)
 
+    def assert_like_unknown_id(self, model, client):
+        """Status, headers and body equal to the response of an id that does not exist."""
+        with override_settings(DEBUG=False):
+            response = client.get(f'/model/vision/{model.pk}')
+            unknown = client.get(f'/model/vision/{self.absent_id}')
+        self.assertEqual(unknown.status_code, 404)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(dict(response.headers), dict(unknown.headers))
+        self.assertEqual(response.content, unknown.content)
+        for secret in (model.name, 'Vis Owner', 'vis-owner@', 'Vis Submitter', 'vis-submitter@'):
+            self.assertNotIn(secret, response.content.decode())
+
     def assert_private_page(self, response, model):
         html = response.content.decode()
-        self.assertIn(f'Anonymous Model #{model.pk}', html)
+        self.assertIn(_hero(f'Anonymous Model #{model.pk}'), html)
         self.assertIn('was not made public', html)
         self.assertNotIn(_hero(model.name), html)
-        self.assertNotIn(f'<title>Brain-Score - {model.name}', html)
         self.assertIsNone(response.context['metadata_edit_url'])
+        self.assertTrue(response.context['submission_details_visible'])
+        self.assertIsNotNone(response.context['model_metadata'])
 
-    # Public and always-private models (today's behavior, kept)
+    # Public models
 
     def test_public_model_shows_its_name(self):
-        for user in (None, self.other, self.owner, self.admin):
+        for user in (None, self.other, self.owner, self.submitter, self.admin):
             with self.subTest(user=user):
                 self.assertIn(_hero('zzvis_public'), self.get(self.public, user).content.decode())
 
-    def test_private_model_is_redacted_for_every_visitor(self):
-        for user in (None, self.other, self.owner, self.admin):
+    # Visitors without rights: the response of an unknown id
+
+    def test_private_model_is_not_found_for_visitors_without_rights(self):
+        for user in (None, self.other):
             with self.subTest(user=user):
-                self.assert_private_page(self.get(self.private, user), self.private)
+                self.assert_like_unknown_id(self.private, self.client_for(user))
 
-    def test_private_model_details_only_for_owner_and_superuser(self):
-        for user, visible in ((None, False), (self.other, False), (self.owner, True), (self.admin, True)):
+    def test_now_private_model_with_a_stale_public_row_is_not_found(self):
+        self.make_private(self.toggled)
+        for user in (None, self.other):
             with self.subTest(user=user):
-                response = self.get(self.private, user)
-                self.assertEqual(bool(response.context['submission_details_visible']), visible)
-                self.assertEqual(response.context['model_metadata'] is not None, visible)
+                self.assert_like_unknown_id(self.toggled, self.client_for(user))
 
-    # Public to private while the view is stale
+    def test_cached_anonymous_page_is_not_served_after_the_toggle(self):
+        anonymous = self.client_for(None)
+        self.assertIn(_hero('zzvis_toggled'), self.get(self.toggled, client=anonymous).content.decode())
+        self.toggle(self.toggled, False)  # no cache clear; the view still says public
+        self.assert_like_unknown_id(self.toggled, anonymous)
+        self.toggle(self.toggled, True)
+        self.assertIn(_hero('zzvis_toggled'), self.get(self.toggled, client=anonymous).content.decode())
 
-    def test_now_private_model_gives_the_private_page(self):
-        Model.objects.filter(pk=self.toggled.pk).update(public=False)  # the view still says public
-        for user in (None, self.other, self.owner, self.admin):
-            with self.subTest(user=user):
-                response = self.get(self.toggled, user)
-                self.assert_private_page(response, self.toggled)
-                self.assertEqual(response.context['submitter_badges'], [])
-                self.assertFalse(response.context['model'].public)
+    # Visitors with rights: today's private page
 
-    def test_now_private_page_equals_the_page_after_the_refresh(self):
-        Model.objects.filter(pk=self.toggled.pk).update(public=False)
-        users = (None, self.other, self.owner, self.admin)
+    def test_private_model_page_for_owner_submitter_and_superuser(self):
+        self.make_private(self.toggled)
+        for model in (self.private, self.toggled):
+            for user in (self.owner, self.submitter, self.admin):
+                with self.subTest(model=model.name, user=user):
+                    response = self.get(model, user)
+                    self.assert_private_page(response, model)
+                    self.assertEqual(response.context['submitter_badges'], [])
+                    self.assertFalse(response.context['model'].public)
+
+    def test_now_private_page_for_rights_equals_the_page_after_the_refresh(self):
+        self.make_private(self.toggled)
+        users = (self.owner, self.submitter, self.admin)
         stale = {user: _body(self.get(self.toggled, user)) for user in users}
         _refresh_views()  # the view now says private
         cache.clear()
@@ -149,58 +184,58 @@ class ModelPageVisibilityTests(TestCase):
             with self.subTest(user=user):
                 self.assertEqual(stale[user], _body(self.get(self.toggled, user)))
 
-    def test_now_private_model_keeps_the_details_for_owner_and_superuser(self):
-        Model.objects.filter(pk=self.toggled.pk).update(public=False)
-        for user, visible in ((None, False), (self.other, False), (self.owner, True), (self.admin, True)):
-            with self.subTest(user=user):
-                response = self.get(self.toggled, user)
-                self.assertEqual(bool(response.context['submission_details_visible']), visible)
-
-    def test_cached_anonymous_page_is_not_served_after_the_toggle(self):
-        anonymous = self.client_for(None)
-        self.assertIn(_hero('zzvis_toggled'), self.get(self.toggled, client=anonymous).content.decode())
-        self.toggle(self.toggled, False)  # no cache clear; the view still says public
-        self.assert_private_page(self.get(self.toggled, client=anonymous), self.toggled)
-        self.toggle(self.toggled, True)
-        self.assertIn(_hero('zzvis_toggled'), self.get(self.toggled, client=anonymous).content.decode())
-
-    def test_anonymous_cache_hit_costs_one_query(self):
-        anonymous = self.client_for(None)
-        for model in (self.public, self.private):
-            with self.subTest(model=model.name):
-                first = _body(self.get(model, client=anonymous))  # fills the page cache
-                with CaptureQueriesContext(connection) as captured:
-                    self.assertEqual(first, _body(self.get(model, client=anonymous)))
-                statements = [q['sql'] for q in captured.captured_queries if 'SAVEPOINT' not in q['sql'].upper()]
-                self.assertEqual(len(statements), 1, statements)
-                self.assertIn('"brainscore_model"', statements[0])
-
-    def test_cached_private_page_is_not_served_after_the_model_is_public_again(self):
-        anonymous = self.client_for(None)
-        self.get(self.toggled, client=anonymous)  # cached under "public"
-        self.toggle(self.toggled, False)
-        self.assert_private_page(self.get(self.toggled, client=anonymous), self.toggled)  # cached under "private"
-        self.toggle(self.toggled, True)
-        self.assertIn(_hero('zzvis_toggled'), self.get(self.toggled, client=anonymous).content.decode())
-
-    def test_live_check_adds_one_query_to_a_render(self):
-        with CaptureQueriesContext(connection) as captured:
-            self.get(self.private, self.owner)
-        live = [q['sql'] for q in captured.captured_queries
-                if 'FROM "brainscore_model" WHERE "brainscore_model"."id" =' in q['sql']
-                and 'SELECT "brainscore_model"."public"' in q['sql']]
-        self.assertEqual(len(live), 1, live)
-
     # Private to public while the view is stale: today's behavior, kept
 
-    def test_now_public_model_keeps_the_private_page_until_the_refresh(self):
-        Model.objects.filter(pk=self.toggled.pk).update(public=False)
+    def test_now_public_model_keeps_the_private_presentation_until_the_refresh(self):
+        self.make_private(self.toggled)
         _refresh_views()  # the view says private
         Model.objects.filter(pk=self.toggled.pk).update(public=True)  # the view still says private
-        self.assert_private_page(self.get(self.toggled), self.toggled)
+        html = self.get(self.toggled).content.decode()
+        self.assertIn(_hero(f'Anonymous Model #{self.toggled.pk}'), html)
         _refresh_views()
         cache.clear()
         self.assertIn(_hero('zzvis_toggled'), self.get(self.toggled).content.decode())
+
+    # Cost
+
+    def test_anonymous_cache_hit_costs_one_query(self):
+        anonymous = self.client_for(None)
+        first = _body(self.get(self.public, client=anonymous))  # fills the page cache
+        with CaptureQueriesContext(connection) as captured:
+            self.assertEqual(first, _body(self.get(self.public, client=anonymous)))
+        statements = _statements(captured)
+        self.assertEqual(len(statements), 1, statements)
+        self.assertIn('"brainscore_model"', statements[0])
+
+    def test_not_found_costs_one_query_and_builds_no_context(self):
+        with CaptureQueriesContext(connection) as captured, \
+                mock.patch('benchmarks.views.model.get_context') as get_context:
+            response = self.client_for(None).get(f'/model/vision/{self.private.pk}')
+        self.assertEqual(response.status_code, 404)
+        get_context.assert_not_called()
+        self.assertEqual(len(_statements(captured)), 1, _statements(captured))
+
+    def test_live_check_is_one_query_in_a_render(self):
+        with CaptureQueriesContext(connection) as captured:
+            self.get(self.private, self.owner)
+        live = [sql for sql in _statements(captured)
+                if sql.startswith('SELECT "brainscore_model"."public" AS "public", "brainscore_model"."owner_id"')]
+        self.assertEqual(len(live), 1, live)
+
+    # Cache headers
+
+    def test_every_page_requires_revalidation(self):
+        anonymous = self.client_for(None)
+        responses = {
+            'anonymous public, rendered': self.get(self.public, client=anonymous),
+            'anonymous public, from the server cache': self.get(self.public, client=anonymous),
+            'owner, private': self.get(self.private, self.owner),
+            'other user, public': self.get(self.public, self.other),
+        }
+        for label, response in responses.items():
+            with self.subTest(label):
+                self.assertEqual(response['Cache-Control'], MODEL_PAGE_CACHE_CONTROL)
+                self.assertFalse(response.has_header('Expires'))
 
     # Redis failure
 
@@ -213,4 +248,4 @@ class ModelPageVisibilityTests(TestCase):
         self.assertIn(_hero('zzvis_public'), self.get(self.public).content.decode())
         with self.assertLogs('benchmarks.home_cache', level='WARNING'):
             self.toggle(self.toggled, False)  # the homepage cache invalidation fails and logs
-        self.assert_private_page(self.get(self.toggled), self.toggled)
+        self.assert_like_unknown_id(self.toggled, self.client_for(None))

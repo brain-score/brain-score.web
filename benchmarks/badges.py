@@ -16,11 +16,10 @@ Cost: one query for the user's public models and, only when there is at least
 one, one query for the #1 models of all domains. Nothing is cached here, so a
 signed-in user and the profile page see the current state at once. The only
 delay is the existing anonymous page cache of the model page
-(``cache_page_for_anonymous_by_public_now(5 * 60)`` in ``views/model.py``): a
+(``cache_page_for_anonymous_if_public_now(5 * 60)`` in ``views/model.py``): a
 badge on a model page for anonymous visitors can be up to 300 seconds old, like
-every other part of that page. That cache is keyed by the live ``Model.public``,
-so a page cached while the model was public is not served after it becomes
-private.
+every other part of that page. That cache serves only models that are public
+now (``Model.public``, read before the lookup).
 
 To add a badge later: add a definition to ``BADGES`` and a rule to
 ``_earned``.
