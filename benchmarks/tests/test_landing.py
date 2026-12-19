@@ -159,42 +159,84 @@ class HomePartialTests(SimpleTestCase):
 
 @patch("benchmarks.views.landing.landing_context", return_value={})
 class DesignSwitchTests(SimpleTestCase):
-    def _design(self, query):
-        html = self.client.get("/" + query).content.decode()
+    """Contract: production has "lab" on the homepage; the switch gates the alternatives."""
+
+    def _design(self, query, path="/"):
+        html = self.client.get(path + query).content.decode()
         return re.search(r'<html[^>]*data-design="([^"]+)"', html).group(1)
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
-    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "x"))
+    def test_production_homepage_is_lab(self, _):
+        from django.conf import settings
+        self.assertEqual(settings.HOME_DEFAULT_DESIGN, "lab")
+        self.assertEqual(self._design(""), "lab")
+        self.assertEqual(self._design("", path="//"), "lab")  # the second homepage route
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
+    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "lab", "x"))
     def test_parameter_is_ignored_with_the_switch_off(self, _):
-        self.assertEqual(self._design(""), "default")
-        self.assertEqual(self._design("?design=x"), "default")
-        self.assertEqual(self._design("?design=dashboard"), "default")
+        for query in ("?design=x", "?design=dashboard", "?design=default", "?design=nope", "?design="):
+            with self.subTest(query=query):
+                self.assertEqual(self._design(query), "lab")
+                self.assertEqual(self._design(query, path="/faq/"), "default")
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
-    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "x"))
+    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "lab", "x"))
     def test_parameter_is_honoured_with_the_switch_on(self, _):
         self.assertEqual(self._design("?design=x"), "x")
+        self.assertEqual(self._design("?design=dashboard"), "dashboard")
+        self.assertEqual(self._design("?design=default"), "default")
 
     @override_settings(DEBUG=True, HOME_DESIGN_SWITCH=False)
-    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "x"))
+    @patch("benchmarks.context_processors.DESIGNS", ("dashboard", "lab", "x"))
     def test_parameter_is_honoured_in_debug(self, _):
         self.assertEqual(self._design("?design=x"), "x")
-
-    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
-    def test_unknown_name_falls_back_to_the_default(self, _):
-        self.assertEqual(self._design("?design=nope"), "default")
-        self.assertEqual(self._design("?design=stub"), "default")
-        self.assertEqual(self._design("?design=editorial"), "default")
         self.assertEqual(self._design("?design=default"), "default")
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
-    def test_no_parameter_gives_the_default_with_the_switch_on(self, _):
-        self.assertEqual(self._design(""), "default")
-        self.assertEqual(self._design("?design="), "default")
+    def test_unknown_name_gives_lab_with_the_switch_on(self, _):
+        for query in ("?design=nope", "?design=stub", "?design=editorial", "?design=", ""):
+            with self.subTest(query=query):
+                self.assertEqual(self._design(query), "lab")
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
+    def test_the_setting_rolls_the_homepage_back(self, _):
+        with override_settings(HOME_DEFAULT_DESIGN="default"):
+            self.assertEqual(self._design(""), "default")
+            self.assertEqual(self._design("?design=lab"), "default")
+        with override_settings(HOME_DEFAULT_DESIGN="dashboard"):
+            self.assertEqual(self._design(""), "dashboard")
+            self.assertEqual(self._design("", path="/faq/"), "default")
+
+    def test_the_homepage_data_and_its_cache_hold_no_direction_and_no_mode(self, _):
+        """The shared landing cache stores data only. The direction comes from the context
+        processor on each request and the mode from the browser, so no cached value depends
+        on either. The homepage view has no page cache."""
+        import inspect
+        from benchmarks import home_cache
+        from benchmarks.views import activity, landing
+        for module in (home_cache, landing, activity):
+            source = inspect.getsource(module)
+            with self.subTest(module=module.__name__):
+                for word in ("site_design", "HOME_DEFAULT_DESIGN", "HOME_DESIGN_SWITCH",
+                             "data-design", "data-mode", "brainscore-lab-mode", "cache_page"):
+                    self.assertNotIn(word, source)
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
+    def test_an_invalid_setting_falls_back_to_the_default_look(self, _):
+        from django.conf import settings
+        for value in ("nope", "", None, "LAB", 3, ("lab",)):
+            with self.subTest(value=value), override_settings(HOME_DEFAULT_DESIGN=value):
+                self.assertEqual(self._design(""), "default")
+        with override_settings():
+            del settings.HOME_DEFAULT_DESIGN
+            self.assertEqual(self._design(""), "default")
 
 
 # What the direction "lab" adds for its two modes; no other page may hold one of these.
 MODE_PARTS = ("data-mode", "brainscore-lab-mode", "landing-mode-toggle")
+# Pages that are not the homepage and render without a database in these tests.
+OTHER_PAGES = ("/faq/", "/sponsors/")
 
 
 @patch("benchmarks.views.landing.landing_context", return_value={})
@@ -207,10 +249,13 @@ class DesignDirectionTests(SimpleTestCase):
         return response.content.decode()
 
     def test_two_directions_are_registered(self, _):
-        from benchmarks.context_processors import DEFAULT_DESIGN, DESIGNS
+        from benchmarks.context_processors import DEFAULT_DESIGN, DESIGNS, HOME_URL_NAMES
+        from django.urls import resolve
         self.assertEqual(DESIGNS, ("dashboard", "lab"))
         self.assertEqual(DEFAULT_DESIGN, "default")
         self.assertNotIn(DEFAULT_DESIGN, DESIGNS)
+        self.assertIn(resolve("/").url_name, HOME_URL_NAMES)
+        self.assertNotIn(resolve("/faq/").url_name, HOME_URL_NAMES)
 
     def test_no_stylesheet_selects_the_default_value(self, _):
         from benchmarks.context_processors import DEFAULT_DESIGN
@@ -259,38 +304,59 @@ class DesignDirectionTests(SimpleTestCase):
         if homepage:
             self.assertIn("landing-hero__art", html)
 
-    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
-    def test_unknown_or_absent_name_renders_the_default_look(self, _):
-        for path in ("/", "/?design=nope", "/?design=default", "/?design=editorial"):
-            self._assert_default_look(path, homepage=True)
-        for path in ("/faq/", "/faq/?design=nope", "/faq/?design=editorial"):
-            self._assert_default_look(path, homepage=False)
+    def _assert_lab_homepage(self, path):
+        html = self._html(path)
+        # the browser sets the mode: the server writes no data-mode attribute
+        self.assertEqual(re.findall(r"<html[^>]*>", html), ['<html lang="en" data-design="lab">'])
+        self.assertEqual(html.count("home-motion.js"), 1)
+        self.assertIn("landing-hero__graphic--lab", html)
+        self.assertEqual(html.count("<script>"), html.count("</script>") - html.count("<script "))
+        self.assertEqual(html.count("localStorage.getItem('brainscore-lab-mode')"), 1)
+        self.assertEqual(html.count("setAttribute('data-mode', mode)"), 1)
+        # before the stylesheet, so the first paint has the mode
+        self.assertLess(html.index("brainscore-lab-mode"), html.index("main.sass"))
+        self.assertEqual(len(re.findall(r'<button class="landing-mode-toggle"[^>]* hidden>', html)), 1)
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
-    def test_switch_off_renders_the_default_look_for_each_name(self, _):
-        from benchmarks.context_processors import DESIGNS
-        self._assert_default_look("/", homepage=True)
-        for name in DESIGNS:
-            with self.subTest(direction=name):
-                self._assert_default_look(f"/?design={name}", homepage=True)
-                self._assert_default_look(f"/faq/?design={name}", homepage=False)
+    def test_production_renders_the_lab_homepage_for_each_parameter(self, _):
+        from benchmarks.context_processors import DEFAULT_DESIGN, DESIGNS
+        self._assert_lab_homepage("/")
+        for name in DESIGNS + (DEFAULT_DESIGN, "nope", ""):
+            with self.subTest(parameter=name):
+                self._assert_lab_homepage(f"/?design={name}")
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False)
+    def test_production_renders_the_default_look_on_each_other_page(self, _):
+        from benchmarks.context_processors import DEFAULT_DESIGN, DESIGNS
+        for page in OTHER_PAGES:
+            self._assert_default_look(page, homepage=False)
+            for name in DESIGNS + (DEFAULT_DESIGN, "nope"):
+                with self.subTest(page=page, parameter=name):
+                    self._assert_default_look(f"{page}?design={name}", homepage=False)
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
+    def test_switch_on_keeps_lab_as_the_homepage_and_default_as_an_alternative(self, _):
+        for path in ("/", "/?design=nope", "/?design=editorial"):
+            self._assert_lab_homepage(path)
+        self._assert_default_look("/?design=default", homepage=True)
+        for path in ("/faq/", "/faq/?design=nope", "/faq/?design=editorial", "/faq/?design=default"):
+            self._assert_default_look(path, homepage=False)
 
     @override_settings(DEBUG=True, HOME_DESIGN_SWITCH=False)
-    def test_debug_without_a_name_renders_the_default_look(self, _):
+    def test_debug_without_a_name_renders_the_lab_homepage(self, _):
+        self._assert_lab_homepage("/")
+        self._assert_default_look("/faq/", homepage=False)
+
+    @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=False, HOME_DEFAULT_DESIGN="default")
+    def test_the_rollback_setting_renders_the_default_look(self, _):
         self._assert_default_look("/", homepage=True)
+        self._assert_default_look("/?design=lab", homepage=True)
+        self._assert_default_look("/faq/", homepage=False)
 
     @override_settings(DEBUG=False, HOME_DESIGN_SWITCH=True)
     def test_the_mode_exists_only_on_the_lab_homepage(self, _):
-        home = self._html("/?design=lab")
-        # the browser sets the mode: the server writes no data-mode attribute
-        self.assertEqual(re.findall(r"<html[^>]*>", home), ['<html lang="en" data-design="lab">'])
-        self.assertEqual(home.count("<script>"), home.count("</script>") - home.count("<script "))
-        self.assertEqual(home.count("localStorage.getItem('brainscore-lab-mode')"), 1)
-        self.assertEqual(home.count("setAttribute('data-mode', mode)"), 1)
-        # before the stylesheet, so the first paint has the mode
-        self.assertLess(home.index("brainscore-lab-mode"), home.index("main.sass"))
-        self.assertEqual(len(re.findall(r'<button class="landing-mode-toggle"[^>]* hidden>', home)), 1)
-        for path in ("/?design=dashboard", "/faq/?design=lab", "/?design=nope"):
+        self._assert_lab_homepage("/?design=lab")
+        for path in ("/?design=dashboard", "/?design=default", "/faq/?design=lab", "/faq/"):
             with self.subTest(path=path):
                 html = self._html(path)
                 for part in MODE_PARTS:

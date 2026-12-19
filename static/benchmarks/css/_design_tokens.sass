@@ -8,6 +8,8 @@
 // <html> element carries it; benchmarks.context_processors.site_design) plus an optional
 // layout file: see designs/_dashboard.sass. The default look (PR 582) is the :root values
 // below; the page then carries the value "default", which no direction block matches. A direction never overrides a --brand-* token.
+// Only the homepage carries a direction for visitors (settings.HOME_DEFAULT_DESIGN, "lab");
+// every other page carries "default", so no direction block reaches it.
 
 :root
   // ---------- brand: fixed values ----------
