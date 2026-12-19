@@ -588,7 +588,8 @@ def _first_version_months(model_ids, edges_map, changes):
         return {}
     rows = (Score.objects
             .filter(model_id__in=model_ids, benchmark__benchmark_type_id__in=leaves,
-                    benchmark__version__in=versions, end_timestamp__isnull=False)
+                    benchmark__version__in=versions, end_timestamp__isnull=False,
+                    score_ceiled__isnull=False)  # as in the aggregate, rows without a score do not count
             .values('model_id', 'benchmark__benchmark_type_id', 'benchmark__version')
             .annotate(first=Min('end_timestamp')))
     return {(row['model_id'], row['benchmark__benchmark_type_id'], row['benchmark__version']):

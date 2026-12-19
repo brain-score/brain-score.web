@@ -382,20 +382,22 @@ class ComparisonTrendMarkerTests(TestCase):
             for version in versions:
                 instances[identifier, version] = BenchmarkInstance.objects.create(
                     benchmark_type=benchmark_type, version=version)
-        cls.models = {name: Model.objects.create(name=name, owner=owner, domain='vision', public=True)
+        cls.models = {name: Model.objects.create(name=name, owner=owner, domain='vision', public=name != 'model-c')
                       for name in ('model-a', 'model-b', 'model-c')}
 
-        def score(name, identifier, version, when):
+        def score(name, identifier, version, when, value=0.3):
             row = Score.objects.create(benchmark=instances[identifier, version], model=cls.models[name],
-                                       score_raw=0.3, score_ceiled=0.3, start_timestamp=when)
+                                       score_raw=value, score_ceiled=value, start_timestamp=when)
             Score.objects.filter(pk=row.pk).update(end_timestamp=when)  # end_timestamp is auto_now_add
 
         score('model-a', 'Example2015.IT-pls', 3, _utc(2025, 3, 1))
         score('model-a', 'Example2015.IT-pls', 4, _utc(2026, 2, 10))  # A: first v4 score in February
-        score('model-a', 'Example2026.V1-tau-ridgecv', 2, _utc(2026, 12, 19))
+        score('model-a', 'Example2026.V1-tau-ridgecv', 2, _utc(2026, 12, 19), value=0.0)  # a zero is a score
         score('model-b', 'Example2015.IT-pls', 4, _utc(2026, 12, 19))
         score('model-b', 'Example2015.IT-pls', 4, _utc(2026, 1, 20))  # B: first v4 score in January
+        score('model-b', 'Example2015.IT-pls', 4, _utc(2025, 12, 20), value=None)  # no score: not earlier
         score('model-c', 'Example2015.IT-pls', 3, _utc(2025, 3, 1))  # C: no new-version score
+        score('model-c', 'Example2015.IT-pls', 4, _utc(2026, 2, 10), value=None)  # only a row without a score
 
     def build(self, changes, other='model-b'):
         mid_a, mid_b = self.models['model-a'].id, self.models[other].id
@@ -449,6 +451,17 @@ class ComparisonTrendMarkerTests(TestCase):
             self.assertNotIn('versionChangeHint', base['trendMeta'])
         # Existing keys and values of the whole response equal the response without a record.
         self.assertEqual({k: _without_version_additions(v) for k, v in marked.items()}, plain)
+
+    def test_private_pair_is_refused_before_the_marker_query(self):
+        from django.http import Http404
+        from django.test import RequestFactory
+        from benchmarks.views.compare import trend_pair
+        ids = self.models['model-a'].id, self.models['model-c'].id
+        request = RequestFactory().get('/vision/compare/trend_pair/', {'mid_a': ids[0], 'mid_b': ids[1]})
+        with mock.patch('benchmarks.views.model_trends._first_version_months') as query:
+            with self.assertRaises(Http404):
+                trend_pair(request, domain='vision')
+        query.assert_not_called()
 
     def test_model_without_a_new_version_score_gets_no_marker(self):
         plot = self.build(CHANGES, other='model-c')['score']
