@@ -24,7 +24,7 @@
 
   {% if domain  == "vision" %} <!-- Disable filtering for Language domain for now -->
 
-    <button id="advancedFilterBtn" style="white-space: nowrap">
+    <button id="advancedFilterBtn" style="white-space: nowrap" aria-controls="advancedFiltersPanel">
       <span class="filter-icon">🔍</span>
       <span class="text-wrapper">Advanced Filters</span>
     </button>
@@ -57,7 +57,14 @@
 </div>
 {% endif %}
 
-<div id="advancedFiltersPanel" class="advanced-filters hidden">
+<div id="advancedFiltersPanel" class="advanced-filters hidden" role="region" aria-label="Filters" tabindex="-1">
+  {# Phone only (layouts/_responsive.sass): the panel is a full-screen drawer with this close button. #}
+  <div class="filters-drawer-bar">
+    <span class="filters-drawer-title">Filters</span>
+    <button type="button" class="filters-drawer-close" aria-label="Close filters">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+    </button>
+  </div>
   <div class="filters-container">
     <!-- Left column: Benchmark filters -->
     <div class="filter-column benchmark-column">
@@ -283,6 +290,7 @@
 <script src="{% static 'benchmarks/js/leaderboard/export/csv-export.js' %}"></script>
 <script src="{% static 'benchmarks/js/leaderboard/export/citation-export.js' %}"></script>
 <script src="{% static 'benchmarks/js/leaderboard/core/grid-initialization.js' %}"></script>
+<script src="{% static 'benchmarks/js/leaderboard/core/mobile-layout.js' %}"></script>
 <script src="{% static 'benchmarks/js/ag-grid-leaderboard.js' %}"></script>
 {% endcompress %}
 
@@ -311,7 +319,8 @@
     benchmark_ids: {{ benchmark_ids|safe }},
     benchmark_bibtex_map: {{ benchmark_bibtex_map|safe }},
     benchmark_changes: {{ benchmark_changes|default:"[]"|safe }},
-    domain: '{{ domain }}'
+    domain: '{{ domain }}',
+    is_profile_view: {{ is_profile_view|yesno:"true,false" }}
   };
 </script>
 

@@ -29,8 +29,10 @@ if (typeof document !== 'undefined') document.addEventListener('DOMContentLoaded
     // Check for saved state in localStorage
     const isCollapsed = localStorage.getItem('sidebarCollapsed') === 'true';
     
-    // Apply saved state
-    if (isCollapsed) {
+    // Apply saved state. On a narrow screen the menu is a drawer (mobile-nav.js) and has
+    // no collapsed state.
+    const narrow = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+    if (isCollapsed && !narrow) {
         sidebar.classList.add('collapsed');
         if (contentContainer) {
             contentContainer.classList.add('sidebar-collapsed');

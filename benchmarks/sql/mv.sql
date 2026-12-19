@@ -1271,8 +1271,13 @@ SELECT
   rm.url,
   (rm.author || ' et al., ' || rm.year) AS reference_identifier,
   rm.bibtex,
-  to_jsonb(u.*) AS "user",
-  to_jsonb(u.*) AS "owner",
+  -- Only the account keys that the website reads, not the whole brainscore_user
+  -- row (migration 0037). The email feeds the name rule (benchmarks/public_names.py)
+  -- on the server only.
+  CASE WHEN u.id IS NULL THEN NULL ELSE jsonb_build_object(
+    'id', u.id, 'display_name', u.display_name, 'email', u.email) END AS "user",
+  CASE WHEN u.id IS NULL THEN NULL ELSE jsonb_build_object(
+    'id', u.id, 'display_name', u.display_name, 'email', u.email) END AS "owner",
   mm.public,
   mm.competition,
   mm.domain,
@@ -1281,7 +1286,8 @@ SELECT
   mr.rank,
   sc.scores,
   sm.build_status,
-  to_jsonb(u2.*) AS "submitter",
+  CASE WHEN u2.id IS NULL THEN NULL ELSE jsonb_build_object(
+    'id', u2.id, 'display_name', u2.display_name, 'email', u2.email) END AS "submitter",
   mm.submission_id,
   sm.jenkins_id,
   sm.timestamp,

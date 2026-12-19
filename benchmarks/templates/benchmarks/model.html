@@ -4,8 +4,7 @@
     <script defer src="https://cdn.plot.ly/plotly-3.3.0.min.js" integrity="sha256-bO3dS6yCpk9aK4gUpNELtCiDeSYvGYnK7jFI58NQnHI=" crossorigin="anonymous"></script>
 {% endblock %}
 
-{% block body_class %}model-page{% endblock %}
-{% block viewport %}<meta name="viewport" content="width=device-width, initial-scale=1">{% endblock %}
+{% block body_class %}model-page app-shell-page app-shell-page--model{% endblock %}
 
 {% block page_title %}Brain-Score - {% if model.public %}{{ model.name }}{% else %}Anonymous Model #{{ model.id }}{% endif %}{% endblock %}
 
@@ -23,10 +22,13 @@
         <div class="model-card-hero">
             <h1 class="title">{{ model.name }}</h1>
             <div class="mc-hero-pills">
-                <span class="mc-hero-pill is-contributor">
-                    <i class="fa-solid fa-user" aria-hidden="true"></i>
-                    Contributed by <strong>{{ model|display_submitter:user|default:"" }}</strong>
-                </span>
+                {% if submitter_name %}
+                    <span class="mc-hero-pill is-contributor">
+                        <i class="fa-solid fa-user" aria-hidden="true"></i>
+                        Contributed by <strong>{{ submitter_name }}</strong>
+                        {% include "benchmarks/components/contributor-badges.html" with badges=submitter_badges %}
+                    </span>
+                {% endif %}
                 {# Paper #}
                 {% if model.reference_identifier %}
                     <a class="mc-hero-pill is-paper" href="{{ model.reference_link }}" target="_blank">
@@ -192,6 +194,7 @@
             </div>
             <span class='fine_print'>
                Model rank shown below is with respect to all public models.<br>
+               <a href="/faq/#score-meaning">What does my score mean?</a><br>
             </span>
             <div class="content benchmark_scores" tabindex="0" role="region" aria-label="Benchmark scores; scroll horizontally on small screens">
                 {% for score_row in model.scores %}

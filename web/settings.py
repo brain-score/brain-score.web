@@ -46,6 +46,20 @@ except NoCredentialsError:
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv("DEBUG", "False") == "True"
+# The look of the homepage for every visitor: a name of
+# benchmarks.context_processors.DESIGNS ("lab", "dashboard") or "default" (the former
+# look). An invalid value gives "default". To roll back, set "default". Other pages
+# are not affected.
+HOME_DEFAULT_DESIGN = "lab"
+# ?design=<name> selects an alternative look of the homepage ("dashboard", "default",
+# "lab") only when DEBUG or this setting is true
+# (benchmarks.context_processors.site_design). Off in production: the parameter is ignored
+# and the homepage is HOME_DEFAULT_DESIGN. No other page takes a direction, in any state of
+# this setting, so a cached page never depends on it.
+HOME_DESIGN_SWITCH = False
+# The homepage quotes section (testimonials.yaml, benchmarks.views.landing) shows only when
+# this setting is true. Off: testimonials.yaml is not read and the page has no quotes section.
+HOME_QUOTES_ENABLED = False
 
 # AWS fix to add the IP of the AWS Instance to ALLOWED_HOSTS
 hosts_list = os.getenv("DOMAIN", "localhost:brain-score-web-dev.us-east-2.elasticbeanstalk.com").split(":")
@@ -114,6 +128,7 @@ TEMPLATES = [
                 'benchmarks.context_processors.common_variables',
                 'benchmarks.context_processors.domain_processor',
                 'benchmarks.context_processors.benchmark_tutorials',
+                'benchmarks.context_processors.site_design',
             ],
         },
     },

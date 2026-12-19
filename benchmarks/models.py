@@ -540,14 +540,10 @@ class FinalModelContext(models.Model):
         domain (str): Domain of the model (e.g. 'vision')
         visual_degrees (int, optional): Visual degrees used in model evaluation
         rank (int): Model's ranking
-        user (dict, optional): JSON object containing user info with keys:
+        user (dict, optional): JSON object containing user info with keys (migration 0037):
             - id: User ID
-            - email: User email
-            - is_staff: Staff status
-            - is_active: Active status
-            - last_login: Last login timestamp
             - display_name: User's display name
-            - is_superuser: Superuser status
+            - email: User email, for server-side checks only (benchmarks.public_names)
         owner (dict, optional): JSON object with owner information (same structure as user)
         submitter (dict, optional): JSON object with submitter information (same structure as user)
         build_status (str): Current build status of the model
@@ -574,8 +570,8 @@ class FinalModelContext(models.Model):
     name = models.CharField(max_length=255)
     reference_identifier = models.CharField(max_length=255, null=True, blank=True)
     url = models.CharField(max_length=512, null=True, blank=True)
-    # User returns a JSON object with the following keys:
-    # id, email, is_staff, is_active, last_login, display_name, is_superuser
+    # User returns a JSON object with the following keys (migration 0037):
+    # id, display_name, email. The email is for server-side checks only.
     user = JSONBField(null=True, blank=True)
     user_id = models.IntegerField(null=True, blank=True)
     # Owner returns a JSON object with the same keys as user

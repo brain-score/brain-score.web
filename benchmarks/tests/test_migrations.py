@@ -19,7 +19,7 @@ class MaterializedViewMigrationTests(TestCase):
         )
 
     def test_latest_snapshot_matches_current_definition(self):
-        """0027 snapshot, then the view blocks of 0034 and 0036, give mv.sql."""
+        """0027 snapshot, then the view blocks of 0034, 0036 and 0037, give mv.sql."""
         snapshot = import_module(
             'benchmarks.migrations.0027_refresh_materialized_view_definitions'
         ).Migration.operations[0].sql
@@ -38,7 +38,26 @@ class MaterializedViewMigrationTests(TestCase):
         for view in BENCHMARK_CONTEXT.VIEWS:
             self.assertEqual(snapshot.count(reverse[view]), 1, view)
             snapshot = snapshot.replace(reverse[view], forward[view])
+        self.assertEqual(snapshot.count(USER_FIELDS.REVERSE_SQL), 1)
+        snapshot = snapshot.replace(USER_FIELDS.REVERSE_SQL, USER_FIELDS.FORWARD_SQL)
         self.assertEqual(snapshot.splitlines(), current_sql.splitlines())
+
+    def test_0037_builds_the_account_columns_from_named_keys_only(self):
+        self.assertNotIn('to_jsonb(u', USER_FIELDS.FORWARD_SQL)
+        for alias, column in (('u', 'user'), ('u', 'owner'), ('u2', 'submitter')):
+            self.assertIn(
+                f"CASE WHEN {alias}.id IS NULL THEN NULL ELSE jsonb_build_object(\n"
+                f"    'id', {alias}.id, 'display_name', {alias}.display_name, 'email', {alias}.email) END AS \"{column}\",",
+                USER_FIELDS.FORWARD_SQL)
+        for column in ('password', 'last_login', 'is_superuser', 'is_staff', 'is_active',
+                       'is_quota_exempt'):
+            self.assertNotIn(column, USER_FIELDS.FORWARD_SQL)
+
+    def test_0037_reverse_restores_the_0036_definition(self):
+        _, forward = benchmark_context_sql()
+        self.assertIn(USER_FIELDS.REVERSE_SQL, view_blocks(forward)['mv_final_model_context'] + '\n')
+        self.assertIn('to_jsonb(u.*) AS "user"', USER_FIELDS.REVERSE_SQL)
+        self.assertIn('to_jsonb(u2.*) AS "submitter"', USER_FIELDS.REVERSE_SQL)
 
     def test_0036_keeps_placeholders_and_drops_v1_joins(self):
         _, forward = benchmark_context_sql()
@@ -63,6 +82,7 @@ class MaterializedViewMigrationTests(TestCase):
 
 
 BENCHMARK_CONTEXT = import_module('benchmarks.migrations.0036_benchmark_context_reads_v2_metadata')
+USER_FIELDS = import_module('benchmarks.migrations.0037_final_model_context_user_fields')
 
 
 def benchmark_context_sql():

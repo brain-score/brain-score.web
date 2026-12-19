@@ -61,6 +61,7 @@ class TestWebsitePages(BaseTestCase):
         response = self.client.get('/vision/', follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'Leaderboard', response.content)
+        self.assertIn(b'<body class="app-shell-page app-shell-page--model">', response.content)
 
     def test_language_leaderboard(self):
         """Test the language leaderboard page"""
@@ -81,6 +82,7 @@ class TestWebsitePages(BaseTestCase):
         """Test the compare page loads"""
         response = self.client.get('/vision/compare/')
         self.assertEqual(response.status_code, 200)
+        self.assertIn(b'<body class="app-shell-page">', response.content)
 
     def test_tutorials_home(self):
         """Test the tutorials home page loads"""
@@ -134,8 +136,11 @@ class TestWebsitePages(BaseTestCase):
 
     def test_model_page(self):
         """Ensure the model detail page contains expected sections"""
-        from benchmarks.models import FinalModelContext
-        model = FinalModelContext.objects.filter(domain='vision', public=True).order_by('model_id').first()
+        from benchmarks.models import FinalModelContext, Model
+        # public in the view and now (Model.public): the page reads the live flag
+        model = FinalModelContext.objects.filter(
+            domain='vision', public=True, model_id__in=Model.objects.filter(public=True).values('id')
+        ).order_by('model_id').first()
         self.assertIsNotNone(model, 'The page test requires a public vision model in the test database')
         response = self.client.get(f'/model/vision/{model.model_id}')
         self.assertEqual(response.status_code, 200)
@@ -166,11 +171,11 @@ class TestVision(BaseTestCase):
         resp = self.client.get("/model/vision/2330") # convnext top model
         self.assertEqual(resp.status_code, 200)
 
-    def test_private_vision_model_anonymous_title(self):
-        """Test that private vision models show anonymous title"""
+    def test_private_vision_model_is_not_found_for_anonymous_visitors(self):
+        """A private model page answers an anonymous visitor as an unknown id does"""
         resp = self.client.get("/model/vision/912")  # alexnet2 is private
-        self.assertEqual(resp.status_code, 200)
-        self.assertContains(resp, '<h1 class="title">Anonymous Model #912</h1>')
+        self.assertEqual(resp.status_code, 404)
+        self.assertNotContains(resp, 'alexnet2', status_code=404)
 
 
     def test_aggrid_three_buttons(self):

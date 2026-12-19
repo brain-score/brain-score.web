@@ -1,0 +1,43 @@
+{% extends "benchmarks/components/frame-view.html" %}
+
+{% block page_title %}Brain-Score - {{ domain_display }} Hall of Fame{% endblock %}
+
+{% block banner %}
+<h1>{{ domain_display }} Hall of Fame</h1>
+<p>Public models that led the monthly {{ domain }} scores, newest first.</p>
+{% endblock %}
+
+{% block main_content %}
+<div class="hall-of-fame">
+  <p class="hof-method">
+    Built from Brain-Score's stored monthly snapshots of aggregate {{ domain }} scores. A snapshot counts the scores
+    recorded up to the last day of its month, on the benchmarks that were visible when the snapshot was made. Only
+    models that are public today are listed, and a model needs a score above 0 to lead. Consecutive months with the
+    same leader form one reign; a month without a leader does not end it. In a tie, the last leader keeps the spot,
+    else the earliest submission (then the lower model id). The current month is partial. This is a reconstruction,
+    not a record of what the leaderboard showed on those dates.{% if last_month %} Leaders through {{ last_month }}.{% endif %}
+  </p>
+
+  {% if current %}
+  <section class="box hof-current" aria-labelledby="hof-current-title">
+    <p class="hof-eyebrow" id="hof-current-title">Current #1</p>
+    {% include "benchmarks/hall_of_fame/_reign.html" with reign=current %}
+  </section>
+
+  {% if past %}
+  <section class="box hof-past" aria-labelledby="hof-past-title">
+    <h2 class="title is-3" id="hof-past-title">Past leaders</h2>
+    <ol class="hof-list">
+      {% for reign in past %}
+      <li>{% include "benchmarks/hall_of_fame/_reign.html" %}</li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+  {% else %}
+  <section class="box hof-empty">
+    <p>No leader history is available for {{ domain }} yet.</p>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

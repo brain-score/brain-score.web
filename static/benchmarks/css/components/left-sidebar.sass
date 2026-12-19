@@ -81,7 +81,7 @@
       transition: opacity 0.3s ease
 
   // Auto-collapse sidebar on narrow screens instead of hiding completely
-  @media (max-width: 1024px)
+  @media (min-width: 769px) and (max-width: 1024px)
     right: calc(100% - 80px)
     
     .sidebar-toggle .toggle-icon
@@ -224,7 +224,7 @@
   i
     display: inline
 
-@media (max-width: 1024px)
+@media (min-width: 769px) and (max-width: 1024px)
   #reportIssueText
     left: 30px
     

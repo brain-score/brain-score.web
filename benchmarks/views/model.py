@@ -1,21 +1,25 @@
 import logging
 import threading
 from decimal import Decimal, ROUND_HALF_UP
+from functools import wraps
 import numpy as np
 from django.http import Http404
 from django.db.models import CharField, F, IntegerField, Value
 from django.shortcuts import render
 from django.template.defaulttags import register
+from django.views.decorators.cache import cache_page
+from django.views.decorators.gzip import gzip_page
 
 from .index import get_context, display_model, display_submitter, get_visibility
 from .leaderboard import get_ag_grid_context
 from .model_trends import load_and_build_score_trend, load_and_build_rank_trend
 from .. import benchmark_changes  # noqa: F401 -- registers the version-change template filters
+from ..badges import badges_for_model_page
 from ..benchmark_metadata.filters import model_page_meta
-from ..models import FinalModelContext, ModelMetadataRelationship
+from ..models import FinalModelContext, Model, ModelMetadataRelationship
 from ..model_metadata import repository as metadata_repository
 from ..model_metadata.name_architecture import architecture_for_name
-from ..utils import cache_page_for_anonymous
+from ..public_names import public_display_name
 from time import time
 _logger = logging.getLogger(__name__)
 
@@ -311,6 +315,34 @@ def _same_architecture(name, domain):
     return metadata_repository.same_architecture(name, domain, public_models, first_parents)
 
 
+def _account(model):
+    """``(id, email)`` of the model's account from the value the view already has;
+    the email is only compared, never returned to a template."""
+    owner = getattr(model, 'user', None)
+    if isinstance(owner, dict):
+        return owner.get('id'), owner.get('email')
+    return getattr(owner, 'id', None), getattr(owner, 'email', None)
+
+
+def submitter_label(model, user):
+    """The "Contributed by" name of the model page under the name rule
+    (benchmarks/public_names.py), compared with the account email; ``None`` when
+    no name may be shown."""
+    return public_display_name(display_submitter(model, user), _account(model)[1])
+
+
+def submitter_badges(model, user, label):
+    """Badges beside the "Contributed by" name. An empty list when ``label``
+    (``submitter_label``) shows no name, or when the model is not public now: the
+    check reads ``Model.public`` live (``badges_for_model_page``), not the
+    ``public`` flag of the materialized view, which a visibility change does not
+    refresh."""
+    if label is None:
+        return []
+    model_id = getattr(model, 'model_id', None) or getattr(model, 'id', None)
+    return badges_for_model_page(_account(model)[0], model_id)
+
+
 def build_model_card_metadata(model, domain='vision'):
     """Assemble the model-card metadata context.
 
@@ -426,50 +458,130 @@ def _legacy_model_card_metadata(model):
     return metadata_repository.finalize_card_context(metadata, 'legacy')
 
 
+_LIVE_STATE_ATTR = '_model_page_live_state'
+MODEL_NOT_FOUND = "Model not found"
+
+# The two answers of ``model_page_access`` for a page that may be shown.
+MODEL_PAGE_PUBLIC = 'public'
+MODEL_PAGE_PRIVATE_WITH_RIGHTS = 'private_with_rights'
+
+# Cache-Control of every model page response: a browser or a downstream cache must ask the
+# server again before it reuses the page, so a page of a model that was public is not shown
+# from such a cache after the model becomes private. The server-side page cache stays.
+MODEL_PAGE_CACHE_CONTROL = 'private, no-cache, max-age=0, must-revalidate'
+
+
+def model_live_state(model_id):
+    """``(public, owner_id, submitter_id)`` of the model as it is now: one query by primary key
+    (the submitter through a left join). ``(False, None, None)`` when the model row does not
+    exist. The ``public`` flag of ``FinalModelContext`` changes only at the next refresh of
+    the materialized view, so it cannot decide who may see a model page."""
+    row = (Model.objects.filter(pk=model_id)
+           .values_list('public', 'owner_id', 'submission__submitter_id').first())
+    return (bool(row[0]), row[1], row[2]) if row else (False, None, None)
+
+
+def model_page_access(live_state, user):
+    """The one access decision of the model page, from ``model_live_state`` and the signed-in
+    user (``None`` for an anonymous visitor).
+
+    ``MODEL_PAGE_PUBLIC`` for a model that is public now. ``MODEL_PAGE_PRIVATE_WITH_RIGHTS``
+    for a private model and its owner, its submitter or a superuser. ``None`` for every other
+    visitor: the page then answers exactly as for an unknown model id (``Http404``), so it does
+    not show that the model exists."""
+    public, owner_id, submitter_id = live_state
+    if public:
+        return MODEL_PAGE_PUBLIC
+    if user is not None and (user.is_superuser or user.id in (owner_id, submitter_id)):
+        return MODEL_PAGE_PRIVATE_WITH_RIGHTS
+    return None
+
+
+def _has_model_rights(model, user, live_state):
+    """Owner, submitter (now or in the view row) or superuser: who sees the submission
+    details and the curated metadata of a private model."""
+    if user is None:
+        return False
+    ids = {live_state[1], live_state[2]}
+    for account in (getattr(model, 'user', None), getattr(model, 'submitter', None)):
+        ids.add(account.get('id') if isinstance(account, dict) else getattr(account, 'id', None))
+    ids.discard(None)
+    return bool(user.is_superuser or user.id in ids)
+
+
+def cache_page_for_anonymous_if_public_now(timeout):
+    """Access decision first, then the anonymous page cache of
+    ``utils.cache_page_for_anonymous``.
+
+    ``model_page_access`` runs before the cache lookup and before any context is built: a
+    visitor without rights to a model that is private now gets ``Http404`` from here, the
+    same response as for an unknown id. So the anonymous cache serves only models that are
+    public now, and a page cached while the model was public is never served after it becomes
+    private. The decision reads the database only, so a cache (Redis) failure cannot show a
+    private model; production Redis runs with IGNORE_EXCEPTIONS, so a failure is a cache miss
+    and the page still renders. Signed-in users always get a fresh render. The live state is
+    kept on the request, so the view does not query it again. Every page leaves with
+    ``MODEL_PAGE_CACHE_CONTROL``."""
+    def decorator(view_func):
+        cached_view = cache_page(timeout)(gzip_page(view_func))
+
+        @wraps(view_func)
+        def wrapper(request, id: int, domain: str):
+            live_state = model_live_state(id)
+            user = request.user if request.user.is_authenticated else None
+            access = model_page_access(live_state, user)
+            if access is None:
+                raise Http404(MODEL_NOT_FOUND)
+            setattr(request, _LIVE_STATE_ATTR, live_state)
+            if user is None:
+                response = cached_view(request, id=id, domain=domain)
+            else:
+                response = view_func(request, id=id, domain=domain)
+            # Set outside cache_page: inside it, "private" or max-age=0 would stop the
+            # server-side cache. A response from that cache gets the header here too.
+            response['Cache-Control'] = MODEL_PAGE_CACHE_CONTROL
+            if response.has_header('Expires'):
+                del response['Expires']
+            return response
+        return wrapper
+    return decorator
+
+
 # Short TTL: model-card metadata syncs every 5 min without bumping the cache version.
-@cache_page_for_anonymous(timeout=5 * 60)
+@cache_page_for_anonymous_if_public_now(timeout=5 * 60)
 def view(request, id: int, domain: str):
     start_time = time()
     # Check if user is logged in
     user = request.user if request.user.is_authenticated else None
+    live_state = getattr(request, _LIVE_STATE_ATTR, None)
+    if live_state is None:  # called without the decorator
+        live_state = model_live_state(id)
+    if model_page_access(live_state, user) is None:
+        raise Http404(MODEL_NOT_FOUND)
+    public_now = live_state[0]
 
     # Try to get model object
     try:
         model_obj = FinalModelContext.objects.get(model_id=id, domain=domain)
-        # Check if user has permission to view this model
-        if not model_obj.public:
-            if not user:
-                # Anonymous users can see private models with redacted info
-                pass
-            elif not user.is_superuser:
-                # Regular users can see private models if they own them
-                model_owner_id = model_obj.user.get('id') if isinstance(model_obj.user, dict) else getattr(model_obj.user, 'id', None)
-                if model_owner_id != user.id:
-                    # User is not the owner, but can still see with redacted info
-                    pass
+        if model_obj.public and not public_now:
+            # The view still says public, but the model is private now (only a visitor with
+            # rights gets here): give the page of a private model. This row is fresh from the
+            # database; the cached context rows stay as they are. A model that is public now
+            # but private in the view keeps the private page until the next refresh.
+            model_obj.public = False
 
         # Get context for model cards - always use global public context for consistent ranking
         context = get_context(user=None, domain=domain, show_public=True)
         # The public models are now cached within the user context
         public_models = context.get('public_models', context['models']) if user else context['models']
         # Determine if submission details should be visible (in most/possible all cases, owner == submitter, and therefore, this can be condensed)
-        is_owner = False
-        if user and model_obj.user:
-            if isinstance(model_obj.user, dict):
-                is_owner = user.id == model_obj.user.get('id')
-            else:
-                is_owner = user.id == model_obj.user.id
-        is_submitter = False
-        if user and model_obj.submitter:
-            if isinstance(model_obj.submitter, dict):
-                is_submitter = user.id == model_obj.submitter.get('id')
-            else:
-                is_submitter = user.id == model_obj.submitter.id
-        submission_details_visible = user and (user.is_superuser or is_owner or is_submitter)
+        submission_details_visible = _has_model_rights(model_obj, user, live_state)
         # Get the visibility level for this model
         visibility = get_visibility(model_obj, user)
         # Try to find the model in the context
-        filtered_models = [model for model in context['models'] if model.model_id == id]
+        # Only a model that is public now may use its row of the public context
+        filtered_models = [model for model in context['models'] if model.model_id == id] \
+            if model_obj.public else []
 
         # The below is used to make use of get_context caching and provides a fallback in case returned cache is missing data
         if filtered_models:
@@ -540,6 +652,7 @@ def view(request, id: int, domain: str):
             from django.urls import reverse
             metadata_edit_url = reverse('metadata-edit', kwargs={'domain': domain, 'id': id})
 
+        submitter = submitter_label(model_obj, user)
         # Prepare the context for the template
         model_context = {
             'model': model,
@@ -556,7 +669,8 @@ def view(request, id: int, domain: str):
             'user': user,
             'visibility': visibility,
             'model_name': display_model(model_obj, user),
-            'submitter_name': display_submitter(model_obj, user),
+            'submitter_name': submitter,
+            'submitter_badges': submitter_badges(model_obj, user, submitter),
             'visual_degrees': model.visual_degrees,
             'layers': getattr(model, 'layers', None),
             'benchmark_lookup': benchmark_lookup,
@@ -571,7 +685,7 @@ def view(request, id: int, domain: str):
         _logger.debug("model context build time: %.3fs", time() - start_time)
         return render(request, 'benchmarks/model.html', model_context)
     except FinalModelContext.DoesNotExist:
-        raise Http404("Model not found")
+        raise Http404(MODEL_NOT_FOUND)
 
 
 # Generate per-benchmark rankings for a model

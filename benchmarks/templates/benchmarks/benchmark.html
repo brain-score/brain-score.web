@@ -1,9 +1,10 @@
 {% extends "benchmarks/components/frame-view.html" %}
 {% load static %}
-{% block body_class %}model-page benchmark-page{% endblock %}
 {% block third_party_viz_libs %}
     <script defer src="https://cdn.plot.ly/plotly-3.3.0.min.js" integrity="sha256-bO3dS6yCpk9aK4gUpNELtCiDeSYvGYnK7jFI58NQnHI=" crossorigin="anonymous"></script>
 {% endblock %}
+
+{% block body_class %}model-page benchmark-page app-shell-page app-shell-page--brain{% endblock %}
 
 {% block page_title %}Brain-Score - {{ benchmark.benchmark_type.identifier }}{% endblock %}
 
