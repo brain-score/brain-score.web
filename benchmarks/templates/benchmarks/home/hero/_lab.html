@@ -7,9 +7,10 @@ share (designs/_lab.sass); head_art_1 (1732 x 1822 px) fills the height of the b
 the rectangle x 289.8, y 0, width 380.2, height 400, and the outline is drawn inside the skull of that image.
 Layout: the network, the predicted brain and the recorded brain lie on one level line, y 146, the middle of the
 outline, so the predicted brain slides level. The stimulus is above that line at x 210, half way between its two
-ends. Its two paths are straight and mirror images about x 210: the left one ends on the edge of the top node of the
-input layer (the left layer; the network reads from left to right, to the predicted brain), the right one on the
-outline of the recorded brain, at the same height.
+ends. Its two paths are smooth curves (one quadratic segment each) and mirror images about x 210: each leaves the
+sign level and bends down to its end. The left one ends on the edge of the top node of the input layer (the left
+layer; the network reads from left to right, to the predicted brain), the right one on the outline of the recorded
+brain, at the same height. The left one passes above the other layers, the right one below the label "recorded".
 Geometry only; colour, activity levels and motion are in designs/_lab_hero.sass. A cell (hero-cell--<letter>) is a
 group of cortex dots with similar activity; cells go from the front of the brain to the back.{% endcomment %}
 <div class="landing-hero__graphic landing-hero__graphic--lab" aria-hidden="true">
@@ -46,10 +47,10 @@ group of cortex dots with similar activity; cells go from the front of the brain
             <path class="hero-glyph hero-step-3" d="M210 14a12 12 0 1 0 .01 0M203 32l8-14M210 35l6-13"/>
             <path class="hero-glyph hero-step-4" d="M203 15l17 11-17 11z"/>
         </g>
-        <path class="hero-wire" d="M191.7 31.2L46.9 72"/>
-        <path class="hero-wire" d="M228.3 31.2L373.1 72"/>
-        <path class="hero-pulse hero-pulse--input" pathLength="100" d="M191.7 31.2L46.9 72"/>
-        <path class="hero-pulse hero-pulse--input" pathLength="100" d="M228.3 31.2L373.1 72"/>
+        <path class="hero-wire" d="M192 26Q84.8 26 44.8 68.8"/>
+        <path class="hero-wire" d="M228 26Q335.2 26 375.2 68.8"/>
+        <path class="hero-pulse hero-pulse--input" pathLength="100" d="M192 26Q84.8 26 44.8 68.8"/>
+        <path class="hero-pulse hero-pulse--input" pathLength="100" d="M228 26Q335.2 26 375.2 68.8"/>
         <path class="hero-wire" d="M40 74L96 80M40 74L96 113M40 74L96 146M40 74L96 179M40 74L96 212M40 122L96 80M40 122L96 113M40 122L96 146M40 122L96 179M40 122L96 212M40 170L96 80M40 170L96 113M40 170L96 146M40 170L96 179M40 170L96 212M40 218L96 80M40 218L96 113M40 218L96 146M40 218L96 179M40 218L96 212M96 80L152 113M96 80L152 146M96 80L152 179M96 113L152 113M96 113L152 146M96 113L152 179M96 146L152 113M96 146L152 146M96 146L152 179M96 179L152 113M96 179L152 146M96 179L152 179M96 212L152 113M96 212L152 146M96 212L152 179"/>
         <path class="hero-pulse hero-pulse--model hero-step-0" pathLength="100" d="M40 74L96 113L152 113"/>
         <path class="hero-pulse hero-pulse--model hero-step-1" pathLength="100" d="M40 170L96 146L152 146"/>

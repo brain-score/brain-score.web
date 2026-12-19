@@ -535,10 +535,11 @@ class DesignDirectionTests(SimpleTestCase):
         self.assertIn("    .hero-ring.hero-ring--level\n      stroke-dashoffset: calc(101px - 101px * var(--a0))", still)
         self.assertIn("&.hero-ring--level", hero[:hero.index("@media (prefers-reduced-motion: reduce)")])
 
-    def test_the_lab_stimulus_paths_are_straight_mirror_images_on_the_level_of_the_brain(self, _):
+    def test_the_lab_stimulus_paths_are_mirror_image_curves_on_the_level_of_the_brain(self, _):
         """The network, the predicted brain and the recorded brain lie on one level line. The
-        stimulus is between the network and the brain, and its two paths are straight and mirror
-        images: one ends on the top node of the input layer, the other on the outline of the brain."""
+        stimulus is between the network and the brain, and its two paths are smooth curves and
+        mirror images: one ends on the top node of the input layer, the other on the outline of the
+        brain."""
         graphic = (TEMPLATES / "hero" / "_lab.html").read_text()
         hero = (CSS / "designs" / "_lab_hero.sass").read_text()
         outline = re.search(r'<path id="hero-brain" pathLength="100" d="(M[^"]+Z)"/>', graphic).group(1)
@@ -573,35 +574,52 @@ class DesignDirectionTests(SimpleTestCase):
         self.assertGreater(predicted_left, max(layers) + nodes[0][2])    # right of the output layer
         self.assertLess(origin_x + shift, brain_left)
 
-        # the two paths: straight, mirror images about the stimulus
+        # the two paths: one smooth curve each (one quadratic segment), mirror images about the stimulus
         paths = re.findall(r'<path class="hero-pulse hero-pulse--input" pathLength="100" d="([^"]+)"/>', graphic)
         self.assertEqual(len(paths), 2)
-        ends = []
+        curves = []
         for path in paths:
             self.assertEqual(graphic.count(f'<path class="hero-wire" d="{path}"/>'), 1)
-            match = re.fullmatch(r"M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)", path)     # one straight line
+            match = re.fullmatch(r"M([\d.]+) ([\d.]+)Q([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+)", path)
             self.assertIsNotNone(match, path)
-            ends.append([float(n) for n in match.groups()])
-        (left_x, left_y, model_x, model_y), (right_x, right_y, brain_x, brain_y) = sorted(ends, key=lambda e: e[2])
+            curves.append([float(n) for n in match.groups()])
+        left, right = sorted(curves, key=lambda numbers: numbers[4])
         stimulus = float(re.search(r'<text class="hero-label" x="([\d.]+)"', graphic).group(1))
-        self.assertAlmostEqual((left_x + right_x) / 2, stimulus, delta=0.05)
-        self.assertAlmostEqual((model_x + brain_x) / 2, stimulus, delta=0.05)
-        self.assertEqual(left_y, right_y)
-        self.assertEqual(model_y, brain_y)
-        self.assertAlmostEqual(math.hypot(left_x - model_x, left_y - model_y),
-                               math.hypot(right_x - brain_x, right_y - brain_y), delta=0.05)
-        self.assertLess(left_y, model_y)                             # the stimulus is above the level line
+        for index in (0, 2, 4):                                      # start, bend point, end
+            self.assertAlmostEqual((left[index] + right[index]) / 2, stimulus, delta=0.05)
+            self.assertEqual(left[index + 1], right[index + 1])
+        start_x, start_y, bend_x, bend_y, model_x, model_y = left
+        brain_x, brain_y = right[4:]
+        # a path leaves the stimulus sign level and bends down to its end, with no turn back
+        self.assertEqual(bend_y, start_y)
+        self.assertLess(model_x, bend_x)
+        self.assertLess(bend_x, start_x)
+        self.assertLess(start_y, model_y)                            # the stimulus is above the level line
         self.assertLess(max(layers), stimulus)                       # and between the network and the brain
         self.assertLess(stimulus, brain_left)
         # the ends: the edge of the top node of the input layer, and the outline of the brain
         top_x, top_y, radius = min((node for node in nodes if node[0] == layers[0]), key=lambda node: node[1])
         self.assertAlmostEqual(math.hypot(model_x - top_x, model_y - top_y), radius, delta=1)
         self.assertLess(min(math.hypot(brain_x - x, brain_y - y) for x, y in curve), 0.5)
+
+        def points(numbers):
+            x0, y0, x1, y1, x2, y2 = numbers
+            return [((1 - t) ** 2 * x0 + 2 * t * (1 - t) * x1 + t * t * x2,
+                     (1 - t) ** 2 * y0 + 2 * t * (1 - t) * y1 + t * t * y2) for t in (step / 400 for step in range(401))]
+
         # the path to the network passes clear of the other layers
         for layer in layers[1:]:
             top = min(y for x, y, _ in nodes if x == layer)
-            line = model_y + (layer - model_x) * (left_y - model_y) / (left_x - model_x)
-            self.assertLess(line, top - radius - 6)
+            above = [y for x, y in points(left) if abs(x - layer) <= radius + 1]
+            self.assertTrue(above)
+            self.assertLess(max(above), top - radius - 6)
+        # the path to the brain passes clear of the label "recorded" (8 bold letters of 9px with
+        # wide spacing, at most 66 wide, which end at x)
+        label_x, label_y = map(float, re.search(
+            r'<text class="hero-label hero-label--brain" x="([\d.]+)" y="([\d.]+)" text-anchor="end">', graphic).groups())
+        below = [y for x, y in points(right) if label_x - 66 <= x <= label_x + 4]
+        self.assertTrue(below)
+        self.assertGreater(min(below), label_y + 6)
 
     def test_the_pause_rule_is_the_last_animation_rule_of_lab(self, _):
         lab = (CSS / "designs" / "_lab.sass").read_text()
