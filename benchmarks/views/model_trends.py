@@ -1327,7 +1327,10 @@ def load_and_build_comparison_trend(mid_a, mid_b, domain):
                 scored_new_a=scored_new_a, scored_new_b=scored_new_b,
                 scored_values_a=scored_values_a, scored_values_b=scored_values_b,
             )
-            out[kind] = plot_json
+            # Diamonds sit on the first model's line, or the second's where the first has no value.
+            marker_ys = [a if a is not None else b for a, b in zip(series_a, series_b)]
+            out[kind] = _apply_version_change_overlay(
+                plot_json, dates, marker_ys, _version_change_groups(dates, marker_ys, edges))
         return out
     except Exception:
         _logger.exception('comparison trend build failed for models %s vs %s', mid_a, mid_b)

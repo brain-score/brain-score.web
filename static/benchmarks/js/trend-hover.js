@@ -212,6 +212,44 @@
         return bar;
     }
 
+    /* Keyboard access to the months with recorded benchmark version changes: one button per
+       such month, placed in ``aside`` before the list, that pins the month with ``onSelect``
+       (the pin handler). Tab then reaches the Details links in the list; Release or Esc clears
+       as for a pointer pin. Without a recorded change there is no control. */
+    function ensureVersionMonthControl(aside, ulEl, points, onSelect) {
+        if (!aside || !ulEl) return null;
+        var old = aside.querySelector('.trend-version-months');
+        if (old) old.parentNode.removeChild(old);
+        var months = [];
+        (points || []).forEach(function (point, idx) {
+            if (point && point.versionChanges && point.versionChanges.length) months.push(idx);
+        });
+        if (!months.length) return null;
+        var box = document.createElement('div');
+        box.className = 'trend-version-months';
+        box.setAttribute('role', 'group');
+        box.setAttribute('aria-label', 'Months with benchmark version changes');
+        var label = document.createElement('span');
+        label.className = 'trend-version-months-label';
+        label.textContent = 'Version changes:';
+        box.appendChild(label);
+        months.forEach(function (idx) {
+            var month = String(points[idx].versionChanges[0].date).slice(0, 7);
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'button is-small is-light trend-version-month';
+            button.textContent = month;
+            button.setAttribute('aria-label', 'Show the benchmark version changes of ' + month);
+            button.addEventListener('click', function (e) {
+                e.preventDefault();
+                onSelect(idx);
+            });
+            box.appendChild(button);
+        });
+        ulEl.parentNode.insertBefore(box, ulEl);
+        return box;
+    }
+
     /* Draggable divider between the plot column and the attribution column.
        Writes a ``--plot-col`` percentage onto every ``.trend-split`` in the
        same scope so both tabs (Scores/Rankings) stay in sync; the CSS turns
@@ -356,6 +394,7 @@
         nearestIndexFromMouseX: nearestIndexFromMouseX,
         bindPlotlyHover: bindPlotlyHover,
         ensureHoldBar: ensureHoldBar,
+        ensureVersionMonthControl: ensureVersionMonthControl,
         wireColumnResizers: wireColumnResizers,
         wireResponsiveResize: wireResponsiveResize,
     };

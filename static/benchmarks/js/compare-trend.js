@@ -72,9 +72,9 @@
         });
     }
 
-    function _renderAttributionList(listId, lines, nameColors) {
+    function _renderAttributionList(listId, lines, nameColors, versionChanges) {
         var ul = document.getElementById(listId);
-        renderAttributionList(ul, lines);
+        renderAttributionList(ul, lines, versionChanges);
         _colorizeNames(ul, nameColors);
     }
 
@@ -124,7 +124,7 @@
 
         function renderEntry(idx) {
             var pt = points[idx];
-            if (pt && pt.lines) _renderAttributionList(listId, pt.lines, nameColors);
+            if (pt && pt.lines) _renderAttributionList(listId, pt.lines, nameColors, pt.versionChanges);
         }
         function renderDefault() {
             if (state.pinnedIdx !== null) return;
@@ -143,12 +143,13 @@
             if (!pt || !pt.lines) return;
             state.pinnedIdx = idx;
             state.lastHoverIdx = idx;
-            _renderAttributionList(listId, pt.lines, nameColors);
+            _renderAttributionList(listId, pt.lines, nameColors, pt.versionChanges);
             if (holdBar) holdBar.classList.add('is-active');
             if (aside) aside.classList.add('trend-attribution-panel--pinned');
         }
 
         var holdBar = ensureHoldBar(aside, clearPin);
+        H.ensureVersionMonthControl(aside, document.getElementById(listId), points, setPin);
 
         // Tear down listeners from a prior wire pass; dropdown changes call
         // _wireHover repeatedly and would otherwise stack handlers.

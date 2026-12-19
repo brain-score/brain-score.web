@@ -311,3 +311,56 @@ class TrendMarkerTests(SimpleTestCase):
         self.assertEqual(len(plot['data']), 1)
         self.assertEqual(plot['trendMeta']['defaultLines'], ['Overall.'])
         self.assertTrue(all('versionChanges' not in p for p in plot['trendMeta']['points']))
+
+
+class ComparisonTrendMarkerTests(SimpleTestCase):
+    """The compare page trend (``compare.trend_pair``) gets the same markers and panel data."""
+    dates = TrendMarkerTests.dates
+    edges = TrendMarkerTests.edges
+    series_a = [None, 0.32, 0.33, 0.35]
+    series_b = [0.20, 0.21, 0.22, None]
+
+    def build(self, changes):
+        def pair(mid_a, mid_b, domain, kind):
+            return self.dates, list(self.series_a), list(self.series_b), 'model-a', 'model-b'
+
+        def meta(dates, kind, *args, **kwargs):
+            return {'kind': kind, 'defaultLines': ['Overall.'], 'points': [{'lines': [d]} for d in dates]}
+
+        mt = 'benchmarks.views.model_trends.'
+        with mock.patch(mt + '_load_focal_coverage_deltas', return_value={}), \
+                mock.patch(mt + '_load_month_benchmark_edges', return_value=self.edges), \
+                mock.patch(mt + '_load_new_models_by_month', return_value={}), \
+                mock.patch(mt + '_load_comparison_rank_df', return_value=None), \
+                mock.patch(mt + '_load_focal_scored_new_leaves', return_value={}), \
+                mock.patch(mt + '_load_scored_new_leaf_values', return_value={}), \
+                mock.patch(mt + '_aligned_pair_series', side_effect=pair), \
+                mock.patch(mt + '_build_comparison_trend_meta', side_effect=meta), \
+                mock.patch('benchmarks.benchmark_changes.load_benchmark_changes', return_value=changes):
+            return model_trends.load_and_build_comparison_trend(1, 2, 'vision')
+
+    def test_markers_and_panel_entries_on_score_and_rank(self):
+        marked, plain = self.build(CHANGES), self.build([])
+        for kind in ('score', 'rank'):
+            plot, base = marked[kind], plain[kind]
+            # The plotted model lines and the layout are unchanged; one marker trace is added.
+            self.assertEqual(plot['data'][:-1], base['data'])
+            self.assertEqual(plot['layout'], base['layout'])
+            marker = plot['data'][-1]
+            self.assertEqual(marker['marker']['symbol'], 'diamond')
+            self.assertEqual(marker['x'], ['2026-01-31', '2026-12-19'])
+            # On model A where it has a value, else on model B.
+            self.assertEqual(marker['y'], [0.32, 0.35])
+            points = plot['trendMeta']['points']
+            self.assertEqual(points[1]['versionChanges'], [
+                {'date': '2026-01-15', 'version': 4, 'summary': 'Normalization corrected.', 'link': '',
+                 'benchmarks': ['Example2015.IT-pls']}])
+            self.assertEqual(points[3]['versionChanges'][0]['benchmarks'], ['Example2026.V1-tau-ridgecv'])
+            self.assertNotIn('versionChanges', points[0])
+            # Only added keys: without them the panel data is the same as without a record.
+            for point in points:
+                point.pop('versionChanges', None)
+            self.assertEqual(points, base['trendMeta']['points'])
+            self.assertEqual(plot['trendMeta']['defaultLines'],
+                             ['Overall.', model_trends.VERSION_CHANGE_SUMMARY_LINE])
+            self.assertEqual(base['trendMeta']['defaultLines'], ['Overall.'])
