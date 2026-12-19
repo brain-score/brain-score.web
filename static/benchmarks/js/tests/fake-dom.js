@@ -56,10 +56,9 @@ class Element {
   appendChild(child) { return this.insertBefore(child, null); }
   insertBefore(child, ref) {
     if (child.parentNode) child.parentNode.removeChild(child);
-    const kids = [child];
-    const at = ref ? this.childNodes.indexOf(ref) : this.childNodes.length;
-    this.childNodes.splice(at < 0 ? this.childNodes.length : at, 0, ...kids);
-    kids.forEach(k => { k.parentNode = this; });
+    const at = ref ? this.childNodes.indexOf(ref) : -1;
+    this.childNodes.splice(at < 0 ? this.childNodes.length : at, 0, child);
+    child.parentNode = this;
     return child;
   }
   removeChild(child) { this.childNodes.splice(this.childNodes.indexOf(child), 1); child.parentNode = null; return child; }
@@ -72,7 +71,7 @@ class Element {
   }
   matches(selector) { return selector.split(',').some(s => matchesChain(this, s.trim().split(/\s+/))); }
   closest(selector) { for (let n = this; n && n.nodeType === 1; n = n.parentNode) if (n.matches(selector)) return n; return null; }
-  querySelectorAll(selector) { const out = []; walk(this, el => { if (el !== this && el.matches(selector)) out.push(el); }); return out; }
+  querySelectorAll(selector) { const out = []; walk(this, el => { if (el.matches(selector)) out.push(el); }); return out; }
   querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
   addEventListener(type, handler, opts) { this.listeners.push({ type, handler, capture: opts === true || !!(opts && opts.capture) }); }
   removeEventListener(type, handler) { this.listeners = this.listeners.filter(l => l.type !== type || l.handler !== handler); }
@@ -179,13 +178,12 @@ function focusable(document) {
 
 /** Move focus as one press of Tab does. */
 function pressTab(document) {
-  // The next focusable element after the focused one in document order (it may itself be
+  // The next focusable element after the focused one in document order (that one may be
   // focusable only by script, such as tabindex="-1").
   const all = [];
   walk(document.body, el => all.push(el));
-  const order = focusable(document);
-  const from = all.indexOf(document.activeElement);
-  const next = order.find(el => all.indexOf(el) > from) || null;
+  const order = new Set(focusable(document));
+  const next = all.slice(all.indexOf(document.activeElement) + 1).find(el => order.has(el)) || null;
   if (next) next.focus();
   return next;
 }

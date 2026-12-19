@@ -7,12 +7,14 @@ const test = require('node:test');
 const vm = require('node:vm');
 const { createDocument, pressTab, pressEnter, pressEscape } = require('./fake-dom.js');
 
-const tick = () => new Promise(resolve => setTimeout(resolve, 5));
+// Deferred page callbacks run on the next turns of the event loop, not after a fixed wait:
+// setTimeout -> setImmediate (keeps the deferred retry order), animation frame -> microtask.
+const tick = () => new Promise(resolve => setImmediate(() => setImmediate(resolve)));
 
 function run(document, scripts, extra) {
   const context = Object.assign({
-    document, console, setTimeout, clearTimeout, Promise, AbortController,
-    requestAnimationFrame: fn => setTimeout(fn, 0),
+    document, console, clearTimeout, Promise, AbortController,
+    setTimeout: fn => setImmediate(fn), requestAnimationFrame: fn => queueMicrotask(fn),
     Plotly: {
       newPlot: () => Promise.resolve(), react: () => Promise.resolve(),
       relayout() {}, Plots: { resize() {} },
@@ -110,11 +112,11 @@ function comparePage(document) {
   document.getElementById('model-y-select').value = '2';
 }
 
-async function loadCompare(withChanges) {
+async function loadCompare(withChanges, payload) {
   const document = createDocument();
   comparePage(document);
   const requests = [];
-  const payload = { score: trendSpec(withChanges, 'score'), rank: trendSpec(withChanges, 'rank') };
+  payload = payload || { score: trendSpec(withChanges, 'score'), rank: trendSpec(withChanges, 'rank') };
   run(document, ['../compare-trend.js'], {
     fetch: url => { requests.push(url); return Promise.resolve({ ok: true, json: () => Promise.resolve(payload) }); },
   });
@@ -170,18 +172,12 @@ for (const kind of ['score', 'rank']) {
 }
 
 test('compare trend: per-model entries name the model and buttons use the model month', async () => {
-  const document = createDocument();
-  comparePage(document);
   const spec = trendSpec(false, 'score');
   spec.trendMeta.versionChangeHint = 'Diamond markers: benchmark version changes.';
   // The same change entered model B's history in January and model A's in February.
   spec.trendMeta.points[1].versionChanges = [Object.assign({}, CHANGE, { month: '2026-01', model: 'model-b' })];
   spec.trendMeta.points[2].versionChanges = [Object.assign({}, CHANGE, { month: '2026-02', model: 'model-a' })];
-  run(document, ['../compare-trend.js'], {
-    fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({ score: spec, rank: null }) }),
-  });
-  await tick();
-
+  const document = await loadCompare(false, { score: spec, rank: null });
   const aside = document.querySelector('#aside-score');
   const buttons = aside.querySelectorAll('.trend-version-month');
   assert.deepEqual(buttons.map(b => b.textContent), ['2026-01', '2026-02']);

@@ -3,28 +3,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
-
-// Minimal DOM for renderAttributionList: elements, text nodes, innerHTML reset, querySelectorAll.
-function fakeDocument() {
-  function element(tag) {
-    return {
-      tagName: tag, children: [], attributes: {}, className: '', _text: '',
-      set innerHTML(value) { this.children = []; this._text = ''; },
-      set textContent(value) { this.children = []; this._text = String(value); },
-      get textContent() {
-        return this._text + this.children.map(c => (c.nodeType === 3 ? c.data : c.textContent)).join('');
-      },
-      appendChild(child) { this.children.push(child); return child; },
-      setAttribute(name, value) { this.attributes[name] = value; },
-      querySelectorAll() { return []; },
-    };
-  }
-  return { readyState: 'loading', addEventListener() {}, querySelectorAll: () => [],
-           createElement: element, createTextNode: data => ({ nodeType: 3, data: String(data) }) };
-}
+const { createDocument } = require('./fake-dom.js');
 
 function loadHover() {
-  const document = fakeDocument();
+  const document = createDocument();
   const window = {};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../trend-hover.js'), 'utf8'),
     { window, document, Array, console });
@@ -51,31 +33,24 @@ test('panel shows each change of the month with a real Details link', () => {
   const first = items[3];
   assert.equal(first.className, 'attr-note attr-version-change');
   // Text node: markup in the reason stays text.
-  assert.equal(first.children[0].nodeType, 3);
-  assert.equal(first.children[0].data,
+  assert.equal(first.childNodes[0].nodeType, 3);
+  assert.equal(first.childNodes[0].data,
     '2026-01-15, version 4: Normalization corrected <b>now</b>. (MajajHong2015.IT-pls)');
-  const link = first.children[2];
-  assert.equal(link.tagName, 'a');
-  assert.equal(link.href, '/blog/noise_ceiling_corrections/');
+  const link = first.childNodes[2];
+  assert.equal(link.tagName, 'A');
+  assert.equal(link.getAttribute('href'), '/blog/noise_ceiling_corrections/');
   assert.equal(link.textContent, 'Details');
-  assert.equal(link.attributes['aria-label'], 'Details on the version 4 change of 2026-01-15');
+  assert.equal(link.getAttribute('aria-label'), 'Details on the version 4 change of 2026-01-15');
 
   // An unsafe link gets no anchor; the names are only the matched ones.
   const second = items[4];
-  assert.equal(second.children.length, 1);
+  assert.equal(second.childNodes.length, 1);
   assert.match(second.textContent, /\(FreemanZiemba2013\.V1-pls, FreemanZiemba2013\.V2-pls\)$/);
-});
 
-test('one change gets a singular label; no changes add nothing', () => {
-  const { H, document } = loadHover();
-  const ul = document.createElement('ul');
-  H.renderAttributionList(ul, ['Head'], CHANGES.slice(0, 1));
-  assert.equal(ul.children[1].textContent, 'Benchmark version change:');
-
+  // No changes add nothing (the keyboard suite checks the singular label).
   for (const changes of [undefined, []]) {
-    const plain = document.createElement('ul');
-    H.renderAttributionList(plain, ['Head', 'Note.'], changes);
-    assert.equal(plain.children.length, 2);
+    H.renderAttributionList(ul, ['Head', 'Note.'], changes);
+    assert.equal(ul.children.length, 2);
   }
 });
 

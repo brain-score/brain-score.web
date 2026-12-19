@@ -30,10 +30,14 @@ class TestBenchmarkPage(TestCase):
         Score.objects.create(benchmark=instance, model=model, score_raw=0.34, score_ceiled=0.34,
                              start_timestamp=timezone.now())
 
-        response = benchmark.view(self.request, id=instance.id, domain='vision')
+        from unittest import mock
+        from benchmarks import benchmark_changes
+        with mock.patch.object(benchmark_changes, 'load_benchmark_changes', return_value=[]):
+            response = benchmark.view(self.request, id=instance.id, domain='vision')
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'example-model', response.content)
+        self.assertNotIn(b'Version history', response.content)  # no recorded change
 
     def test_version_history_lists_recorded_changes(self):
         from datetime import date
@@ -58,15 +62,3 @@ class TestBenchmarkPage(TestCase):
         self.assertIn('The score is now divided by the noise ceiling.', html)
         self.assertIn('href="/blog/example/"', html)
         self.assertNotIn('Not this benchmark.', html)
-
-    def test_no_version_history_without_recorded_changes(self):
-        from unittest import mock
-        from benchmarks import benchmark_changes
-        owner = User.objects.create(email='version-note-none@example.com')
-        benchmark_type = BenchmarkType.objects.create(identifier='VersionNote2026.V2-cka', domain='vision', owner=owner)
-        instance = BenchmarkInstance.objects.create(benchmark_type=benchmark_type, version=1)
-
-        with mock.patch.object(benchmark_changes, 'load_benchmark_changes', return_value=[]):
-            response = benchmark.view(self.request, id=instance.id, domain='vision')
-
-        self.assertNotIn(b'Version history', response.content)

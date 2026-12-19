@@ -133,6 +133,7 @@ function applyCombinedFilters(skipColumnToggle = false, skipAutoSort = false) {
     const fullRangeMin = ranges?.min_unix;
     const fullRangeMax = ranges?.max_unix;
     const isWaybackActive = minTimestamp && maxTimestamp && !(minTimestamp <= fullRangeMin && maxTimestamp >= fullRangeMax);
+    if (isWaybackActive) versionNoticeWaybackMs = maxTimestamp * 1000;
     
     if (isWaybackActive && timestampFilteredData.length > 0) {
       // Collect leaf benchmark IDs (only leaves have version_valid_from)
@@ -182,10 +183,6 @@ function applyCombinedFilters(skipColumnToggle = false, skipAutoSort = false) {
           window.waybackHiddenBenchmarks.add(benchmarkId);
         }
       });
-    }
-
-    if (isWaybackActive) {
-      versionNoticeWaybackMs = maxTimestamp * 1000;
     }
   } else {
     // No wayback filtering active, clear the cache
@@ -487,14 +484,12 @@ function applyWaybackTimestampFilter(rowData) {
           }
         }
 
-        // An earlier version's value: attach the recorded reason of the later change(s).
+        // An earlier version's value (the copy made above): attach the recorded reason.
         if (activeVersionData !== scoreObj && !newRow[key].waybackExcluded) {
-          newRow[key] = { ...newRow[key], waybackShownVersion: activeVersionKey };
+          newRow[key].waybackShownVersion = activeVersionKey;
           const note = window.LeaderboardVersionChanges?.noteForField(
             window.DJANGO_DATA?.benchmark_changes, key, waybackMs, activeVersionKey);
-          if (note) {
-            newRow[key].versionNote = note;
-          }
+          if (note) newRow[key].versionNote = note;
         }
       } else {
         // Parent benchmarks (no version timeline) - leave as-is for re-aggregation from children.

@@ -69,7 +69,7 @@ class ParseChangesTests(SimpleTestCase):
 class RepositoryFileTests(SimpleTestCase):
     """The committed file must load; a broken file would silently show no reasons."""
 
-    def test_committed_file_is_valid(self):
+    def test_committed_file_is_valid_and_answers_the_known_versions(self):
         with open(bc.CHANGES_FILE, encoding='utf-8') as f:
             changes = bc.parse_changes(yaml.safe_load(f))
         self.assertEqual(len(changes), 8)
@@ -77,9 +77,6 @@ class RepositoryFileTests(SimpleTestCase):
         self.assertFalse([p for p in named if p.startswith('Coggan2024')])
         self.assertEqual(len(named), len(set(named)))
         self.assertTrue(all(c['link'] == '/blog/noise_ceiling_corrections/' for c in changes))
-
-    def test_committed_file_answers_the_known_versions(self):
-        changes = bc.load_benchmark_changes()
         self.assertEqual(bc.find_change('MajajHong2015.IT-pls_v4', changes=changes)['date'], date(2026, 1, 15))
         self.assertEqual(bc.find_change('Gifford2022.IT-ridgecv', 3, changes=changes)['date'], date(2026, 2, 23))
         self.assertEqual(bc.find_change('Zerbe2026_fmri.V4-ood-ridgecv_v2', changes=changes)['date'],
@@ -128,11 +125,11 @@ class LoaderTests(SimpleTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, 'benchmark_changes.yaml')
             stamp = 1_000_000_000_000_000_000
+            self.write(path, valid, stamp)
+            self.assertEqual(len(bc.load_benchmark_changes(path)), 1)
+            self.assertIs(bc.load_benchmark_changes(path), bc.load_benchmark_changes(path))  # cached
             for name, data in broken.items():
                 with self.subTest(name):
-                    stamp += 1_000_000_000
-                    self.write(path, valid, stamp)
-                    self.assertEqual(len(bc.load_benchmark_changes(path)), 1)
                     stamp += 1_000_000_000
                     self.write(path, data, stamp)
                     with self.assertLogs('benchmarks.benchmark_changes', level='ERROR'):
@@ -140,6 +137,9 @@ class LoaderTests(SimpleTestCase):
                     stamp += 1_000_000_000
                     self.write(path, valid, stamp)
                     self.assertEqual(len(bc.load_benchmark_changes(path)), 1)
+            # A valid file that changes to another valid file is read again.
+            self.write(path, yaml.safe_dump([_entry(), _entry(benchmarks=['Other2026.IT-pls'])]), stamp + 1)
+            self.assertEqual(len(bc.load_benchmark_changes(path)), 2)
 
     def test_an_unexpected_error_is_contained(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -150,25 +150,6 @@ class LoaderTests(SimpleTestCase):
                 self.assertEqual(bc.load_benchmark_changes(path), [])
             self.write(path, yaml.safe_dump([_entry()]), 6_000_000_000_000_000_000)
             self.assertEqual(len(bc.load_benchmark_changes(path)), 1)
-
-    def test_reloads_after_the_file_changes_and_survives_a_broken_file(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, 'benchmark_changes.yaml')
-            with open(path, 'w', encoding='utf-8') as f:
-                yaml.safe_dump([_entry()], f)
-            self.assertEqual(len(bc.load_benchmark_changes(path)), 1)
-            self.assertIs(bc.load_benchmark_changes(path), bc.load_benchmark_changes(path))  # cached
-
-            with open(path, 'w', encoding='utf-8') as f:
-                yaml.safe_dump([_entry(), _entry(benchmarks=['Other2026.IT-pls'])], f)
-            os.utime(path, ns=(1, 2_000_000_000_000_000_000))
-            self.assertEqual(len(bc.load_benchmark_changes(path)), 2)
-
-            with open(path, 'w', encoding='utf-8') as f:
-                f.write('- date: 2026-12-19\n  version: two\n')
-            os.utime(path, ns=(1, 3_000_000_000_000_000_000))
-            with self.assertLogs('benchmarks.benchmark_changes', level='ERROR'):
-                self.assertEqual(bc.load_benchmark_changes(path), [])
 
     def test_missing_file_gives_no_changes(self):
         self.assertEqual(bc.load_benchmark_changes('/nonexistent/benchmark_changes.yaml'), [])
@@ -208,10 +189,6 @@ class LookupTests(SimpleTestCase):
              'fields': ['Example2015.IT-pls_v4']},
         ])
         self.assertEqual(bc.changes_for_client(['Unrelated.IT-pls_v1'], CHANGES), [])
-
-    def test_tooltip(self):
-        self.assertEqual(bc.change_tooltip(CHANGES[0]),
-                         'Version 2 (2026-12-19): The score is now divided by the noise ceiling.')
 
 
 @mock.patch.object(bc, 'load_benchmark_changes', return_value=CHANGES)
@@ -296,12 +273,9 @@ class TrendMarkerTests(SimpleTestCase):
         self.assertEqual(self.groups(edges={}), {})
         self.assertEqual(self.groups(dates=self.dates[:1], ys=self.ys[:1]), {})
 
-    def test_overlay_adds_markers_without_changing_values(self):
+    def test_overlay_only_adds_markers_and_keys(self):
         plot = self.plot()
-        line = dict(plot['data'][0])
         self.overlay(plot, self.groups())
-
-        self.assertEqual(plot['data'][0], line)
         marker = plot['data'][1]
         self.assertEqual(marker['mode'], 'markers')
         self.assertEqual(marker['x'], ['2026-01-31', '2026-12-19'])
@@ -315,18 +289,9 @@ class TrendMarkerTests(SimpleTestCase):
         self.assertEqual(points[3]['versionChanges'], [
             {'date': '2026-12-19', 'version': 2, 'summary': 'The score is now divided by the noise ceiling.',
              'link': '/blog/example/', 'benchmarks': ['Example2026.V1-tau-ridgecv'], 'month': '2026-12'}])
-        # The month lines themselves stay as they were; other months get no changes.
-        self.assertEqual([p['lines'] for p in points], [['p']] * 4)
-        self.assertNotIn('versionChanges', points[0])
-        self.assertEqual(plot['trendMeta']['defaultLines'], ['Overall.'])
         self.assertEqual(plot['trendMeta']['versionChangeHint'],
                          'Diamond markers: benchmark version changes. Hover or click a marker to see the reason.')
-        self.assertNotIn('versionChanges', plot)
-
-    def test_overlay_only_adds_keys_and_the_marker_trace(self):
-        plot, base = self.plot(), self.plot()
-        self.overlay(plot, self.groups())
-        self.assertEqual(_without_version_additions(plot), base)
+        self.assertEqual(_without_version_additions(plot), self.plot())  # everything else unchanged
 
     def test_marker_hover_text_escapes_markup(self):
         plot = self.plot()
@@ -351,10 +316,12 @@ class TrendMarkerTests(SimpleTestCase):
 
 
 def _without_version_additions(plot):
-    """A copy of a trend plot without what the version-change overlay may add: the marker
-    traces, ``versionChanges`` on points and ``versionChangeHint``."""
+    """A copy of a trend plot without what the version-change overlay may add: the trailing
+    diamond traces, ``versionChanges`` on points and ``versionChangeHint``."""
     plot = copy.deepcopy(plot)
-    plot['data'] = [t for t in plot['data'] if t.get('name') != 'benchmark version change']
+    while plot['data'] and plot['data'][-1].get('name') == 'benchmark version change' \
+            and plot['data'][-1]['marker']['symbol'] == 'diamond':
+        plot['data'].pop()
     meta = plot.get('trendMeta') or {}
     meta.pop('versionChangeHint', None)
     for point in meta.get('points', []):
@@ -439,10 +406,9 @@ class ComparisonTrendMarkerTests(TestCase):
         self.assertEqual(query.call_count, 1)  # shared by the score and rank plots
         plain = self.build([])
         for kind in ('score', 'rank'):
-            plot, base = marked[kind], plain[kind]
-            self.assertEqual(plot['data'][:-2], base['data'])
-            self.assertEqual(plot['layout'], base['layout'])
+            plot = marked[kind]
             marker_a, marker_b = plot['data'][-2:]
+            self.assertEqual({marker_a['marker']['symbol'], marker_b['marker']['symbol']}, {'diamond'})
             # A: February (its first v4 IT score) and December; B: January.
             self.assertEqual((marker_a['x'], marker_a['y']), (['2026-02-28', '2026-12-19'], [0.33, 0.35]))
             self.assertEqual((marker_b['x'], marker_b['y']), (['2026-01-31'], [0.21]))
@@ -453,10 +419,7 @@ class ComparisonTrendMarkerTests(TestCase):
                  'benchmarks': ['Example2015.IT-pls'], 'month': '2026-01', 'model': 'model-b'}])
             self.assertEqual([(e['model'], e['month']) for e in points[2]['versionChanges']], [('model-a', '2026-02')])
             self.assertEqual([(e['model'], e['version']) for e in points[3]['versionChanges']], [('model-a', 2)])
-            self.assertNotIn('versionChanges', points[0])
-            self.assertEqual(plot['trendMeta']['defaultLines'], ['Overall.'])
             self.assertEqual(plot['trendMeta']['versionChangeHint'], model_trends.VERSION_CHANGE_SUMMARY_LINE)
-            self.assertNotIn('versionChangeHint', base['trendMeta'])
         # Existing keys and values of the whole response equal the response without a record.
         self.assertEqual({k: _without_version_additions(v) for k, v in marked.items()}, plain)
 

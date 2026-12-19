@@ -114,10 +114,8 @@ def parse_changes(raw):
 
 
 def load_benchmark_changes(path=None):
-    """All recorded changes, newest first. Cached until the file changes on disk.
-
-    A missing or invalid file gives an empty list (and a logged error), so a mistake in
-    the file never breaks a page."""
+    """All recorded changes, newest first, cached until the file changes. A missing or invalid
+    file gives an empty list and a logged error, so a mistake in the file never breaks a page."""
     path = path or CHANGES_FILE
     try:
         stat = os.stat(path)
@@ -145,15 +143,10 @@ def matches(identifier, change):
 
 
 def find_change(identifier, version=None, changes=None):
-    """The change that introduced ``version`` of ``identifier``, or None.
-
-    ``identifier`` may carry its version suffix (``X_v2``); an explicit ``version`` wins."""
+    """The change that introduced ``version`` (default: the ``_vN`` suffix) of ``identifier``, or None."""
     base, suffix_version = split_identifier(identifier)
-    version = version if version is not None else suffix_version
-    if version is None:
-        return None
     try:
-        version = int(version)
+        version = int(suffix_version if version is None else version)
     except (TypeError, ValueError):
         return None
     for change in (load_benchmark_changes() if changes is None else changes):
@@ -169,37 +162,32 @@ def changes_for_benchmark(identifier, changes=None):
     return sorted(found, key=lambda c: c['version'], reverse=True)
 
 
-def change_tooltip(change):
-    """One-line text for a title attribute: ``'Version 2 (2026-12-19): <summary>'``."""
-    return f"Version {change['version']} ({change['date'].isoformat()}): {change['summary']}"
+def change_fields(change):
+    """The date, summary and link (only if safe) of a change, ready for JSON."""
+    return {'date': change['date'].isoformat(), 'summary': change['summary'],
+            'link': change['link'] if is_safe_link(change['link']) else ''}
 
 
 def changes_for_client(identifiers, changes=None):
-    """JSON-ready changes for the leaderboard script: each change with the subset of
-    ``identifiers`` (versioned column fields) whose base name it names. Changes that name
-    no shown benchmark are left out."""
+    """Changes for the leaderboard script, each with the shown ``identifiers`` it names."""
     out = []
     for change in (load_benchmark_changes() if changes is None else changes):
         fields = sorted(i for i in identifiers if matches(i, change))
         if fields:
-            out.append({
-                'date': change['date'].isoformat(), 'version': change['version'],
-                'summary': change['summary'], 'link': change['link'], 'fields': fields,
-            })
+            out.append({**change_fields(change), 'version': change['version'], 'fields': fields})
     return out
 
 
-# Template filters, registered on the built-in library like the filters of ``views/model.py``.
 from django.template.defaulttags import register  # noqa: E402
 
 
 @register.filter
 def benchmark_version_change(identifier, version):
-    """``{{ identifier|benchmark_version_change:version }}`` -> the recorded change or None."""
+    """The recorded change of this version, or None."""
     return find_change(identifier, version)
 
 
 @register.filter
 def benchmark_version_change_title(change):
-    """Tooltip text of a recorded change."""
-    return change_tooltip(change) if change else ''
+    """Tooltip text of a recorded change: ``'Version 2 (2026-12-19): <summary>'``."""
+    return f"Version {change['version']} ({change['date'].isoformat()}): {change['summary']}" if change else ''

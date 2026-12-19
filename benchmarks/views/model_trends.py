@@ -564,8 +564,7 @@ def _build_trend_plot_json(dates, ys, kind, range_start, range_end, shade_region
 
 
 def _aggregate_leaves_by_month(edges_map):
-    """``[(month, leaf)]`` from the month edges: the month in which each leaf entered the
-    plotted aggregate (an edge ``'prev|curr'`` lists the leaves new in ``curr``)."""
+    """``{leaf: month}``: the month each leaf entered the plotted aggregate (edge ``'prev|curr'``)."""
     first = {}
     for key, leaves in (edges_map or {}).items():
         curr = str(key).split('|', 1)[-1]
@@ -576,9 +575,8 @@ def _aggregate_leaves_by_month(edges_map):
 
 
 def _first_version_months(model_ids, edges_map, changes):
-    """``{(model_id, leaf, version): 'YYYY-MM'}``: the month of each model's first score
-    (minimum ``end_timestamp``) on a recorded new version of a plotted aggregate leaf that a
-    change names. One query over those models, leaves and versions only."""
+    """``{(model_id, leaf, version): 'YYYY-MM'}`` of each model's first score (minimum
+    ``end_timestamp``) on a recorded version of an aggregate leaf. One query, only those rows."""
     from django.db.models import Min
     from ..benchmark_changes import matches
     leaves = sorted(leaf for leaf in _aggregate_leaves_by_month(edges_map)
@@ -597,12 +595,9 @@ def _first_version_months(model_ids, edges_map, changes):
 
 
 def _version_change_groups(dates, ys, edges_map, markers, model_id):
-    """Recorded benchmark version changes (``benchmark_changes.yaml``) of one model's line.
-
-    ``markers`` is ``(changes, first_months)`` from ``_version_markers``. A change marks the month in which the model's score on the recorded version of a
-    matched leaf entered its history, when the leaf is in the plotted aggregate by that month
-    (per ``edges_map``) and the line has a value there; a model without such a score gets no
-    mark. Returns ``{point_index: [(change, matched_leaves, month), ...]}``."""
+    """``{point_index: [(change, matched_leaves, month)]}`` for one model's line: a change marks
+    the month of the model's first score on its version of a matched leaf that is in the
+    aggregate by then, if the line has a value there. ``markers`` is from ``_version_markers``."""
     from ..benchmark_changes import matches
     changes, first_months = markers
     leaf_since = _aggregate_leaves_by_month(edges_map)
@@ -649,25 +644,17 @@ VERSION_CHANGE_SUMMARY_LINE = ('Diamond markers: benchmark version changes. '
 
 
 def _version_change_entry(change, matched, month, model_name=None):
-    """Panel entry of one recorded change; the link only when it is a safe link. ``month`` is
-    the month of the model's first score on the new version; ``model`` names the model on the
-    compare page."""
-    from ..benchmark_changes import is_safe_link
-    entry = {'date': change['date'].isoformat(), 'version': change['version'], 'summary': change['summary'],
-             'link': change['link'] if is_safe_link(change['link']) else '', 'benchmarks': list(matched),
-             'month': month}
+    """Panel entry of one change in the model's ``month``; ``model`` only on the compare page."""
+    from ..benchmark_changes import change_fields
+    entry = {**change_fields(change), 'version': change['version'], 'benchmarks': list(matched), 'month': month}
     if model_name:
         entry['model'] = model_name
     return entry
 
 
 def _apply_version_change_overlay(plot_json, dates, lines):
-    """Add, for each line ``(ys, groups, model_name)``, a diamond at each month with recorded
-    version changes of that model, with the summary on hover. The month's point in
-    ``trendMeta`` gets ``versionChanges`` (date, version, reason, matched benchmarks, link,
-    month, and the model on the compare page) for the panel that explains the line, and
-    ``versionChangeHint`` the line about the markers for the summary state. Existing values
-    do not change."""
+    """For each line ``(ys, groups, model_name)``, add a diamond trace, ``versionChanges`` on the
+    marked points and ``versionChangeHint``. Only adds keys and traces; existing values stay."""
     lines = [line for line in lines if line[1]]
     if not lines:
         return plot_json

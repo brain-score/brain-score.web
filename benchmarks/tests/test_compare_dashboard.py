@@ -93,31 +93,24 @@ class TestCompareDashboardPayload(SimpleTestCase):
         with patch("benchmarks.views.compare_models.load_benchmark_changes", return_value=changes):
             return _build_compare_dashboard_payload(benchmarks, models, "vision", {})
 
-    def test_recorded_change_is_attached_to_its_version_only(self):
-        changes = [
-            {"date": datetime.date(2024, 1, 2), "version": 2, "summary": "Ceiling corrected.",
-             "link": "/blog/example/", "benchmarks": ["Example.*-pls"]},
-            {"date": datetime.date(2024, 1, 2), "version": 3, "summary": "Not this version.",
-             "link": "/blog/other/", "benchmarks": ["Example.V1-pls"]},
-        ]
-        payload = self._versioned_payload(changes)
+    def test_recorded_change_is_attached_to_its_version_only_with_a_safe_link(self):
         baseline = self._versioned_payload([])
-
-        versions = payload["benchmarks"][0]["versions"]
-        self.assertNotIn("change", versions[0])
-        self.assertEqual(versions[1]["change"], {
-            "date": "2024-01-02", "summary": "Ceiling corrected.", "link": "/blog/example/"})
-        # Without the change keys the payload is the same as with no record; scores are unchanged.
-        for version in versions:
-            version.pop("change", None)
-        self.assertEqual(payload, baseline)
-        self.assertTrue(all("change" not in v for v in baseline["benchmarks"][0]["versions"]))
-
-    def test_unsafe_change_link_is_dropped(self):
-        payload = self._versioned_payload([
-            {"date": datetime.date(2024, 1, 2), "version": 2, "summary": "S.",
-             "link": "//example.invalid/x", "benchmarks": ["Example.V1-pls"]}])
-        self.assertEqual(payload["benchmarks"][0]["versions"][1]["change"]["link"], "")
+        for link, shown in (("/blog/example/", "/blog/example/"), ("//example.invalid/x", "")):
+            with self.subTest(link):
+                payload = self._versioned_payload([
+                    {"date": datetime.date(2024, 1, 2), "version": 2, "summary": "Ceiling corrected.",
+                     "link": link, "benchmarks": ["Example.*-pls"]},
+                    {"date": datetime.date(2024, 1, 2), "version": 3, "summary": "Not this version.",
+                     "link": "/blog/other/", "benchmarks": ["Example.V1-pls"]},
+                ])
+                versions = payload["benchmarks"][0]["versions"]
+                self.assertNotIn("change", versions[0])
+                self.assertEqual(versions[1]["change"],
+                                 {"date": "2024-01-02", "summary": "Ceiling corrected.", "link": shown})
+                # Without the change keys the payload equals the one without a record.
+                for version in versions:
+                    version.pop("change", None)
+                self.assertEqual(payload, baseline)
 
     def test_architecture_attaches_to_exact_checkpoint_only(self):
         self.compare_metadata.return_value = {

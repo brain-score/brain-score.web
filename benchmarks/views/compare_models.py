@@ -3,7 +3,7 @@ import re
 from decimal import Decimal
 from typing import Any, Dict, List
 
-from benchmarks.benchmark_changes import find_change, is_safe_link, load_benchmark_changes
+from benchmarks.benchmark_changes import change_fields, find_change, load_benchmark_changes
 from benchmarks.models import FinalBenchmarkContext, FinalModelContext
 from benchmarks.model_metadata.architecture import get_compare_metadata
 
@@ -268,11 +268,7 @@ def _build_compare_dashboard_payload(
         for window in versions.values():
             change = find_change(type_id, window["version"], recorded_changes)
             if change:
-                window["change"] = {
-                    "date": change["date"].isoformat(),
-                    "summary": change["summary"],
-                    "link": change["link"] if is_safe_link(change["link"]) else "",
-                }
+                window["change"] = change_fields(change)
         benchmark_payload_by_type[type_id]["versions"] = sorted(
             versions.values(), key=lambda item: item["version"]
         )

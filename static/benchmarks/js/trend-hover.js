@@ -42,10 +42,7 @@
         return /^https:\/\/[^\/?#@]+(?:[\/?#]|$)/.test(link);
     }
 
-    /**
-     * Recorded benchmark version changes of the hovered or pinned month (benchmark_changes.yaml):
-     * date, version, reason, matched benchmark names and a Details link. Text nodes only.
-     */
+    /** The recorded version changes of the hovered or pinned month, as text nodes. */
     function appendVersionChanges(ulEl, changes) {
         if (!ulEl || !changes || !changes.length) return;
         var label = document.createElement('li');
@@ -219,21 +216,19 @@
         return bar;
     }
 
-    /* Keyboard access to the months with recorded benchmark version changes: one button per
-       such month, placed in ``aside`` before the list, that pins the month with ``onSelect``
-       (the pin handler). Tab then reaches the Details links in the list; Release or Esc clears
-       as for a pointer pin. Without a recorded change there is no control. */
+    /* Keyboard access: one button per month with recorded changes, before the list, that pins
+       the month with ``onSelect``; Tab then reaches its Details links. No record, no control. */
     function ensureVersionMonthControl(aside, ulEl, points, onSelect) {
-        if (!aside || !ulEl) return null;
+        if (!aside || !ulEl) return;
         var old = aside.querySelector('.trend-version-months');
         if (old) old.parentNode.removeChild(old);
         var months = [];
         (points || []).forEach(function (point, idx) {
             if (point && point.versionChanges && point.versionChanges.length) months.push(idx);
         });
-        if (!months.length) return null;
+        if (!months.length) return;
         var box = document.createElement('div');
-        box.className = 'trend-version-months';
+        box.className = 'trend-version-months is-flex is-flex-wrap-wrap is-align-items-center';
         box.setAttribute('role', 'group');
         box.setAttribute('aria-label', 'Months with benchmark version changes');
         var label = document.createElement('span');
@@ -247,14 +242,10 @@
             button.className = 'button is-small is-light trend-version-month';
             button.textContent = month;
             button.setAttribute('aria-label', 'Show the benchmark version changes of ' + month);
-            button.addEventListener('click', function (e) {
-                e.preventDefault();
-                onSelect(idx);
-            });
+            button.addEventListener('click', onSelect.bind(null, idx));
             box.appendChild(button);
         });
         ulEl.parentNode.insertBefore(box, ulEl);
-        return box;
     }
 
     /* Draggable divider between the plot column and the attribution column.

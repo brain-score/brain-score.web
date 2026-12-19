@@ -239,11 +239,8 @@
         return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
-    /**
-     * Recorded version changes (benchmark_changes.yaml) of the two selected benchmarks and
-     * the leaves under them, grouped by the date the new version became valid. Only dates
-     * inside the plotted snapshot range are kept.
-     */
+    /** Recorded changes of the leaves under the selected benchmarks, grouped by the date the new
+        version became valid; only dates inside the plotted range. */
     function versionChangeMarkers(payload, benchmarkIds, dates) {
         if (!dates || !dates.length) return [];
         var first = String(dates[0]).slice(0, 10);
@@ -289,11 +286,7 @@
         }).join('\n');
     }
 
-    /**
-     * The info button and popup of the panel: the recorded version changes of the markers
-     * (date, version, reason, benchmark, Details link). No marker: no button. Text nodes and
-     * safe links only.
-     */
+    /** Fill the info popup with the markers' changes (text nodes, safe links); no marker, no button. */
     function renderVersionPopup(document, button, popup, markers) {
         if (!button || !popup) return;
         while (popup.firstChild) popup.removeChild(popup.firstChild);
@@ -327,7 +320,7 @@
         popup.appendChild(list);
     }
 
-    /** Open and close the popup: the button toggles it, Escape closes it and focus returns to the button. */
+    /** Escape closes the popup and returns focus to the button. */
     function wireVersionPopup(document, button, popup) {
         if (!button || !popup) return;
         function setOpen(open) {

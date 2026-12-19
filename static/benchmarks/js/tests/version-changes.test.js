@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { createDocument } = require('./fake-dom.js');
 
 const CHANGES = [
   { date: '2026-12-19', version: 2, summary: 'Divided by the noise ceiling.', link: '/blog/example/',
@@ -14,27 +15,12 @@ const day = s => Date.parse(s + 'T00:00:00Z');
 // Values from the vm sandbox have their own Array prototype; compare plain copies.
 const plain = value => JSON.parse(JSON.stringify(value));
 
-// Minimal DOM: enough for renderNotice (createElement, text nodes, children, attributes).
-function fakeDocument() {
-  function node(tag) {
-    return {
-      tagName: tag, children: [], attributes: {}, hidden: false, className: '', textContent: '',
-      get firstChild() { return this.children[0] || null; },
-      appendChild(child) { this.children.push(child); return child; },
-      removeChild(child) { this.children.splice(this.children.indexOf(child), 1); },
-      setAttribute(name, value) { this.attributes[name] = value; },
-      get text() {
-        return this.textContent + this.children.map(c => (typeof c.text === 'string' ? c.text : '')).join('');
-      },
-    };
-  }
-  const doc = {
-    createElement: node,
-    createTextNode: value => ({ text: value }),
-    elements: {},
-    getElementById(id) { return this.elements[id] || null; },
-  };
-  return doc;
+function noticeDocument() {
+  const document = createDocument();
+  const notice = document.body.appendChild(document.createElement('div'));
+  notice.setAttribute('id', 'waybackVersionNotice');
+  notice.hidden = true;
+  return { document, notice };
 }
 
 function load(extra = {}) {
@@ -73,11 +59,7 @@ test('summary counts distinct shown benchmarks and orders changes by date', () =
 
   assert.equal(api.summarize(CHANGES, day('2026-12-20'), ALL_SHOWN).count, 0);
   assert.equal(api.summarize(CHANGES, day('2025-12-31'), null).count, 0);
-});
-
-test('a reason counts only for a shown version below the version it introduced', () => {
-  const { api } = load();
-  // Version 4 itself shown (no earlier version): the version 4 change explains nothing.
+  // A reason counts only for a shown version below the version it introduced.
   assert.equal(api.summarize(CHANGES, day('2025-12-31'), new Map([['Example2015.IT-pls_v4', new Set([4])]])).count, 0);
   assert.equal(api.summarize(CHANGES, day('2025-12-31'), new Map([['Example2015.IT-pls_v4', new Set([2, 3])]])).count, 1);
 });
@@ -108,71 +90,34 @@ test('cell note names every later change of that benchmark above the shown versi
 });
 
 test('notice renders a keyboard-openable list with links, and hides when empty', () => {
-  const document = fakeDocument();
-  const el = document.createElement('div');
-  el.hidden = true;
-  document.elements.waybackVersionNotice = el;
+  const { document, notice: el } = noticeDocument();
   const { api } = load({ document });
 
   api.updateNotice(day('2025-12-31'), ALL_SHOWN);
   assert.equal(el.hidden, false);
   const details = el.children[0];
-  assert.equal(details.tagName, 'details');
-  assert.equal(details.children[0].tagName, 'summary');
+  assert.equal(details.tagName, 'DETAILS');
+  assert.equal(details.children[0].tagName, 'SUMMARY');
   assert.equal(details.children[0].textContent, 'Scores at this date use earlier versions of 3 benchmarks.');
   const items = details.children[1].children;
   assert.equal(items.length, 2);
-  assert.match(items[0].text, /^2026-01-15, version 4: Normalization corrected\. \(Example2015\.IT-pls\)$/);
-  assert.match(items[1].text, /Example2026\.V1-tau-ridgecv, Example2026\.IT-tau-ridgecv\) Details$/);
-  const link = items[1].children.find(c => c.tagName === 'a');
-  assert.equal(link.href, '/blog/example/');
-  assert.equal(link.attributes['aria-label'], 'Details on the version 2 change of 2026-12-19');
-  assert.equal(items[0].children.find(c => c.tagName === 'a'), undefined);
+  assert.match(items[0].textContent, /^2026-01-15, version 4: Normalization corrected\. \(Example2015\.IT-pls\)$/);
+  assert.match(items[1].textContent, /Example2026\.V1-tau-ridgecv, Example2026\.IT-tau-ridgecv\) Details$/);
+  const link = items[1].querySelector('a');
+  assert.equal(link.getAttribute('href'), '/blog/example/');
+  assert.equal(link.getAttribute('aria-label'), 'Details on the version 2 change of 2026-12-19');
+  assert.equal(items[0].querySelector('a'), null);
 
   api.updateNotice(null, null);
   assert.equal(el.hidden, true);
   assert.equal(el.children.length, 0);
 });
 
-test('wayback filter attaches the reason to a cell that shows an earlier version', () => {
-  const window = {
-    DJANGO_DATA: { benchmark_changes: CHANGES },
-    activeFilters: { min_wayback_timestamp: 1, max_wayback_timestamp: day('2025-12-31') / 1000 },
-    filterOptions: { datetime_range: { min_unix: 1, max_unix: day('2026-12-19') / 1000 } },
-  };
-  const context = { window, console, Date, Set, Object, Array, Number, String, isNaN, parseFloat, Infinity,
-                    setTimeout: () => {}, document: { getElementById: () => null } };
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../leaderboard/utilities/version-changes.js'), 'utf8'), context);
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../leaderboard/filters/filter-coordinator.js'), 'utf8'), context);
-
-  const row = {
-    id: 1,
-    'Example2015.IT-pls_v4': {
-      value: 0.5, version_valid_from: '2026-01-15T00:00:00Z', version_valid_to: null,
-      timestamp: '2026-01-20T00:00:00Z',
-      historical_versions: { 3: { value: 0.61, score_raw: 0.4, timestamp: '2024-05-01T00:00:00Z',
-                                  version_valid_from: '2023-01-01T00:00:00Z', version_valid_to: '2026-01-15T00:00:00Z' } },
-    },
-    'Current2020.V1-pls_v1': {
-      value: 0.4, version_valid_from: '2020-01-01T00:00:00Z', version_valid_to: null, timestamp: '2021-01-01T00:00:00Z',
-    },
-  };
-  const [out] = context.applyWaybackTimestampFilter([row]);
-  assert.equal(out['Example2015.IT-pls_v4'].value, '0.61');
-  assert.equal(out['Example2015.IT-pls_v4'].versionNote,
-    'Earlier benchmark version shown. Version 4 from 2026-01-15: Normalization corrected.');
-  assert.equal(out['Current2020.V1-pls_v1'].value, 0.4);
-  assert.equal(out['Current2020.V1-pls_v1'].versionNote, undefined);
-});
-
 // ---- Through the coordinator: applyCombinedFilters with a past date --------------------
 
 function runCoordinator({ rows, changes, waybackDay, excluded = [] }) {
-  const document = fakeDocument();
+  const { document, notice } = noticeDocument();
   document.querySelectorAll = () => [];
-  const notice = document.createElement('div');
-  notice.hidden = true;
-  document.elements.waybackVersionNotice = notice;
   let gridRows = null;
   const window = {
     document,
@@ -213,42 +158,37 @@ function historyCell() {
 }
 
 test('coordinator: a shown earlier-version score is counted and explained', () => {
+  const current = { value: 0.4, version_valid_from: '2020-01-01T00:00:00Z', version_valid_to: null,
+                    timestamp: '2021-01-01T00:00:00Z' };
   const { notice, gridRows } = runCoordinator({
-    rows: [{ id: 1, average_vision_v0: avg, 'Example2026.V1-tau-ridgecv_v2': historyCell() }],
+    rows: [{ id: 1, average_vision_v0: avg, 'Example2026.V1-tau-ridgecv_v2': historyCell(),
+             'Current2020.V1-pls_v1': current }],
     changes: JUNE_CHANGE, waybackDay: '2026-06-30' });
   assert.equal(notice.hidden, false);
   assert.equal(notice.children[0].children[0].textContent, 'Scores at this date use earlier versions of 1 benchmark.');
   const cell = gridRows[0]['Example2026.V1-tau-ridgecv_v2'];
   assert.equal(cell.value, '0.42');
-  assert.match(cell.versionNote, /Version 2 from 2026-12-19/);
+  assert.equal(cell.versionNote,
+    'Earlier benchmark version shown. Version 2 from 2026-12-19: Divided by the noise ceiling.');
+  // A current-version value keeps its value and gets no note.
+  assert.equal(gridRows[0]['Current2020.V1-pls_v1'].value, 0.4);
+  assert.equal(gridRows[0]['Current2020.V1-pls_v1'].versionNote, undefined);
 });
 
-test('coordinator: current-version values and null cells are not counted (date mismatch)', () => {
-  for (const value of [0.42, null]) {
-    const { notice } = runCoordinator({
-      rows: [{ id: 1, average_vision_v0: avg, 'Example2026.V1-tau-ridgecv_v2': v2Cell(value) }],
-      changes: JUNE_CHANGE, waybackDay: '2026-06-30' });
-    assert.equal(notice.hidden, true, `value ${value}`);
+test('coordinator: current, null, excluded, removed and wrong-version rows are not counted', () => {
+  const cases = {
+    'current value': { rows: [{ id: 1, average_vision_v0: avg, 'Example2026.V1-tau-ridgecv_v2': v2Cell(0.42) }] },
+    'null value': { rows: [{ id: 1, average_vision_v0: avg, 'Example2026.V1-tau-ridgecv_v2': v2Cell(null) }] },
+    excluded: { excluded: ['Example2026.V1-tau-ridgecv_v2'] },
+    removed: { rows: [{ id: 1, submission_timestamp: '2026-11-01T00:00:00Z', average_vision_v0: avg,
+                        'Example2026.V1-tau-ridgecv_v2': historyCell() }], rowCount: 0 },
+    'reason for another version': { changes: [{ ...JUNE_CHANGE[0], version: 1 }] },
+  };
+  for (const [name, c] of Object.entries(cases)) {
+    const { notice, gridRows } = runCoordinator({
+      rows: c.rows || [{ id: 1, average_vision_v0: avg, 'Example2026.V1-tau-ridgecv_v2': historyCell() }],
+      changes: c.changes || JUNE_CHANGE, waybackDay: '2026-06-30', excluded: c.excluded });
+    assert.equal(notice.hidden, true, name);
+    if ('rowCount' in c) assert.equal(gridRows.length, c.rowCount, name);
   }
-});
-
-test('coordinator: excluded benchmarks and removed rows are not counted', () => {
-  const excluded = runCoordinator({
-    rows: [{ id: 1, average_vision_v0: avg, 'Example2026.V1-tau-ridgecv_v2': historyCell() }],
-    changes: JUNE_CHANGE, waybackDay: '2026-06-30', excluded: ['Example2026.V1-tau-ridgecv_v2'] });
-  assert.equal(excluded.notice.hidden, true);
-
-  const removed = runCoordinator({
-    rows: [{ id: 1, submission_timestamp: '2026-11-01T00:00:00Z', average_vision_v0: avg,
-             'Example2026.V1-tau-ridgecv_v2': historyCell() }],
-    changes: JUNE_CHANGE, waybackDay: '2026-06-30' });
-  assert.equal(removed.gridRows.length, 0);
-  assert.equal(removed.notice.hidden, true);
-});
-
-test('coordinator: a reason for another version does not count for the shown version', () => {
-  const { notice } = runCoordinator({
-    rows: [{ id: 1, average_vision_v0: avg, 'Example2026.V1-tau-ridgecv_v2': historyCell() }],
-    changes: [{ ...JUNE_CHANGE[0], version: 1 }], waybackDay: '2026-06-30' });
-  assert.equal(notice.hidden, true);
 });

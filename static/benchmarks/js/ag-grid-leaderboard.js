@@ -178,7 +178,7 @@ ScoreCellRenderer.prototype.init = function(params) {
   pill.className = 'score-pill';
   pill.textContent = display;
   pill.style.backgroundColor = bg;
-  // Past-date view: the value is from an earlier benchmark version; give the recorded reason.
+  // Past-date view: the value is from an earlier benchmark version.
   if (cellObj.versionNote && display !== 'X') {
     pill.classList.add('score-pill--earlier-version');
     pill.title = cellObj.versionNote;

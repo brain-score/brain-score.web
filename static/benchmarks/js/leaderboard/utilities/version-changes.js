@@ -6,14 +6,12 @@
 (function (root) {
   'use strict';
 
-  function dayOf(ms) {
-    return new Date(ms).toISOString().slice(0, 10);
-  }
+  const byDate = (a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 
   // Changes dated after the wayback day (ISO strings compare by date).
   function changesAfter(changes, waybackMs) {
     if (!Array.isArray(changes) || waybackMs == null || isNaN(waybackMs)) return [];
-    const day = dayOf(waybackMs);
+    const day = new Date(waybackMs).toISOString().slice(0, 10);
     return changes.filter(c => c && typeof c.date === 'string' && c.date > day);
   }
 
@@ -32,8 +30,7 @@
     (rows || []).forEach(row => {
       Object.keys(row || {}).forEach(key => {
         const cell = row[key];
-        if (!cell || typeof cell !== 'object' || cell.waybackShownVersion == null) return;
-        if (!hasScore(cell) || skip(key)) return;
+        if (!hasScore(cell) || cell.waybackShownVersion == null || skip(key)) return;
         const version = Number(cell.waybackShownVersion);
         if (isNaN(version)) return;
         if (!shown.has(key)) shown.set(key, new Set());
@@ -43,14 +40,6 @@
     return shown;
   }
 
-  // A change explains a shown value when it introduced a later version than the one shown.
-  function explains(change, versions) {
-    for (const v of versions) {
-      if (Number(change.version) > v) return true;
-    }
-    return false;
-  }
-
   // Changes after the wayback day that explain at least one shown earlier-version score.
   // shown: Map column id -> Set of shown earlier versions (from shownEarlierVersions).
   function summarize(changes, waybackMs, shown) {
@@ -58,12 +47,13 @@
     const items = [];
     if (!shown || typeof shown.get !== 'function') return { count: 0, items: items };
     changesAfter(changes, waybackMs).forEach(c => {
-      const hit = (c.fields || []).filter(f => shown.has(f) && explains(c, shown.get(f)));
+      // A change explains a shown value when it introduced a later version than the one shown.
+      const hit = (c.fields || []).filter(f => shown.has(f) && [...shown.get(f)].some(v => Number(c.version) > v));
       if (!hit.length) return;
       hit.forEach(f => fields.add(f));
       items.push({ date: c.date, version: c.version, summary: c.summary, link: c.link, fields: hit });
     });
-    items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    items.sort(byDate);
     return { count: fields.size, items: items };
   }
 
@@ -79,15 +69,10 @@
     const lines = changesAfter(changes, waybackMs)
       .filter(c => (c.fields || []).indexOf(field) !== -1)
       .filter(c => shown == null || isNaN(shown) || Number(c.version) > shown)
-      .sort((a, b) => (a.date < b.date ? -1 : 1))
+      .sort(byDate)
       .map(c => 'Version ' + c.version + ' from ' + c.date + ': ' + c.summary);
     if (!lines.length) return null;
     return 'Earlier benchmark version shown. ' + lines.join(' ');
-  }
-
-  // Base name of a versioned column id: "MajajHong2015.IT-pls_v4" -> "MajajHong2015.IT-pls".
-  function baseName(field) {
-    return String(field).replace(/_v\d+$/, '');
   }
 
   // Fill (or clear) the notice element. Uses <details> so it opens by keyboard and click.
@@ -106,7 +91,7 @@
     const list = doc.createElement('ul');
     summary.items.forEach(item => {
       const li = doc.createElement('li');
-      const names = item.fields.map(baseName).join(', ');
+      const names = item.fields.map(f => String(f).replace(/_v\d+$/, '')).join(', ');  // version-free names
       li.appendChild(doc.createTextNode(item.date + ', version ' + item.version + ': ' + item.summary + ' (' + names + ')'));
       if (item.link) {
         li.appendChild(doc.createTextNode(' '));
@@ -138,7 +123,6 @@
     summarize: summarize,
     noticeText: noticeText,
     noteForField: noteForField,
-    renderNotice: renderNotice,
     updateNotice: updateNotice,
   };
 })(typeof window !== 'undefined' ? window : this);
