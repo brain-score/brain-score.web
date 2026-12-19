@@ -90,6 +90,23 @@ class RepositoryFileTests(SimpleTestCase):
         self.assertIsNone(bc.find_change('Coggan2024_fMRI.V1-rdm_v2', changes=changes))
 
 
+class DockerfileTests(SimpleTestCase):
+    """The deployed image copies root files one by one; a root data file the code loads must be copied."""
+
+    def test_root_data_files_are_copied_into_the_image(self):
+        from django.conf import settings
+        from benchmarks.utils import NEWS_FILE
+
+        with open(os.path.join(settings.BASE_DIR, 'Dockerfile'), encoding='utf-8') as f:
+            sources = [line.split()[1].rstrip('/') for line in f
+                       if line.split()[:1] == ['COPY'] and len(line.split()) >= 3]
+        for path in (NEWS_FILE, bc.CHANGES_FILE):
+            relative = os.path.relpath(path, settings.BASE_DIR)
+            with self.subTest(relative):
+                self.assertTrue(any(relative == src or relative.startswith(src + os.sep) for src in sources),
+                                f'Dockerfile has no COPY line for {relative}')
+
+
 class LinkTests(SimpleTestCase):
     def test_safe_links(self):
         for link in ('/blog/noise_ceiling_corrections/', '/vision/leaderboard/?new=x#top',
