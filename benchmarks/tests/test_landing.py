@@ -495,12 +495,23 @@ class DesignDirectionTests(SimpleTestCase):
         # the predicted map, the recorded map and the dots that agree show the same cells
         self.assertEqual(re.findall(r'{% for cell in "(\w+)" %}', graphic), ["".join(dots)] * 3)
 
+    @staticmethod
+    def _lab_brain_group(graphic):
+        """The group that holds every part of the brain, and its one transform as a function
+        from the coordinates of the outline to the coordinates of the box."""
+        group = re.search(r'<g class="hero-head" transform="translate\((-?[\d.]+) (-?[\d.]+)\) scale\(([\d.]+)\)">\n'
+                          r'(.*?)\n        </g>\n', graphic, re.S)
+        move_x, move_y, scale = (float(number) for number in group.groups()[:3])
+        return group.group(4), scale, lambda x, y: (scale * x + move_x, scale * y + move_y)
+
     def test_the_lab_brain_is_one_outline_inside_the_head_art(self, _):
         """The head art and the graphic share one box (viewBox 670 x 400): the image fills the
-        height of the box at its right edge. The brain outline must lie inside that image, and
-        each brain part (surface, glow, predicted brain, agreement line) must draw that outline."""
+        height of the box at its right edge. The brain outline must fill the cranium of that image,
+        and each brain part (surface, glow, predicted brain, agreement line) must draw that outline
+        inside one group with one transform, so the parts cannot drift apart."""
         import struct
         graphic = (TEMPLATES / "hero" / "_lab.html").read_text()
+        parts, scale, to_box = self._lab_brain_group(graphic)
         box_width, box_height = map(int, re.search(r'<svg viewBox="0 0 (\d+) (\d+)"', graphic).groups())
         lab = (CSS / "designs" / "_lab.sass").read_text()
         box = lab[lab.index("  .landing-hero__art, .landing-hero__graphic\n"):lab.index("  .landing-hero__graphic svg\n")]
@@ -514,19 +525,35 @@ class DesignDirectionTests(SimpleTestCase):
         outline = re.search(r'<path id="hero-brain" pathLength="100" d="(M[^"]+Z)"/>', graphic).group(1)
         self.assertNotRegex(outline, r"[a-zA-BD-LN-Y]")              # M, C and Z: absolute points only
         numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", outline)]
-        xs, ys = numbers[0::2], numbers[1::2]
-        self.assertGreater(min(xs), left + 0.05 * (box_width - left))    # behind the forehead
-        self.assertLess(max(xs), box_width - 8)
-        self.assertGreater(min(ys), 8)
+        points = [to_box(x, y) for x, y in zip(numbers[0::2], numbers[1::2])]
+        xs, ys = [x for x, _ in points], [y for _, y in points]
+        # Measured on head_art_1 in box units: the forehead is most forward at x 336.3 (y 120); the
+        # box cuts the crown at its top edge (x 405 to 634) and the back of the head at its right
+        # edge (y 28 to 300). The brain fills the cranium with a thin margin and is not cut.
+        forehead = 336.3
+        self.assertGreater(forehead, left + 0.05 * (box_width - left))
+        self.assertTrue(6 <= min(xs) - forehead <= 14, min(xs))          # close behind the forehead
+        self.assertTrue(6 <= min(ys) <= 12, min(ys))                     # under the crown
+        self.assertTrue(6 <= box_width - max(xs) <= 12, max(xs))         # close to the back of the head
         self.assertLess(max(ys), 0.72 * box_height)                      # above jaw and neck
-        self.assertGreater(max(xs) - min(xs), 0.7 * (box_width - left))  # fills the skull
+        self.assertGreater(max(xs) - min(xs), 0.8 * (box_width - left))  # fills the skull
         dots = [float(n) for d in re.findall(r'<path id="hero-cell-\w" d="([^"]+)"/>', graphic)
                 for n in re.findall(r"M(-?[\d.]+) (-?[\d.]+)h", d) for n in n]
-        self.assertTrue(all(min(xs) < x < max(xs) for x in dots[0::2]))
-        self.assertTrue(all(min(ys) < y < max(ys) for y in dots[1::2]))
+        dots = [to_box(x, y) for x, y in zip(dots[0::2], dots[1::2])]
+        self.assertTrue(all(min(xs) < x < max(xs) for x, _ in dots))
+        self.assertTrue(all(min(ys) < y < max(ys) for _, y in dots))
+        # the dots keep their size: the scale of the group stays small
+        self.assertTrue(1 <= scale <= 1.15, scale)
         for part in ("hero-glow", "hero-lens", "hero-outline", "hero-ring", "hero-ring hero-ring--level"):
             with self.subTest(part=part):
                 self.assertEqual(graphic.count(f'<use class="{part}" href="#hero-brain"/>'), 1)
+                self.assertEqual(parts.count(f'<use class="{part}" href="#hero-brain"/>'), 1)
+        # every part of the brain is in the group, and no other transform moves a part
+        for part in ('<path class="hero-sulci"', 'class="hero-map hero-map--model"', 'class="hero-map hero-map--brain"',
+                     'class="hero-map hero-map--match"'):
+            self.assertEqual(parts.count(part), 1, part)
+        self.assertEqual(graphic.count("transform="), 1)
+        self.assertEqual(graphic.count("href=\"#hero-"), parts.count("href=\"#hero-"))
         self.assertNotIn("<circle class=\"hero-lens\"", graphic)
         # under reduced motion the agreement line rests at the agreement: its rule must be as
         # strong as the rule of the moving line
@@ -545,14 +572,15 @@ class DesignDirectionTests(SimpleTestCase):
         outline = re.search(r'<path id="hero-brain" pathLength="100" d="(M[^"]+Z)"/>', graphic).group(1)
         numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", outline)]
         points = list(zip(numbers[0::2], numbers[1::2]))
-        curve = []                                                   # points on the outline
+        _, group_scale, to_box = self._lab_brain_group(graphic)
+        curve = []                                                   # points on the outline, in the box
         for start in range(0, len(points) - 3, 3):
             (x0, y0), (x1, y1), (x2, y2), (x3, y3) = points[start:start + 4]
             for step in range(201):
                 t = step / 200
                 u = 1 - t
-                curve.append((u ** 3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x3,
-                              u ** 3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y3))
+                curve.append(to_box(u ** 3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x3,
+                                    u ** 3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y3))
         brain_left = min(x for x, _ in curve)
         level = (min(y for _, y in curve) + max(y for _, y in curve)) / 2
 
@@ -563,16 +591,22 @@ class DesignDirectionTests(SimpleTestCase):
         self.assertEqual([sum(1 for x, _, _ in nodes if x == layer) for layer in layers], [4, 5, 3])
         heights = [y for _, y, _ in nodes]
         self.assertAlmostEqual((min(heights) + max(heights)) / 2, level, delta=0.5)
-        origin_x, origin_y = map(float, re.search(r"transform-origin: ([\d.]+)px ([\d.]+)px", hero).groups())
+        # the predicted brain is a part of the brain group: its origin and its slide are in the
+        # coordinates of the outline, so at the end of the slide it lies exactly on the recorded brain
+        origin = tuple(map(float, re.search(r"transform-origin: ([\d.]+)px ([\d.]+)px", hero).groups()))
+        origin_x, origin_y = to_box(*origin)
         self.assertAlmostEqual(origin_y, level, delta=0.5)
         slides = re.findall(r"transform: translate\((-?[\d.]+)px, (-?[\d.]+)(?:px)?\) scale\(([\d.]+)\)", hero)
         self.assertEqual(len(slides), 2)                             # the rule and the keyframe
         self.assertEqual(len(set(slides)), 1)
         shift, rise, scale = map(float, slides[0])
         self.assertEqual(rise, 0)                                    # the predicted brain slides level
-        predicted_left = origin_x + shift - float(scale) * (origin_x - brain_left)
+        shift *= group_scale                                         # in box units
+        predicted_left = origin_x + shift - scale * (origin_x - brain_left)
         self.assertGreater(predicted_left, max(layers) + nodes[0][2])    # right of the output layer
-        self.assertLess(origin_x + shift, brain_left)
+        # at rest it is left of the face (the tip of the nose of head_art_1 is at x 290.6)
+        self.assertLess(origin_x + shift + scale * (origin_x - brain_left), 290)
+        self.assertIn("transform: translate(0, 0) scale(1)", hero)   # the slide ends on the recorded brain
 
         # the two paths: one smooth curve each (one quadratic segment), mirror images about the stimulus
         paths = re.findall(r'<path class="hero-pulse hero-pulse--input" pathLength="100" d="([^"]+)"/>', graphic)

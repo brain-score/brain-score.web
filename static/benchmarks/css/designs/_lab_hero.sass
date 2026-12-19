@@ -140,8 +140,11 @@ $lab-share: 20%
         animation-delay: calc(var(--motion-stimulus) * #{$i * 0.03})
 
   // ---------- the brain: one outline (#hero-brain) for every part ----------
-  // The outline is drawn over the skull of the head art, in the coordinates of the box that
-  // the head art and the graphic share (designs/_lab.sass); hero/_lab.html gives the rule.
+  // Every part is in the group hero-head of hero/_lab.html. The one transform of that group
+  // puts the outline in the skull of the head art, in the box that the head art and the graphic
+  // share (designs/_lab.sass); hero/_lab.html gives the rule and the measurements. Lengths of
+  // the parts (line widths, the origin and the slide of the predicted brain) are in the
+  // coordinates of the outline: the group makes them 1.068 times as large in the box.
   // Under the dots: the surface of the brain and its glow, which is a blurred copy of the
   // outline and shows how well prediction and recording agree.
   .hero-lens
@@ -204,10 +207,12 @@ $lab-share: 20%
 
   // the predicted brain: the same outline and the same dots, small, beside the network and on
   // the level of the recorded brain (the origin is the middle of the outline); it slides level
-  // onto the recorded brain to be compared with it
+  // onto the recorded brain to be compared with it. It is a part of the brain group, so at the
+  // end of the slide it lies exactly on the recorded brain. At rest its scale in the box is
+  // 0.318 x 1.068 = 0.34 and its middle is at x 227 (277 box units left of the recorded brain)
   .hero-map--model
     transform-origin: 507px 146px
-    transform: translate(-280px, 0) scale(0.34)
+    transform: translate(-259px, 0) scale(0.318)
     animation: lab-slide var(--motion-stimulus) cubic-bezier(0.45, 0, 0.2, 1) infinite
 
     .hero-cell
@@ -282,7 +287,7 @@ $lab-share: 20%
 // it is not visible
 @keyframes lab-slide
   0%, 30%, 96.01%, 100%
-    transform: translate(-280px, 0) scale(0.34)
+    transform: translate(-259px, 0) scale(0.318)
   58%, 96%
     transform: translate(0, 0) scale(1)
 

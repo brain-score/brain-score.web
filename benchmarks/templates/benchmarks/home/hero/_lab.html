@@ -4,11 +4,20 @@ brain (green, in the head), the dots that agree glow, and the glow and the line 
 One outline (#hero-brain: cerebrum, cerebellum, brain stem, side view) serves the recorded brain, the predicted
 brain, the glow and the agreement line. Coordinates: the viewBox is the box that the head art and this graphic
 share (designs/_lab.sass); head_art_1 (1732 x 1822 px) fills the height of the box at its right edge, so the image is
-the rectangle x 289.8, y 0, width 380.2, height 400, and the outline is drawn inside the skull of that image.
-Layout: the network, the predicted brain and the recorded brain lie on one level line, y 146, the middle of the
-outline, so the predicted brain slides level. The stimulus is above that line at x 210, half way between its two
-ends. Its two paths are smooth curves (one quadratic segment each) and mirror images about x 210: each leaves the
-sign level and bends down to its end. The left one ends on the edge of the top node of the input layer (the left
+the rectangle x 289.8, y 0, width 380.2, height 400.
+The brain in the head: every part of the brain (surface, glow, sulci, the three dot maps, the outline lines) is in
+one group, hero-head, and the one transform of that group puts the brain where a brain is in this head. Measured on
+the image, in box units: the forehead is most forward at x 336.3 (y 120); the box cuts the crown at its top edge (x
+405 to 634) and the back of the head at its right edge (y 28 to 300). With the transform the outline is the box
+rectangle x 346.3 to 661.8, y 7.9 to 280.1: the frontal pole is 10 behind the forehead, the top is 8 under the top
+edge, the occipital pole is 8 inside the right edge (the brain is not cut), the lower edge of the frontal lobe is at
+the eye brow (y 161), the cerebellum is low at the back (to y 250) and the brain stem points down to the neck (y 280).
+Coordinates inside the group (outline, cells, sulci, the origin and the slide of the predicted brain in
+designs/_lab_hero.sass, the hero-lab-signal gradient) are those of the outline, before the transform.
+Layout: the network, the predicted brain and the recorded brain lie on one level line, y 144, the middle of the
+outline in the box, so the predicted brain slides level. The stimulus is above that line at x 202, half way between
+its two ends. Its two paths are smooth curves (one quadratic segment each) and mirror images about x 202: each leaves
+the sign level and bends down to its end. The left one ends on the edge of the top node of the input layer (the left
 layer; the network reads from left to right, to the predicted brain), the right one on the outline of the recorded
 brain, at the same height. The left one passes above the other layers, the right one below the label "recorded".
 Geometry only; colour, activity levels and motion are in designs/_lab_hero.sass. A cell (hero-cell--<letter>) is a
@@ -16,7 +25,7 @@ group of cortex dots with similar activity; cells go from the front of the brain
 <div class="landing-hero__graphic landing-hero__graphic--lab" aria-hidden="true">
     <svg viewBox="0 0 670 400" focusable="false">
         <defs>
-            <linearGradient id="hero-lab-signal" gradientUnits="userSpaceOnUse" x1="152" y1="0" x2="628" y2="0">
+            <linearGradient id="hero-lab-signal" gradientUnits="userSpaceOnUse" x1="178" y1="0" x2="628" y2="0">
                 <stop class="hero-stop hero-stop--model" offset="0"/>
                 <stop class="hero-stop hero-stop--brain" offset="1"/>
             </linearGradient>
@@ -41,43 +50,45 @@ group of cortex dots with similar activity; cells go from the front of the brain
             <path id="hero-cell-r" d="M638.6 127.8h.01M629.6 143.4h.01M620.6 159h.01M638.6 159h.01"/>
         </defs>
         <g class="hero-stimulus">
-            <path class="hero-glyph hero-step-0" d="M198 35l8-12 6 7 4-4 6 9zM217 17a2.5 2.5 0 1 0 .01 0"/>
-            <path class="hero-glyph hero-step-1" d="M198 18h24M198 26h24M198 34h15"/>
-            <path class="hero-glyph hero-step-2" d="M198 23v6M204 17v18M210 21v10M216 15v22M222 22v8"/>
-            <path class="hero-glyph hero-step-3" d="M210 14a12 12 0 1 0 .01 0M203 32l8-14M210 35l6-13"/>
-            <path class="hero-glyph hero-step-4" d="M203 15l17 11-17 11z"/>
+            <path class="hero-glyph hero-step-0" d="M190 35l8-12 6 7 4-4 6 9zM209 17a2.5 2.5 0 1 0 .01 0"/>
+            <path class="hero-glyph hero-step-1" d="M190 18h24M190 26h24M190 34h15"/>
+            <path class="hero-glyph hero-step-2" d="M190 23v6M196 17v18M202 21v10M208 15v22M214 22v8"/>
+            <path class="hero-glyph hero-step-3" d="M202 14a12 12 0 1 0 .01 0M195 32l8-14M202 35l6-13"/>
+            <path class="hero-glyph hero-step-4" d="M195 15l17 11-17 11z"/>
         </g>
-        <path class="hero-wire" d="M192 26Q84.8 26 44.8 68.8"/>
-        <path class="hero-wire" d="M228 26Q335.2 26 375.2 68.8"/>
-        <path class="hero-pulse hero-pulse--input" pathLength="100" d="M192 26Q84.8 26 44.8 68.8"/>
-        <path class="hero-pulse hero-pulse--input" pathLength="100" d="M228 26Q335.2 26 375.2 68.8"/>
-        <path class="hero-wire" d="M40 74L96 80M40 74L96 113M40 74L96 146M40 74L96 179M40 74L96 212M40 122L96 80M40 122L96 113M40 122L96 146M40 122L96 179M40 122L96 212M40 170L96 80M40 170L96 113M40 170L96 146M40 170L96 179M40 170L96 212M40 218L96 80M40 218L96 113M40 218L96 146M40 218L96 179M40 218L96 212M96 80L152 113M96 80L152 146M96 80L152 179M96 113L152 113M96 113L152 146M96 113L152 179M96 146L152 113M96 146L152 146M96 146L152 179M96 179L152 113M96 179L152 146M96 179L152 179M96 212L152 113M96 212L152 146M96 212L152 179"/>
-        <path class="hero-pulse hero-pulse--model hero-step-0" pathLength="100" d="M40 74L96 113L152 113"/>
-        <path class="hero-pulse hero-pulse--model hero-step-1" pathLength="100" d="M40 170L96 146L152 146"/>
-        <path class="hero-pulse hero-pulse--model hero-step-2" pathLength="100" d="M40 218L96 179L152 179"/>
-        <circle class="hero-node hero-node--model" cx="40" cy="74" r="6.5"/>
-        <circle class="hero-node hero-node--model" cx="40" cy="122" r="6.5"/>
-        <circle class="hero-node hero-node--model" cx="40" cy="170" r="6.5"/>
-        <circle class="hero-node hero-node--model" cx="40" cy="218" r="6.5"/>
-        <circle class="hero-node hero-node--model" cx="96" cy="80" r="6.5"/>
-        <circle class="hero-node hero-node--model" cx="96" cy="113" r="6.5"/>
-        <circle class="hero-node hero-node--model" cx="96" cy="146" r="6.5"/>
-        <circle class="hero-node hero-node--model" cx="96" cy="179" r="6.5"/>
-        <circle class="hero-node hero-node--model" cx="96" cy="212" r="6.5"/>
-        <circle class="hero-node hero-node--model" cx="152" cy="113" r="6.5"/>
-        <circle class="hero-node hero-node--model" cx="152" cy="146" r="6.5"/>
-        <circle class="hero-node hero-node--model" cx="152" cy="179" r="6.5"/>
-        <path class="hero-wire" d="M152 113L177.9 125.6M152 146L176 137.2M152 179L179.2 148"/>
-        <use class="hero-glow" href="#hero-brain"/>
-        <use class="hero-lens" href="#hero-brain"/>
-        <path class="hero-sulci" d="M416.2 172.8C421.2 172 435.6 170.4 446.6 168C457.5 165.6 469.9 162.5 481.8 158.4C493.6 154.3 506.4 148.4 517.8 143.2C529.1 138 541.1 131.1 549.8 127.2C558.4 123.3 566.4 121.2 569.8 120M525 20C523.9 25.3 521.2 41 518.6 52C515.9 63 511.9 74.7 509 86C506 97.3 502.8 111.3 501 120C499.1 128.7 498.3 135 497.8 138M438.6 203.2C444.6 203.5 462.3 206.4 474.6 204.8C486.8 203.2 501 198 512.2 193.6C523.4 189.2 536.8 180.9 541.8 178.4M612.2 48C611.8 53.3 611.8 70.1 609.8 80C607.8 89.9 604 99.3 600.2 107.2C596.3 115.1 588.8 123.9 586.6 127.2M394.6 100C399.1 96.4 411.8 84.4 421.8 78.4C431.8 72.4 444.2 67.1 454.6 64C465 60.9 479.2 60.7 484.2 60M565.8 211.2C570.4 209.7 583.9 204.8 593.8 202.4C603.6 200 619.8 197.7 625 196.8M569.8 226.4C574.4 225.2 587.8 221.6 597.8 219.2C607.8 216.8 624.4 213.2 629.8 212M633 180.8C629.1 182 618.8 185.3 609.8 188C600.7 190.7 588.2 193.5 578.6 196.8C568.9 200.1 558.6 204 551.8 208C545 212 540.1 218.7 537.8 220.8"/>
-        <g class="hero-map hero-map--model"><use class="hero-outline" href="#hero-brain"/>{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
-        <g class="hero-map hero-map--brain">{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
-        <g class="hero-map hero-map--match">{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
-        <use class="hero-ring" href="#hero-brain"/>
-        <use class="hero-ring hero-ring--level" href="#hero-brain"/>
-        <text class="hero-label" x="210" y="54" text-anchor="middle">stimulus</text>
-        <text class="hero-label hero-label--brain" x="386" y="18" text-anchor="end">recorded</text>
-        <text class="hero-label hero-label--model" x="227" y="210" text-anchor="middle">predicted</text>
+        <path class="hero-wire" d="M184 26Q73.9 26 44.2 66.3"/>
+        <path class="hero-wire" d="M220 26Q330.1 26 359.8 66.3"/>
+        <path class="hero-pulse hero-pulse--input" pathLength="100" d="M184 26Q73.9 26 44.2 66.3"/>
+        <path class="hero-pulse hero-pulse--input" pathLength="100" d="M220 26Q330.1 26 359.8 66.3"/>
+        <path class="hero-wire" d="M40 72L96 78M40 72L96 111M40 72L96 144M40 72L96 177M40 72L96 210M40 120L96 78M40 120L96 111M40 120L96 144M40 120L96 177M40 120L96 210M40 168L96 78M40 168L96 111M40 168L96 144M40 168L96 177M40 168L96 210M40 216L96 78M40 216L96 111M40 216L96 144M40 216L96 177M40 216L96 210M96 78L152 111M96 78L152 144M96 78L152 177M96 111L152 111M96 111L152 144M96 111L152 177M96 144L152 111M96 144L152 144M96 144L152 177M96 177L152 111M96 177L152 144M96 177L152 177M96 210L152 111M96 210L152 144M96 210L152 177"/>
+        <path class="hero-pulse hero-pulse--model hero-step-0" pathLength="100" d="M40 72L96 111L152 111"/>
+        <path class="hero-pulse hero-pulse--model hero-step-1" pathLength="100" d="M40 168L96 144L152 144"/>
+        <path class="hero-pulse hero-pulse--model hero-step-2" pathLength="100" d="M40 216L96 177L152 177"/>
+        <circle class="hero-node hero-node--model" cx="40" cy="72" r="6.5"/>
+        <circle class="hero-node hero-node--model" cx="40" cy="120" r="6.5"/>
+        <circle class="hero-node hero-node--model" cx="40" cy="168" r="6.5"/>
+        <circle class="hero-node hero-node--model" cx="40" cy="216" r="6.5"/>
+        <circle class="hero-node hero-node--model" cx="96" cy="78" r="6.5"/>
+        <circle class="hero-node hero-node--model" cx="96" cy="111" r="6.5"/>
+        <circle class="hero-node hero-node--model" cx="96" cy="144" r="6.5"/>
+        <circle class="hero-node hero-node--model" cx="96" cy="177" r="6.5"/>
+        <circle class="hero-node hero-node--model" cx="96" cy="210" r="6.5"/>
+        <circle class="hero-node hero-node--model" cx="152" cy="111" r="6.5"/>
+        <circle class="hero-node hero-node--model" cx="152" cy="144" r="6.5"/>
+        <circle class="hero-node hero-node--model" cx="152" cy="177" r="6.5"/>
+        <path class="hero-wire" d="M152 111L178 123.5M152 144L176.1 135.1M152 177L179.3 146"/>
+        <g class="hero-head" transform="translate(-37.8 -12) scale(1.068)">
+            <use class="hero-glow" href="#hero-brain"/>
+            <use class="hero-lens" href="#hero-brain"/>
+            <path class="hero-sulci" d="M416.2 172.8C421.2 172 435.6 170.4 446.6 168C457.5 165.6 469.9 162.5 481.8 158.4C493.6 154.3 506.4 148.4 517.8 143.2C529.1 138 541.1 131.1 549.8 127.2C558.4 123.3 566.4 121.2 569.8 120M525 20C523.9 25.3 521.2 41 518.6 52C515.9 63 511.9 74.7 509 86C506 97.3 502.8 111.3 501 120C499.1 128.7 498.3 135 497.8 138M438.6 203.2C444.6 203.5 462.3 206.4 474.6 204.8C486.8 203.2 501 198 512.2 193.6C523.4 189.2 536.8 180.9 541.8 178.4M612.2 48C611.8 53.3 611.8 70.1 609.8 80C607.8 89.9 604 99.3 600.2 107.2C596.3 115.1 588.8 123.9 586.6 127.2M394.6 100C399.1 96.4 411.8 84.4 421.8 78.4C431.8 72.4 444.2 67.1 454.6 64C465 60.9 479.2 60.7 484.2 60M565.8 211.2C570.4 209.7 583.9 204.8 593.8 202.4C603.6 200 619.8 197.7 625 196.8M569.8 226.4C574.4 225.2 587.8 221.6 597.8 219.2C607.8 216.8 624.4 213.2 629.8 212M633 180.8C629.1 182 618.8 185.3 609.8 188C600.7 190.7 588.2 193.5 578.6 196.8C568.9 200.1 558.6 204 551.8 208C545 212 540.1 218.7 537.8 220.8"/>
+            <g class="hero-map hero-map--model"><use class="hero-outline" href="#hero-brain"/>{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
+            <g class="hero-map hero-map--brain">{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
+            <g class="hero-map hero-map--match">{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
+            <use class="hero-ring" href="#hero-brain"/>
+            <use class="hero-ring hero-ring--level" href="#hero-brain"/>
+        </g>
+        <text class="hero-label" x="202" y="54" text-anchor="middle">stimulus</text>
+        <text class="hero-label hero-label--brain" x="378" y="16" text-anchor="end">recorded</text>
+        <text class="hero-label hero-label--model" x="227" y="208" text-anchor="middle">predicted</text>
     </svg>
 </div>
