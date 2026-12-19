@@ -30,7 +30,35 @@ class TestBenchmarkPage(TestCase):
         Score.objects.create(benchmark=instance, model=model, score_raw=0.34, score_ceiled=0.34,
                              start_timestamp=timezone.now())
 
-        response = benchmark.view(self.request, id=instance.id, domain='vision')
+        from unittest import mock
+        from benchmarks import benchmark_changes
+        with mock.patch.object(benchmark_changes, 'load_benchmark_changes', return_value=[]):
+            response = benchmark.view(self.request, id=instance.id, domain='vision')
 
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'example-model', response.content)
+        self.assertNotIn(b'Version history', response.content)  # no recorded change
+
+    def test_version_history_lists_recorded_changes(self):
+        from datetime import date
+        from unittest import mock
+        from benchmarks import benchmark_changes
+        changes = benchmark_changes.parse_changes([
+            {'date': date(2026, 12, 19), 'benchmarks': ['VersionNote2026.V1-cka'], 'version': 2,
+             'summary': 'The score is now divided by the noise ceiling.', 'link': '/blog/example/'},
+            {'date': date(2026, 12, 19), 'benchmarks': ['Unrelated2026.V1-cka'], 'version': 2,
+             'summary': 'Not this benchmark.'},
+        ])
+        owner = User.objects.create(email='version-note-owner@example.com')
+        benchmark_type = BenchmarkType.objects.create(identifier='VersionNote2026.V1-cka', domain='vision', owner=owner)
+        instance = BenchmarkInstance.objects.create(benchmark_type=benchmark_type, version=2)
+
+        with mock.patch.object(benchmark_changes, 'load_benchmark_changes', return_value=changes):
+            response = benchmark.view(self.request, id=instance.id, domain='vision')
+        html = response.content.decode()
+
+        self.assertIn('Version history', html)
+        self.assertIn('This page shows version 2.', html)
+        self.assertIn('The score is now divided by the noise ceiling.', html)
+        self.assertIn('href="/blog/example/"', html)
+        self.assertNotIn('Not this benchmark.', html)

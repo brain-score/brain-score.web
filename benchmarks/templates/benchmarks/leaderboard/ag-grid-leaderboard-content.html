@@ -92,6 +92,8 @@
             </div>
           </div>
         </div>
+        {# Filled by version-changes.js when a past date shows earlier benchmark versions. #}
+        <div id="waybackVersionNotice" class="wayback-version-notice" role="status" hidden></div>
       </div>
     </div>
 
@@ -277,6 +279,7 @@
 <script src="{% static 'benchmarks/js/leaderboard/filters/filter-coordinator.js' %}"></script>
 <script src="{% static 'benchmarks/js/leaderboard/utilities/hierarchy-utils.js' %}"></script>
 <script src="{% static 'benchmarks/js/leaderboard/utilities/color-utils.js' %}"></script>
+<script src="{% static 'benchmarks/js/leaderboard/utilities/version-changes.js' %}"></script>
 <script src="{% static 'benchmarks/js/leaderboard/export/csv-export.js' %}"></script>
 <script src="{% static 'benchmarks/js/leaderboard/export/citation-export.js' %}"></script>
 <script src="{% static 'benchmarks/js/leaderboard/core/grid-initialization.js' %}"></script>
@@ -307,6 +310,7 @@
     benchmark_metadata: {{ benchmark_metadata|safe }},
     benchmark_ids: {{ benchmark_ids|safe }},
     benchmark_bibtex_map: {{ benchmark_bibtex_map|safe }},
+    benchmark_changes: {{ benchmark_changes|default:"[]"|safe }},
     domain: '{{ domain }}'
   };
 </script>

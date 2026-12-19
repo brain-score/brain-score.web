@@ -4,6 +4,7 @@ from collections import namedtuple
 from django.db.models import F
 from django.shortcuts import get_object_or_404, render
 
+from benchmarks.benchmark_changes import changes_for_benchmark
 from benchmarks.benchmark_metadata.card import benchmark_card_context
 from benchmarks.models import BenchmarkInstance, Score
 from benchmarks.views.index import represent, representative_color, reference_identifier, ENGINEERING_ROOT
@@ -182,6 +183,8 @@ def view(request, id: int, domain: str):
                'reference_identifier': reference_identifier(reference),
                'reference_url': reference.url if reference is not None else None,
                'reference_bibtex': reference.bibtex if reference is not None else None,
+               # recorded reasons for version changes (benchmark_changes.yaml), newest first
+               'version_history': changes_for_benchmark(benchmark_identifier),
                # scores
                'models': models,
                # v2 benchmark metadata record (design 7.1, 7.4)

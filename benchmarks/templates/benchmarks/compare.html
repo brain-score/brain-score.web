@@ -265,9 +265,15 @@
                             <h2 id="benchmark-correlation-stability-title" class="subtitle is-6">Correlation stability</h2>
                             <p class="help benchmark-stability-intro">A compact historical view of the selected relationship.</p>
                         </div>
-                        <button id="benchmark-stability-expand" class="button is-small is-outlined compare-analysis-expand-button" type="button" aria-pressed="false" aria-label="Expand" title="Expand">
-                            <span class="icon" aria-hidden="true"><i class="fa-solid fa-up-right-and-down-left-from-center"></i></span>
-                        </button>
+                        <div class="compare-analysis-actions benchmark-stability-actions is-flex is-relative">
+                            <button id="benchmark-stability-version-button" class="button is-small is-outlined compare-analysis-expand-button" type="button" aria-expanded="false" aria-controls="benchmark-stability-version-popup" aria-label="Benchmark version changes" title="Benchmark version changes" hidden>
+                                <span class="icon" aria-hidden="true"><i class="fa-solid fa-circle-info"></i></span>
+                            </button>
+                            <button id="benchmark-stability-expand" class="button is-small is-outlined compare-analysis-expand-button" type="button" aria-pressed="false" aria-label="Expand" title="Expand">
+                                <span class="icon" aria-hidden="true"><i class="fa-solid fa-up-right-and-down-left-from-center"></i></span>
+                            </button>
+                            <div id="benchmark-stability-version-popup" class="box benchmark-stability-version-popup" role="dialog" aria-label="Benchmark version changes" tabindex="-1" hidden></div>
+                        </div>
                     </div>
                     <div id="benchmark-correlation-stability" class="compare-analysis-plot" aria-live="polite"></div>
                     <p class="help benchmark-stability-compact-caption">Pearson r over time; bars show the paired-model cohort.</p>

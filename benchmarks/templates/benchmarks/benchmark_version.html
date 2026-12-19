@@ -1,3 +1,16 @@
 {% if version %}  {# only show if present #}
-    <span title="benchmark version" class="tag benchmark-version">v{{ version }}</span>
+    {# A recorded reason for this version (benchmark_changes.yaml): date and summary in the tooltip, link to details. #}
+    {% with change=identifier|benchmark_version_change:version %}
+        {% if change and change.link %}
+            <a href="{{ change.link }}" title="{{ change|benchmark_version_change_title }}"
+               aria-label="Benchmark version {{ version }}. {{ change|benchmark_version_change_title }}"
+               class="tag benchmark-version benchmark-version--changed">v{{ version }}</a>
+        {% elif change %}
+            <span tabindex="0" title="{{ change|benchmark_version_change_title }}"
+                  aria-label="Benchmark version {{ version }}. {{ change|benchmark_version_change_title }}"
+                  class="tag benchmark-version benchmark-version--changed">v{{ version }}</span>
+        {% else %}
+            <span title="benchmark version" class="tag benchmark-version">v{{ version }}</span>
+        {% endif %}
+    {% endwith %}
 {% endif %}

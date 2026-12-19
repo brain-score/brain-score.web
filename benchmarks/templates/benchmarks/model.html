@@ -220,7 +220,7 @@
                                         {# line 1 #}
                                         <span class="benchmark_identifier">{{ score_row|get_benchmark_short_name }}</span>
                                         {# version #}
-                                        {% include "benchmarks/benchmark_version.html" with version=score_row|get_benchmark_version %}
+                                        {% include "benchmarks/benchmark_version.html" with version=score_row|get_benchmark_version identifier=score_row.versioned_benchmark_identifier %}
                                         {# reference, if present #}
                                         {% if score_row|get_benchmark_url %}
                                             <a class="has-text-weight-normal"
