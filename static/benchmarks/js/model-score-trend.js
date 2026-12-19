@@ -195,7 +195,7 @@
             if (!entry || !entry.lines) return;
             pinnedIdx = idx;
             lastMouseIdx = idx;
-            renderAttributionList(ul, entry.lines);
+            renderAttributionList(ul, entry.lines, entry.versionChanges);
             if (holdBar) holdBar.classList.add('is-active');
             if (aside) aside.classList.add('trend-attribution-panel--pinned');
         }
@@ -218,7 +218,7 @@
             if (idx < 0) return;
             lastMouseIdx = idx;
             var entry = points[idx];
-            if (entry && entry.lines) renderAttributionList(ul, entry.lines);
+            if (entry && entry.lines) renderAttributionList(ul, entry.lines, entry.versionChanges);
         }, function () {
             if (pinnedIdx !== null) return;
             restoreDefault();
@@ -231,7 +231,7 @@
             if (idx === lastMouseIdx) return;
             lastMouseIdx = idx;
             var entry = points[idx];
-            if (entry && entry.lines) renderAttributionList(ul, entry.lines);
+            if (entry && entry.lines) renderAttributionList(ul, entry.lines, entry.versionChanges);
         }
         function onPlotMouseLeave() {
             if (pinnedIdx !== null) return;

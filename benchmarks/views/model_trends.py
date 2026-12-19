@@ -604,10 +604,22 @@ def _change_line(change):
             f"{change['summary']}")
 
 
+VERSION_CHANGE_SUMMARY_LINE = ('Diamond markers: benchmark version changes. '
+                               'Hover or click a marker to see the reason.')
+
+
+def _version_change_entry(change, matched):
+    """Panel entry of one recorded change; the link only when it is a safe link."""
+    from ..benchmark_changes import is_safe_link
+    return {'date': change['date'].isoformat(), 'version': change['version'], 'summary': change['summary'],
+            'link': change['link'] if is_safe_link(change['link']) else '', 'benchmarks': list(matched)}
+
+
 def _apply_version_change_overlay(plot_json, dates, ys, groups):
-    """Add a marker at each month with recorded version changes, the summary on hover and
-    in that month's sidebar lines, and ``versionChanges`` for the list under the chart.
-    The plotted values do not change."""
+    """Add a marker at each month with recorded version changes, with the summary on hover.
+    The month's point in ``trendMeta`` gets ``versionChanges`` (date, version, reason, matched
+    benchmarks, link) for the panel that explains the line; the summary state of the panel
+    gets one line about the markers. The plotted values do not change."""
     if not groups:
         return plot_json
     indices = sorted(groups)
@@ -624,15 +636,9 @@ def _apply_version_change_overlay(plot_json, dates, ys, groups):
     meta = plot_json.get('trendMeta') or {}
     for i in indices:
         if i < len(meta.get('points', [])):
-            meta['points'][i]['lines'] = list(meta['points'][i]['lines']) + [_change_line(c) for c, _ in groups[i]]
+            meta['points'][i]['versionChanges'] = [_version_change_entry(c, m) for c, m in groups[i]]
     if 'defaultLines' in meta:
-        meta['defaultLines'] = list(meta['defaultLines']) + [
-            'Diamond markers: benchmark version changes; the reasons are listed under the chart.']
-    plot_json['versionChanges'] = [
-        {'date': c['date'].isoformat(), 'version': c['version'], 'summary': c['summary'],
-         'link': c['link'], 'benchmarks': matched}
-        for i in indices for c, matched in groups[i]
-    ]
+        meta['defaultLines'] = list(meta['defaultLines']) + [VERSION_CHANGE_SUMMARY_LINE]
     return plot_json
 
 

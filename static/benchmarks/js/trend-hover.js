@@ -34,7 +34,43 @@
         return {li: li, list: ul};
     }
 
-    function renderAttributionList(ulEl, lines) {
+    /** A site path with one leading slash, or an https URL; anything else gets no link. */
+    function isSafeLink(link) {
+        if (typeof link !== 'string' || !link) return false;
+        if (/[\\\s\x00-\x1f\x7f]/.test(link)) return false;
+        if (link.charAt(0) === '/') return link.charAt(1) !== '/';
+        return /^https:\/\/[^\/?#@]+(?:[\/?#]|$)/.test(link);
+    }
+
+    /**
+     * Recorded benchmark version changes of the hovered or pinned month (benchmark_changes.yaml):
+     * date, version, reason, matched benchmark names and a Details link. Text nodes only.
+     */
+    function appendVersionChanges(ulEl, changes) {
+        if (!ulEl || !changes || !changes.length) return;
+        var label = document.createElement('li');
+        label.className = 'attr-label';
+        label.textContent = changes.length === 1 ? 'Benchmark version change:' : 'Benchmark version changes:';
+        ulEl.appendChild(label);
+        changes.forEach(function (c) {
+            var li = document.createElement('li');
+            li.className = 'attr-note attr-version-change';
+            var names = (c.benchmarks || []).join(', ');
+            li.appendChild(document.createTextNode(
+                c.date + ', version ' + c.version + ': ' + c.summary + (names ? ' (' + names + ')' : '')));
+            if (isSafeLink(c.link)) {
+                var a = document.createElement('a');
+                a.href = c.link;
+                a.textContent = 'Details';
+                a.setAttribute('aria-label', 'Details on the version ' + c.version + ' change of ' + c.date);
+                li.appendChild(document.createTextNode(' '));
+                li.appendChild(a);
+            }
+            ulEl.appendChild(li);
+        });
+    }
+
+    function renderAttributionList(ulEl, lines, versionChanges) {
         if (!ulEl) return;
         ulEl.innerHTML = '';
         var sink = ulEl;  // bullets after a "... and N more." marker land in its <details>
@@ -72,6 +108,7 @@
             if (d.querySelector('.attr-more-list').children.length) return;
             d.parentNode.textContent = d.querySelector('summary').textContent;
         });
+        appendVersionChanges(ulEl, versionChanges);
     }
 
     function eventTouchesPlot(gd, e) {
@@ -314,6 +351,7 @@
     window.BrainScoreTrendHover = {
         applyLogo: applyLogo,
         renderAttributionList: renderAttributionList,
+        isSafeLink: isSafeLink,
         eventTouchesPlot: eventTouchesPlot,
         nearestIndexFromMouseX: nearestIndexFromMouseX,
         bindPlotlyHover: bindPlotlyHover,

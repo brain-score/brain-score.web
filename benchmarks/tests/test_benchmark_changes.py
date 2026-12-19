@@ -285,24 +285,29 @@ class TrendMarkerTests(SimpleTestCase):
         self.assertEqual(marker['y'], [0.32, 0.35])
         self.assertEqual(marker['customdata'], [[1], [3]])
         self.assertIn('Normalization corrected.', marker['text'][0])
-        self.assertIn('Benchmark version change (2026-01-15, version 4)', plot['trendMeta']['points'][1]['lines'][-1])
-        self.assertEqual(plot['trendMeta']['points'][0]['lines'], ['p'])
-        self.assertIn('Diamond markers', plot['trendMeta']['defaultLines'][-1])
-        self.assertEqual([c['date'] for c in plot['versionChanges']], ['2026-01-15', '2026-12-19'])
-        self.assertEqual([c['benchmarks'] for c in plot['versionChanges']],
-                         [['Example2015.IT-pls'], ['Example2026.V1-tau-ridgecv']])
+        points = plot['trendMeta']['points']
+        self.assertEqual(points[1]['versionChanges'], [
+            {'date': '2026-01-15', 'version': 4, 'summary': 'Normalization corrected.', 'link': '',
+             'benchmarks': ['Example2015.IT-pls']}])
+        self.assertEqual(points[3]['versionChanges'], [
+            {'date': '2026-12-19', 'version': 2, 'summary': 'The score is now divided by the noise ceiling.',
+             'link': '/blog/example/', 'benchmarks': ['Example2026.V1-tau-ridgecv']}])
+        # The month lines themselves stay as they were; other months get no changes.
+        self.assertEqual([p['lines'] for p in points], [['p']] * 4)
+        self.assertNotIn('versionChanges', points[0])
+        self.assertEqual(plot['trendMeta']['defaultLines'],
+                         ['Overall.', 'Diamond markers: benchmark version changes. '
+                                      'Hover or click a marker to see the reason.'])
+        self.assertNotIn('versionChanges', plot)
+
+    def test_unsafe_link_is_not_passed_to_the_panel(self):
+        change = dict(CHANGES[0], link='//example.invalid/a')
+        entry = model_trends._version_change_entry(change, ['Example2026.V1-tau-ridgecv'])
+        self.assertEqual(entry['link'], '')
 
     def test_overlay_without_changes_leaves_the_plot_alone(self):
         plot = self.plot()
         model_trends._apply_version_change_overlay(plot, self.dates, self.ys, {})
         self.assertEqual(len(plot['data']), 1)
-        self.assertNotIn('versionChanges', plot)
-
-    def test_list_under_the_chart(self):
-        html = render_to_string('benchmarks/_trend_version_changes.html', {'version_changes': [
-            {'date': '2026-01-15', 'version': 4, 'summary': 'Normalization corrected.', 'link': '/blog/example/',
-             'benchmarks': ['Example2015.*-pls']}]})
-        self.assertIn('Benchmark version changes in this period', html)
-        self.assertIn('<time datetime="2026-01-15">2026-01-15</time>, version 4:', html)
-        self.assertIn('href="/blog/example/"', html)
-        self.assertEqual(render_to_string('benchmarks/_trend_version_changes.html', {}).strip(), '')
+        self.assertEqual(plot['trendMeta']['defaultLines'], ['Overall.'])
+        self.assertTrue(all('versionChanges' not in p for p in plot['trendMeta']['points']))
