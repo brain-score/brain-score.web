@@ -179,8 +179,13 @@ function focusable(document) {
 
 /** Move focus as one press of Tab does. */
 function pressTab(document) {
+  // The next focusable element after the focused one in document order (it may itself be
+  // focusable only by script, such as tabindex="-1").
+  const all = [];
+  walk(document.body, el => all.push(el));
   const order = focusable(document);
-  const next = order[order.indexOf(document.activeElement) + 1] || null;
+  const from = all.indexOf(document.activeElement);
+  const next = order.find(el => all.indexOf(el) > from) || null;
   if (next) next.focus();
   return next;
 }

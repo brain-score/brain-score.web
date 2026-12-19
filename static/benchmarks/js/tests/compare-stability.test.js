@@ -298,42 +298,69 @@ test('version change markers add one escaped diamond trace and leave the plotted
     assert.equal(trace.text[0].includes('<b>'), false);
 });
 
-function noteDocument() {
-    function element(tag) {
-        return {
-            tagName: tag, childNodes: [], attributes: {}, hidden: true, _text: '',
-            get firstChild() { return this.childNodes[0] || null; },
-            removeChild(child) { this.childNodes.splice(this.childNodes.indexOf(child), 1); },
-            appendChild(child) { this.childNodes.push(child); return child; },
-            setAttribute(name, value) { this.attributes[name] = value; },
-            set textContent(value) { this.childNodes = []; this._text = String(value); },
-            get textContent() { return this._text + this.childNodes.map(c => c.nodeType === 3 ? c.data : c.textContent).join(''); }
-        };
-    }
-    return {createElement: element, createTextNode: data => ({nodeType: 3, data: String(data)})};
+function popupPage() {
+    const { createDocument } = require('./fake-dom.js');
+    const document = createDocument();
+    document.body.innerHTML =
+        '<div><button id="info" aria-expanded="false" aria-controls="popup" hidden>i</button>' +
+        '<button id="expand">Expand</button><div id="popup" role="dialog" tabindex="-1" hidden></div></div>';
+    const button = document.getElementById('info');
+    const popup = document.getElementById('popup');
+    stability.wireVersionPopup(document, button, popup);
+    return { document, button, popup };
 }
 
-test('the reason note shows the marker of the wayback date with text nodes and safe links', () => {
-    const document = noteDocument();
-    const note = document.createElement('p');
+test('the info popup lists the recorded changes with text nodes and safe links', () => {
+    const { document, button, popup } = popupPage();
     const markers = stability.versionChangeMarkers(versionPayload(), ['neural_vision_v0'], ['2025-03-31', '2026-06-30']);
+    stability.renderVersionPopup(document, button, popup, markers);
 
-    stability.renderVersionNote(document, note, markers, '2026-01-16');
-    assert.equal(note.hidden, false);
-    assert.equal(note.childNodes[0].textContent, 'Benchmark version change on 2026-01-16:');
-    const line = note.childNodes[2];
-    assert.equal(line.childNodes[0].nodeType, 3);
-    assert.equal(line.childNodes[0].data, 'MajajHong2015.IT-pls, version 4: Ceiling <b>corrected</b>.');
-    const link = line.childNodes[2];
-    assert.equal(link.tagName, 'a');
-    assert.equal(link.href, '/blog/noise_ceiling_corrections/');
-    assert.equal(link.textContent, 'Details');
-    assert.equal(link.attributes['aria-label'], 'Details on version 4 of MajajHong2015.IT-pls');
+    assert.equal(button.hidden, false);
+    assert.equal(popup.hidden, true);
+    const items = popup.querySelectorAll('li');
+    assert.equal(items.length, 2);
+    assert.equal(items[0].childNodes[0].nodeType, 3);
+    assert.equal(items[0].childNodes[0].data,
+        '2026-01-15, FreemanZiemba2013.V1-pls, version 3: Ceiling <b>corrected</b>.');
+    assert.equal(items[0].querySelector('a'), null);  // unsafe link: no anchor
+    const link = items[1].querySelector('a');
+    assert.equal(link.getAttribute('href'), '/blog/noise_ceiling_corrections/');
+    assert.equal(link.getAttribute('aria-label'), 'Details on version 4 of MajajHong2015.IT-pls');
+});
 
-    // Unsafe link: text only. Another date: empty and hidden again.
-    stability.renderVersionNote(document, note, markers, '2026-01-15');
-    assert.equal(note.childNodes[2].childNodes.length, 1);
-    stability.renderVersionNote(document, note, markers, '2026-06-30');
-    assert.equal(note.hidden, true);
-    assert.equal(note.childNodes.length, 0);
+test('the info popup opens with the keyboard, closes on Escape and returns focus', () => {
+    const { pressEnter, pressEscape, pressTab } = require('./fake-dom.js');
+    const { document, button, popup } = popupPage();
+    const markers = stability.versionChangeMarkers(versionPayload(), ['IT_v4'], ['2025-03-31', '2026-06-30']);
+    stability.renderVersionPopup(document, button, popup, markers);
+
+    button.focus();
+    pressEnter(document);
+    assert.equal(popup.hidden, false);
+    assert.equal(button.getAttribute('aria-expanded'), 'true');
+    assert.equal(document.activeElement, popup);
+    assert.equal(pressTab(document).textContent, 'Details');
+
+    let documentEscapes = 0;  // the expanded panel's own Escape handler must not also run
+    document.addEventListener('keydown', () => { documentEscapes += 1; });
+    pressEscape(document);
+    assert.equal(popup.hidden, true);
+    assert.equal(button.getAttribute('aria-expanded'), 'false');
+    assert.equal(document.activeElement, button);
+    assert.equal(documentEscapes, 0);
+
+    pressEnter(document);
+    assert.equal(popup.hidden, false);
+    button.focus();
+    pressEnter(document);  // the button toggles it closed again
+    assert.equal(popup.hidden, true);
+});
+
+test('no info button without a recorded change', () => {
+    const { document, button, popup } = popupPage();
+    button.hidden = false;
+    stability.renderVersionPopup(document, button, popup, []);
+    assert.equal(button.hidden, true);
+    assert.equal(popup.hidden, true);
+    assert.equal(popup.childNodes.length, 0);
 });

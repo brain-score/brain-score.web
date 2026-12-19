@@ -290,37 +290,63 @@
     }
 
     /**
-     * The reasons of a marker, shown under the chart while the wayback date is that marker's
-     * date (a click on the marker sets it). Text nodes and safe links only.
+     * The info button and popup of the panel: the recorded version changes of the markers
+     * (date, version, reason, benchmark, Details link). No marker: no button. Text nodes and
+     * safe links only.
      */
-    function renderVersionNote(document, element, markers, asOfDate) {
-        if (!element) return;
-        while (element.firstChild) element.removeChild(element.firstChild);
-        var marker = null;
-        (markers || []).forEach(function (item) { if (item.date === asOfDate) marker = item; });
-        element.hidden = !marker;
-        if (!marker) return;
+    function renderVersionPopup(document, button, popup, markers) {
+        if (!button || !popup) return;
+        while (popup.firstChild) popup.removeChild(popup.firstChild);
+        var has = !!(markers && markers.length);
+        button.hidden = !has;
+        if (!has) {
+            popup.hidden = true;
+            button.setAttribute('aria-expanded', 'false');
+            return;
+        }
         var head = document.createElement('strong');
-        head.textContent = marker.changes.length === 1
-            ? 'Benchmark version change on ' + marker.date + ':'
-            : 'Benchmark version changes on ' + marker.date + ':';
-        element.appendChild(head);
-        marker.changes.forEach(function (change) {
-            var line = document.createElement('span');
-            line.className = 'benchmark-stability-version-change';
-            line.appendChild(document.createTextNode(
-                change.benchmark + ', version ' + change.version + ': ' + change.summary));
-            if (change.link) {
-                var link = document.createElement('a');
-                link.href = change.link;
-                link.textContent = 'Details';
-                link.setAttribute('aria-label', 'Details on version ' + change.version + ' of ' + change.benchmark);
-                line.appendChild(document.createTextNode(' '));
-                line.appendChild(link);
-            }
-            element.appendChild(document.createTextNode(' '));
-            element.appendChild(line);
+        head.textContent = 'Benchmark version changes in this chart';
+        popup.appendChild(head);
+        var list = document.createElement('ul');
+        markers.forEach(function (marker) {
+            marker.changes.forEach(function (change) {
+                var item = document.createElement('li');
+                item.appendChild(document.createTextNode(
+                    marker.date + ', ' + change.benchmark + ', version ' + change.version + ': ' + change.summary));
+                if (change.link) {
+                    var link = document.createElement('a');
+                    link.href = change.link;
+                    link.textContent = 'Details';
+                    link.setAttribute('aria-label', 'Details on version ' + change.version + ' of ' + change.benchmark);
+                    item.appendChild(document.createTextNode(' '));
+                    item.appendChild(link);
+                }
+                list.appendChild(item);
+            });
         });
+        popup.appendChild(list);
+    }
+
+    /** Open and close the popup: the button toggles it, Escape closes it and focus returns to the button. */
+    function wireVersionPopup(document, button, popup) {
+        if (!button || !popup) return;
+        function setOpen(open) {
+            popup.hidden = !open;
+            button.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (open) popup.focus();
+        }
+        button.addEventListener('click', function (event) {
+            event.preventDefault();
+            setOpen(popup.hidden);
+        });
+        function onKeydown(event) {
+            if (event.key !== 'Escape' || popup.hidden) return;
+            event.stopPropagation();  // the expanded panel also closes on Escape
+            setOpen(false);
+            button.focus();
+        }
+        button.addEventListener('keydown', onKeydown);
+        popup.addEventListener('keydown', onKeydown);
     }
 
     function buildPlotlyStability(series, options) {
@@ -358,7 +384,7 @@
                 y: options.versionMarkers.map(function () { return 1; }),
                 text: options.versionMarkers.map(function (marker) {
                     return escapeHoverText(versionMarkerText(marker)).replace(/\n/g, '<br>') +
-                        '<br>Click to show the details under the chart.';
+                        '<br>The i button above the chart lists the reasons with links.';
                 }),
                 type: 'scatter',
                 mode: 'markers',
@@ -467,7 +493,9 @@
         var downloadCsv = document.getElementById('benchmark-stability-download-csv');
         var expandButton = document.getElementById('benchmark-stability-expand');
         var panel = document.getElementById('benchmark-correlation-stability-panel');
-        var versionNote = document.getElementById('benchmark-stability-version-note');
+        var versionButton = document.getElementById('benchmark-stability-version-button');
+        var versionPopup = document.getElementById('benchmark-stability-version-popup');
+        wireVersionPopup(document, versionButton, versionPopup);
         var browserRoot = document.defaultView || {};
         var plotly = browserRoot.Plotly;
         var latestSeries = [];
@@ -530,7 +558,7 @@
                     latestSelection.firstBenchmarkId, latestSelection.secondBenchmarkId
                 ], latestSeries.map(function (point) { return point.date; }))
             };
-            renderVersionNote(document, versionNote, latestOptions.versionMarkers, latestState.asOfDate);
+            renderVersionPopup(document, versionButton, versionPopup, latestOptions.versionMarkers);
             var plotted = latestSeries.filter(function (point) { return point.r !== null; });
             var hasCorrelation = plotted.length > 0;
             var largest = Math.max.apply(null, [0].concat(latestSeries.map(function (point) { return point.n; })));
@@ -697,8 +725,9 @@
         createStabilityPlot: createStabilityPlot,
         stabilitySnapshotDates: stabilitySnapshotDates,
         pairedCorrelation: pairedCorrelation,
-        renderVersionNote: renderVersionNote,
+        renderVersionPopup: renderVersionPopup,
         versionChangeMarkers: versionChangeMarkers,
+        wireVersionPopup: wireVersionPopup,
         stabilityToCsv: stabilityToCsv
     };
 }));
