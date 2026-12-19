@@ -56,7 +56,8 @@
             var li = document.createElement('li');
             li.className = 'attr-note attr-version-change';
             var names = (c.benchmarks || []).join(', ');
-            li.appendChild(document.createTextNode(
+            // On the compare page the model comes first, so its coloured dot marks the entry.
+            li.appendChild(document.createTextNode((c.model ? c.model + ': ' : '') +
                 c.date + ', version ' + c.version + ': ' + c.summary + (names ? ' (' + names + ')' : '')));
             if (isSafeLink(c.link)) {
                 var a = document.createElement('a');
@@ -239,7 +240,8 @@
         label.textContent = 'Version changes:';
         box.appendChild(label);
         months.forEach(function (idx) {
-            var month = String(points[idx].versionChanges[0].date).slice(0, 7);
+            var first = points[idx].versionChanges[0];
+            var month = String(first.month || first.date).slice(0, 7);
             var button = document.createElement('button');
             button.type = 'button';
             button.className = 'button is-small is-light trend-version-month';

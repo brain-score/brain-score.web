@@ -575,34 +575,72 @@ def _aggregate_leaves_by_month(edges_map):
     return first
 
 
-def _version_change_groups(dates, ys, edges_map, changes=None):
-    """Recorded benchmark version changes (``benchmark_changes.yaml``) in the plotted months.
+def _first_version_months(model_ids, edges_map, changes):
+    """``{(model_id, leaf, version): 'YYYY-MM'}``: the month of each model's first score
+    (minimum ``end_timestamp``) on a recorded new version of a plotted aggregate leaf that a
+    change names. One query over those models, leaves and versions only."""
+    from django.db.models import Min
+    from ..benchmark_changes import matches
+    leaves = sorted(leaf for leaf in _aggregate_leaves_by_month(edges_map)
+                    if any(matches(leaf, change) for change in changes))
+    versions = sorted({change['version'] for change in changes})
+    if not model_ids or not leaves or not versions:
+        return {}
+    rows = (Score.objects
+            .filter(model_id__in=model_ids, benchmark__benchmark_type_id__in=leaves,
+                    benchmark__version__in=versions, end_timestamp__isnull=False)
+            .values('model_id', 'benchmark__benchmark_type_id', 'benchmark__version')
+            .annotate(first=Min('end_timestamp')))
+    return {(row['model_id'], row['benchmark__benchmark_type_id'], row['benchmark__version']):
+            row['first'].strftime('%Y-%m') for row in rows}
 
-    Returns ``{point_index: [(change, matched_leaves), ...]}``. A change marks its month only
-    when one of its names matches a leaf that is in the plotted aggregate by that month (per
-    ``edges_map``); ``matched_leaves`` are those leaves only."""
-    from ..benchmark_changes import load_benchmark_changes, matches
-    changes = load_benchmark_changes() if changes is None else changes
+
+def _version_change_groups(dates, ys, edges_map, first_months, changes):
+    """Recorded benchmark version changes (``benchmark_changes.yaml``) of one model's line.
+
+    ``first_months`` maps ``(leaf, version)`` to the month of the model's first score on that
+    version. A change marks the month in which the model's score on the recorded version of a
+    matched leaf entered its history, when the leaf is in the plotted aggregate by that month
+    (per ``edges_map``) and the line has a value there; a model without such a score gets no
+    mark. Returns ``{point_index: [(change, matched_leaves, month), ...]}``."""
+    from ..benchmark_changes import matches
     leaf_since = _aggregate_leaves_by_month(edges_map)
     month_index = {}
     for i, d in enumerate(dates):
         month_index.setdefault(str(d)[:7], i)
     groups = {}
     for change in sorted(changes, key=lambda c: c['date']):
-        month = change['date'].strftime('%Y-%m')
-        idx = month_index.get(month)
-        if idx is None or ys[idx] is None:
-            continue
-        matched = sorted(leaf for leaf, since in leaf_since.items() if since <= month and matches(leaf, change))
-        if not matched:
-            continue
-        groups.setdefault(idx, []).append((change, matched))
+        by_month = {}
+        for leaf, since in leaf_since.items():
+            month = first_months.get((leaf, change['version']))
+            if month and since <= month and matches(leaf, change):
+                by_month.setdefault(month, []).append(leaf)
+        for month, leaves in sorted(by_month.items()):
+            idx = month_index.get(month)
+            if idx is None or ys[idx] is None:
+                continue
+            groups.setdefault(idx, []).append((change, sorted(leaves), month))
     return groups
 
 
-def _change_line(change):
+def _model_change_groups(model_ids, dates, series, edges_map):
+    """``[groups]`` in the order of ``model_ids``/``series`` (see ``_version_change_groups``)."""
+    from ..benchmark_changes import load_benchmark_changes
+    changes = load_benchmark_changes()
+    if not changes:
+        return [{} for _ in model_ids]
+    first = _first_version_months(model_ids, edges_map, changes)
+    return [_version_change_groups(
+                dates, ys, edges_map,
+                {(leaf, version): month for (mid, leaf, version), month in first.items() if mid == model_id},
+                changes)
+            for model_id, ys in zip(model_ids, series)]
+
+
+def _change_line(change, model_name=None):
     """Plotly hover text of one change; the summary is escaped, as Plotly renders markup."""
-    return (f"Benchmark version change ({change['date'].isoformat()}, version {change['version']}): "
+    prefix = f"{html.escape(model_name, quote=False)}: " if model_name else ''
+    return (f"{prefix}Benchmark version change ({change['date'].isoformat()}, version {change['version']}): "
             f"{html.escape(change['summary'], quote=False)}")
 
 
@@ -610,35 +648,47 @@ VERSION_CHANGE_SUMMARY_LINE = ('Diamond markers: benchmark version changes. '
                                'Hover or click a marker to see the reason.')
 
 
-def _version_change_entry(change, matched):
-    """Panel entry of one recorded change; the link only when it is a safe link."""
+def _version_change_entry(change, matched, month, model_name=None):
+    """Panel entry of one recorded change; the link only when it is a safe link. ``month`` is
+    the month of the model's first score on the new version; ``model`` names the model on the
+    compare page."""
     from ..benchmark_changes import is_safe_link
-    return {'date': change['date'].isoformat(), 'version': change['version'], 'summary': change['summary'],
-            'link': change['link'] if is_safe_link(change['link']) else '', 'benchmarks': list(matched)}
+    entry = {'date': change['date'].isoformat(), 'version': change['version'], 'summary': change['summary'],
+             'link': change['link'] if is_safe_link(change['link']) else '', 'benchmarks': list(matched),
+             'month': month}
+    if model_name:
+        entry['model'] = model_name
+    return entry
 
 
-def _apply_version_change_overlay(plot_json, dates, ys, groups):
-    """Add a marker at each month with recorded version changes, with the summary on hover.
-    The month's point in ``trendMeta`` gets ``versionChanges`` (date, version, reason, matched
-    benchmarks, link) for the panel that explains the line, and ``versionChangeHint`` the line
-    about the markers for the summary state. Existing values do not change."""
-    if not groups:
+def _apply_version_change_overlay(plot_json, dates, lines):
+    """Add, for each line ``(ys, groups, model_name)``, a diamond at each month with recorded
+    version changes of that model, with the summary on hover. The month's point in
+    ``trendMeta`` gets ``versionChanges`` (date, version, reason, matched benchmarks, link,
+    month, and the model on the compare page) for the panel that explains the line, and
+    ``versionChangeHint`` the line about the markers for the summary state. Existing values
+    do not change."""
+    lines = [line for line in lines if line[1]]
+    if not lines:
         return plot_json
-    indices = sorted(groups)
-    plot_json['data'].append({
-        'x': [dates[i] for i in indices], 'y': [ys[i] for i in indices],
-        'type': 'scatter', 'mode': 'markers', 'name': 'benchmark version change',
-        'customdata': [[i] for i in indices],
-        'text': ['<br>'.join(_change_line(c) for c, _ in groups[i]) for i in indices],
-        'marker': {'symbol': 'diamond', 'size': 11, 'color': '#ffffff',
-                   'line': {'color': '#363636', 'width': 1.5}},
-        'hovertemplate': '%{text}<extra></extra>',
-        'showlegend': False,
-    })
     meta = plot_json.get('trendMeta') or {}
-    for i in indices:
-        if i < len(meta.get('points', [])):
-            meta['points'][i]['versionChanges'] = [_version_change_entry(c, m) for c, m in groups[i]]
+    points = meta.get('points', [])
+    for ys, groups, model_name in lines:
+        indices = sorted(groups)
+        plot_json['data'].append({
+            'x': [dates[i] for i in indices], 'y': [ys[i] for i in indices],
+            'type': 'scatter', 'mode': 'markers', 'name': 'benchmark version change',
+            'customdata': [[i] for i in indices],
+            'text': ['<br>'.join(_change_line(c, model_name) for c, _, _ in groups[i]) for i in indices],
+            'marker': {'symbol': 'diamond', 'size': 11, 'color': '#ffffff',
+                       'line': {'color': '#363636', 'width': 1.5}},
+            'hovertemplate': '%{text}<extra></extra>',
+            'showlegend': False,
+        })
+        for i in indices:
+            if i < len(points):
+                points[i].setdefault('versionChanges', []).extend(
+                    _version_change_entry(c, m, month, model_name) for c, m, month in groups[i])
     if 'defaultLines' in meta:
         meta['versionChangeHint'] = VERSION_CHANGE_SUMMARY_LINE
     return plot_json
@@ -761,8 +811,8 @@ def load_and_build_score_trend(model_id, domain):
                 'scored_new_deltas': _load_focal_scored_new_leaves(model_id, domain, edges),
             },
         )
-        return _apply_version_change_overlay(
-            plot_json, dates, scores, _version_change_groups(dates, scores, edges))
+        groups, = _model_change_groups([model_id], dates, [scores], edges)
+        return _apply_version_change_overlay(plot_json, dates, [(scores, groups, None)])
     except Exception:
         _logger.exception('score trend build failed for model %s domain %s', model_id, domain)
         return None
@@ -856,8 +906,8 @@ def load_and_build_rank_trend(model_id, domain, focal_is_public=True):
                 'scored_new_deltas': _load_focal_scored_new_leaves(model_id, domain, edges),
             },
         )
-        return _apply_version_change_overlay(
-            plot_json, dates, ranks_out, _version_change_groups(dates, ranks_out, edges))
+        groups, = _model_change_groups([model_id], dates, [ranks_out], edges)
+        return _apply_version_change_overlay(plot_json, dates, [(ranks_out, groups, None)])
     except Exception:
         _logger.exception('rank trend build failed for model %s domain %s', model_id, domain)
         return None
@@ -1329,10 +1379,10 @@ def load_and_build_comparison_trend(mid_a, mid_b, domain):
                 scored_new_a=scored_new_a, scored_new_b=scored_new_b,
                 scored_values_a=scored_values_a, scored_values_b=scored_values_b,
             )
-            # Diamonds sit on the first model's line, or the second's where the first has no value.
-            marker_ys = [a if a is not None else b for a, b in zip(series_a, series_b)]
+            # Each model's line gets its own diamonds, at the months of its first new-version scores.
+            groups_a, groups_b = _model_change_groups([mid_a, mid_b], dates, [series_a, series_b], edges)
             out[kind] = _apply_version_change_overlay(
-                plot_json, dates, marker_ys, _version_change_groups(dates, marker_ys, edges))
+                plot_json, dates, [(series_a, groups_a, name_a), (series_b, groups_b, name_b)])
         return out
     except Exception:
         _logger.exception('comparison trend build failed for models %s vs %s', mid_a, mid_b)

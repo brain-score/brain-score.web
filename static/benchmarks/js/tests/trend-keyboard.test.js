@@ -168,3 +168,27 @@ for (const kind of ['score', 'rank']) {
     assert.deepEqual(texts(document.getElementById(`model-${kind}-attribution-list`)), ['Overall summary.']);
   });
 }
+
+test('compare trend: per-model entries name the model and buttons use the model month', async () => {
+  const document = createDocument();
+  comparePage(document);
+  const spec = trendSpec(false, 'score');
+  spec.trendMeta.versionChangeHint = 'Diamond markers: benchmark version changes.';
+  // The same change entered model B's history in January and model A's in February.
+  spec.trendMeta.points[1].versionChanges = [Object.assign({}, CHANGE, { month: '2026-01', model: 'model-b' })];
+  spec.trendMeta.points[2].versionChanges = [Object.assign({}, CHANGE, { month: '2026-02', model: 'model-a' })];
+  run(document, ['../compare-trend.js'], {
+    fetch: () => Promise.resolve({ ok: true, json: () => Promise.resolve({ score: spec, rank: null }) }),
+  });
+  await tick();
+
+  const aside = document.querySelector('#aside-score');
+  const buttons = aside.querySelectorAll('.trend-version-month');
+  assert.deepEqual(buttons.map(b => b.textContent), ['2026-01', '2026-02']);
+  buttons[1].focus();
+  pressEnter(document);
+  const item = aside.querySelector('.attr-version-change');
+  assert.equal(item.childNodes[0].data,
+    'model-a: 2026-01-15, version 4: Normalization <b>corrected</b>. (MajajHong2015.IT-pls)');
+  assert.equal(pressTab(document).textContent, 'Details');
+});
