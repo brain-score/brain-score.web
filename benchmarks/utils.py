@@ -18,6 +18,8 @@ import gzip
 import os
 import yaml
 
+from benchmarks.context_accounts import reduce_context_accounts
+
 logger = logging.getLogger(__name__)
 
 NEWS_FILE = os.path.join(settings.BASE_DIR, 'news.yaml')
@@ -293,6 +295,13 @@ def estimate_size(obj: Any) -> int:
         return 0
 
 # Cache utility functions and decorators
+# Part of every context cache key. Change it when the cached content changes shape, so that
+# entries written by older code are never read; they expire after their timeout.
+# "accounts1": user, owner and submitter of the model rows hold only id, display_name and
+# email (migration 0037 and benchmarks.context_accounts).
+CONTEXT_KEY_VERSION = "accounts1"
+
+
 def cache_get_context(timeout=24 * 60 * 60, key_prefix: Optional[str] = None, use_compression: bool = False) -> Callable:
     """
     Decorator that caches get_context-like functions in Redis under a versioned key prefix.
@@ -373,9 +382,9 @@ def cache_get_context(timeout=24 * 60 * 60, key_prefix: Optional[str] = None, us
             
             # Include key_prefix in visible cache key structure if provided
             if key_prefix:
-                cache_key = f"{domain}:{key_prefix}:v{cache_version}:{fingerprint}"
+                cache_key = f"{domain}:{key_prefix}:{CONTEXT_KEY_VERSION}:v{cache_version}:{fingerprint}"
             else:
-                cache_key = f"{domain}:v{cache_version}:{fingerprint}"
+                cache_key = f"{domain}:{CONTEXT_KEY_VERSION}:v{cache_version}:{fingerprint}"
             
             # Add compression suffix to cache key if using compression
             if use_compression:
@@ -409,8 +418,9 @@ def cache_get_context(timeout=24 * 60 * 60, key_prefix: Optional[str] = None, us
             logger.debug(f"Context execution took {func_end - func_start:.3f}s")
             
             
-            # Store result in cache
+            # Store result in cache, with the account JSON of the model rows reduced first
             try:
+                reduce_context_accounts(result)
                 if use_compression:
                     # Compress the data before storing
                     compress_start = time.time()
