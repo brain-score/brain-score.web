@@ -300,6 +300,17 @@ class TrendMarkerTests(SimpleTestCase):
                                       'Hover or click a marker to see the reason.'])
         self.assertNotIn('versionChanges', plot)
 
+    def test_marker_hover_text_escapes_markup(self):
+        plot = self.plot()
+        change = dict(CHANGES[1], summary='Score <b>fixed</b> & <a href="x">checked</a>.')
+        groups = model_trends._version_change_groups(self.dates, self.ys, self.edges, [change])
+        model_trends._apply_version_change_overlay(plot, self.dates, self.ys, groups)
+        text = plot['data'][-1]['text'][0]
+        self.assertIn('Score &lt;b&gt;fixed&lt;/b&gt; &amp; &lt;a href="x"&gt;checked&lt;/a&gt;.', text)
+        self.assertNotIn('<b>', text)
+        # The panel entry keeps the plain text: the browser puts it in a text node.
+        self.assertEqual(plot['trendMeta']['points'][1]['versionChanges'][0]['summary'], change['summary'])
+
     def test_unsafe_link_is_not_passed_to_the_panel(self):
         change = dict(CHANGES[0], link='//example.invalid/a')
         entry = model_trends._version_change_entry(change, ['Example2026.V1-tau-ridgecv'])

@@ -1,4 +1,5 @@
 """Historical score / rank trend analysis for the model card and compare pages."""
+import html
 import logging
 import threading
 import time
@@ -600,8 +601,9 @@ def _version_change_groups(dates, ys, edges_map, changes=None):
 
 
 def _change_line(change):
+    """Plotly hover text of one change; the summary is escaped, as Plotly renders markup."""
     return (f"Benchmark version change ({change['date'].isoformat()}, version {change['version']}): "
-            f"{change['summary']}")
+            f"{html.escape(change['summary'], quote=False)}")
 
 
 VERSION_CHANGE_SUMMARY_LINE = ('Diamond markers: benchmark version changes. '
