@@ -100,7 +100,6 @@
       return;
     }
     const details = doc.createElement('details');
-    details.className = 'wayback-version-notice__details';
     const head = doc.createElement('summary');
     head.textContent = noticeText(summary);
     details.appendChild(head);

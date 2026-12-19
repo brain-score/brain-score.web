@@ -207,9 +207,6 @@ class LookupTests(SimpleTestCase):
         ])
         self.assertEqual(bc.changes_for_client(['Unrelated.IT-pls_v1'], CHANGES), [])
 
-    def test_changes_in_range(self):
-        self.assertEqual(bc.changes_in_range(date(2026, 1, 1), date(2026, 6, 30), CHANGES), [CHANGES[1]])
-
     def test_tooltip(self):
         self.assertEqual(bc.change_tooltip(CHANGES[0]),
                          'Version 2 (2026-12-19): The score is now divided by the noise ceiling.')

@@ -189,12 +189,6 @@ def changes_for_client(identifiers, changes=None):
     return out
 
 
-def changes_in_range(start, end, changes=None):
-    """Changes whose date lies in ``[start, end]`` (``datetime.date``), oldest first."""
-    found = [c for c in (load_benchmark_changes() if changes is None else changes) if start <= c['date'] <= end]
-    return sorted(found, key=lambda c: c['date'])
-
-
 # Template filters, registered on the built-in library like the filters of ``views/model.py``.
 from django.template.defaulttags import register  # noqa: E402
 
