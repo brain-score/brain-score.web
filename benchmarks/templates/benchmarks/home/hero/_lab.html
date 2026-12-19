@@ -1,9 +1,9 @@
 {% comment %}Direction lab: one stimulus goes to a model (network, blue) and to a brain (head art, green). The model
 predicts the activity of the brain; prediction and recording are compared on the dot map of the cortex.
-site_hero selects how: "a" lays the predicted map over the recorded map inside a ring, "b" sweeps the prediction
-over the cortex as a front. Geometry only; colour, activity levels and motion are in designs/_lab.sass. A cell
-(hero-cell--<letter>) is a group of cortex dots with similar activity; cells are in the order in which the front reaches them.{% endcomment %}
-<div class="landing-hero__graphic landing-hero__graphic--lab landing-hero__graphic--lab-{{ site_hero }}" aria-hidden="true">
+The predicted map (blue) starts beside the network, slides onto the recorded map (green) on the head, the dots
+that agree glow, and the ring fills to the agreement. Geometry only; colour, activity levels and motion are in
+designs/_lab_hero.sass. A cell (hero-cell--<letter>) is a group of cortex dots with similar activity.{% endcomment %}
+<div class="landing-hero__graphic landing-hero__graphic--lab" aria-hidden="true">
     <svg viewBox="0 0 670 400" focusable="false">
         <defs>
             <linearGradient id="hero-lab-signal" gradientUnits="userSpaceOnUse" x1="152" y1="0" x2="628" y2="0">
@@ -56,7 +56,14 @@ over the cortex as a front. Geometry only; colour, activity levels and motion ar
         <circle class="hero-node hero-node--model" cx="152" cy="180" r="6.5"/>
         <circle class="hero-node hero-node--model" cx="152" cy="225" r="6.5"/>
         <circle class="hero-node hero-node--model" cx="152" cy="270" r="6.5"/>
-        {% if site_hero == "b" %}{% include "benchmarks/home/hero/_lab_b.html" %}{% else %}{% include "benchmarks/home/hero/_lab_a.html" %}{% endif %}
+        <path class="hero-wire" d="M152 180L184 244M152 225L182 250M152 270L184 256"/>
+        <circle class="hero-lens" cx="510" cy="122" r="118"/>
+        <g class="hero-map hero-map--model">{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
+        <g class="hero-map hero-map--brain">{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
+        <g class="hero-map hero-map--match">{% for cell in "abcdefghijklmnopqr" %}<use class="hero-cell hero-cell--{{ cell }}" href="#hero-cell-{{ cell }}"/>{% endfor %}</g>
+        <circle class="hero-ring" cx="510" cy="122" r="118"/>
+        <circle class="hero-ring hero-ring--level" pathLength="100" cx="510" cy="122" r="118" transform="rotate(-90 510 122)"/>
+        <text class="hero-label hero-label--model" x="232" y="304" text-anchor="middle">predicted</text>
         <text class="hero-label" x="236" y="34" text-anchor="middle">stimulus</text>
         <text class="hero-label hero-label--brain" x="386" y="18" text-anchor="end">recorded</text>
     </svg>
