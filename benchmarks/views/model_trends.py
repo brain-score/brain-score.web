@@ -596,15 +596,15 @@ def _first_version_months(model_ids, edges_map, changes):
             row['first'].strftime('%Y-%m') for row in rows}
 
 
-def _version_change_groups(dates, ys, edges_map, first_months, changes):
+def _version_change_groups(dates, ys, edges_map, markers, model_id):
     """Recorded benchmark version changes (``benchmark_changes.yaml``) of one model's line.
 
-    ``first_months`` maps ``(leaf, version)`` to the month of the model's first score on that
-    version. A change marks the month in which the model's score on the recorded version of a
+    ``markers`` is ``(changes, first_months)`` from ``_version_markers``. A change marks the month in which the model's score on the recorded version of a
     matched leaf entered its history, when the leaf is in the plotted aggregate by that month
     (per ``edges_map``) and the line has a value there; a model without such a score gets no
     mark. Returns ``{point_index: [(change, matched_leaves, month), ...]}``."""
     from ..benchmark_changes import matches
+    changes, first_months = markers
     leaf_since = _aggregate_leaves_by_month(edges_map)
     month_index = {}
     for i, d in enumerate(dates):
@@ -613,7 +613,7 @@ def _version_change_groups(dates, ys, edges_map, first_months, changes):
     for change in sorted(changes, key=lambda c: c['date']):
         by_month = {}
         for leaf, since in leaf_since.items():
-            month = first_months.get((leaf, change['version']))
+            month = first_months.get((model_id, leaf, change['version']))
             if month and since <= month and matches(leaf, change):
                 by_month.setdefault(month, []).append(leaf)
         for month, leaves in sorted(by_month.items()):
@@ -624,18 +624,17 @@ def _version_change_groups(dates, ys, edges_map, first_months, changes):
     return groups
 
 
-def _model_change_groups(model_ids, dates, series, edges_map):
-    """``[groups]`` in the order of ``model_ids``/``series`` (see ``_version_change_groups``)."""
+def _version_markers(model_ids, edges_map, memo=None):
+    """``(changes, first_months)`` for these models. ``memo``, a dict made for one request,
+    lets the score and rank plots share the one query."""
+    if memo is not None and 'markers' in memo:
+        return memo['markers']
     from ..benchmark_changes import load_benchmark_changes
     changes = load_benchmark_changes()
-    if not changes:
-        return [{} for _ in model_ids]
-    first = _first_version_months(model_ids, edges_map, changes)
-    return [_version_change_groups(
-                dates, ys, edges_map,
-                {(leaf, version): month for (mid, leaf, version), month in first.items() if mid == model_id},
-                changes)
-            for model_id, ys in zip(model_ids, series)]
+    markers = (changes, _first_version_months(model_ids, edges_map, changes) if changes else {})
+    if memo is not None:
+        memo['markers'] = markers
+    return markers
 
 
 def _change_line(change, model_name=None):
@@ -748,7 +747,7 @@ def wide_scores_and_rank_df(df, month_cols):
     return wide_scores, rank_df
 
 
-def load_and_build_score_trend(model_id, domain):
+def load_and_build_score_trend(model_id, domain, version_markers=None):
     """Score-over-time trend; vision domain only for now."""
     if domain != 'vision':
         return None
@@ -812,14 +811,15 @@ def load_and_build_score_trend(model_id, domain):
                 'scored_new_deltas': _load_focal_scored_new_leaves(model_id, domain, edges),
             },
         )
-        groups, = _model_change_groups([model_id], dates, [scores], edges)
+        groups = _version_change_groups(dates, scores, edges,
+                                        _version_markers([model_id], edges, version_markers), model_id)
         return _apply_version_change_overlay(plot_json, dates, [(scores, groups, None)])
     except Exception:
         _logger.exception('score trend build failed for model %s domain %s', model_id, domain)
         return None
 
 
-def load_and_build_rank_trend(model_id, domain, focal_is_public=True):
+def load_and_build_rank_trend(model_id, domain, focal_is_public=True, version_markers=None):
     """Rank-over-time trend; vision domain only for now.
 
     Private focal models are spliced into the public-only frame so they get a
@@ -907,7 +907,8 @@ def load_and_build_rank_trend(model_id, domain, focal_is_public=True):
                 'scored_new_deltas': _load_focal_scored_new_leaves(model_id, domain, edges),
             },
         )
-        groups, = _model_change_groups([model_id], dates, [ranks_out], edges)
+        groups = _version_change_groups(dates, ranks_out, edges,
+                                        _version_markers([model_id], edges, version_markers), model_id)
         return _apply_version_change_overlay(plot_json, dates, [(ranks_out, groups, None)])
     except Exception:
         _logger.exception('rank trend build failed for model %s domain %s', model_id, domain)
@@ -1351,6 +1352,7 @@ def load_and_build_comparison_trend(mid_a, mid_b, domain):
         coverage_a = _load_focal_coverage_deltas(mid_a, domain)
         coverage_b = _load_focal_coverage_deltas(mid_b, domain)
         edges = _load_month_benchmark_edges(domain)
+        version_markers = {}  # one first-score query for both plots of this request
         new_leaf_counts = _edges_counts_by_curr_month(edges)
         new_model_counts = _load_new_models_by_month(domain)
         rank_df = _load_comparison_rank_df(mid_a, mid_b, domain)
@@ -1381,9 +1383,10 @@ def load_and_build_comparison_trend(mid_a, mid_b, domain):
                 scored_values_a=scored_values_a, scored_values_b=scored_values_b,
             )
             # Each model's line gets its own diamonds, at the months of its first new-version scores.
-            groups_a, groups_b = _model_change_groups([mid_a, mid_b], dates, [series_a, series_b], edges)
-            out[kind] = _apply_version_change_overlay(
-                plot_json, dates, [(series_a, groups_a, name_a), (series_b, groups_b, name_b)])
+            markers = _version_markers([mid_a, mid_b], edges, version_markers)
+            out[kind] = _apply_version_change_overlay(plot_json, dates, [
+                (series_a, _version_change_groups(dates, series_a, edges, markers, mid_a), name_a),
+                (series_b, _version_change_groups(dates, series_b, edges, markers, mid_b), name_b)])
         return out
     except Exception:
         _logger.exception('comparison trend build failed for models %s vs %s', mid_a, mid_b)

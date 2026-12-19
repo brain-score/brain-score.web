@@ -523,9 +523,11 @@ def view(request, id: int, domain: str):
                 'meta': meta if meta else None,
             }
         # Score / rank trend plots (trendMeta for sidebar lives inside plot JSON)
-        score_trend_plot_json = load_and_build_score_trend(model.model_id, domain)
+        version_markers = {}  # one first-score query for both plots of this request
+        score_trend_plot_json = load_and_build_score_trend(model.model_id, domain, version_markers)
         rank_trend_plot_json = load_and_build_rank_trend(
             model.model_id, domain, focal_is_public=bool(getattr(model_obj, 'public', False)),
+            version_markers=version_markers,
         )
         _score_tm = (score_trend_plot_json or {}).get('trendMeta') or {}
         _rank_tm = (rank_trend_plot_json or {}).get('trendMeta') or {}

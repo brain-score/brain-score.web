@@ -256,8 +256,9 @@ class TrendMarkerTests(SimpleTestCase):
         return plot
 
     def groups(self, edges=None, first=FIRST, changes=CHANGES, dates=None, ys=None):
+        first = {(1,) + key: month for key, month in first.items()}  # as model 1
         return model_trends._version_change_groups(
-            dates or self.dates, ys or self.ys, self.edges if edges is None else edges, first, changes)
+            dates or self.dates, ys or self.ys, self.edges if edges is None else edges, (changes, first), 1)
 
     def overlay(self, plot, groups):
         return model_trends._apply_version_change_overlay(plot, self.dates, [(self.ys, groups, None)])
@@ -420,16 +421,23 @@ class ComparisonTrendMarkerTests(TestCase):
                 mock.patch('benchmarks.benchmark_changes.load_benchmark_changes', return_value=changes):
             return model_trends.load_and_build_comparison_trend(mid_a, mid_b, 'vision')
 
-    def test_first_version_months_in_one_query(self):
+    def test_first_version_months_in_one_query_per_request(self):
         ids = [m.id for m in self.models.values()]
-        with self.assertNumQueries(1):
-            first = model_trends._first_version_months(ids, self.edges, CHANGES)
+        memo = {}
+        with self.assertNumQueries(1), \
+                mock.patch('benchmarks.benchmark_changes.load_benchmark_changes', return_value=CHANGES):
+            _, first = model_trends._version_markers(ids, self.edges, memo)
+            self.assertIs(model_trends._version_markers(ids, self.edges, memo)[1], first)  # rank plot
         a, b = self.models['model-a'].id, self.models['model-b'].id
         self.assertEqual(first, {(a, 'Example2015.IT-pls', 4): '2026-02', (a, 'Example2026.V1-tau-ridgecv', 2): '2026-12',
                                  (b, 'Example2015.IT-pls', 4): '2026-01'})
 
     def test_each_model_gets_its_own_markers_and_panel_entries(self):
-        marked, plain = self.build(CHANGES), self.build([])
+        with mock.patch.object(model_trends, '_first_version_months',
+                               wraps=model_trends._first_version_months) as query:
+            marked = self.build(CHANGES)
+        self.assertEqual(query.call_count, 1)  # shared by the score and rank plots
+        plain = self.build([])
         for kind in ('score', 'rank'):
             plot, base = marked[kind], plain[kind]
             self.assertEqual(plot['data'][:-2], base['data'])
