@@ -337,6 +337,46 @@ class DesignDirectionTests(SimpleTestCase):
         # the predicted map, the recorded map and the dots that agree show the same cells
         self.assertEqual(re.findall(r'{% for cell in "(\w+)" %}', graphic), ["".join(dots)] * 3)
 
+    def test_the_lab_brain_is_one_outline_inside_the_head_art(self, _):
+        """The head art and the graphic share one box (viewBox 670 x 400): the image fills the
+        height of the box at its right edge. The brain outline must lie inside that image, and
+        each brain part (surface, glow, predicted brain, agreement line) must draw that outline."""
+        import struct
+        graphic = (TEMPLATES / "hero" / "_lab.html").read_text()
+        box_width, box_height = map(int, re.search(r'<svg viewBox="0 0 (\d+) (\d+)"', graphic).groups())
+        lab = (CSS / "designs" / "_lab.sass").read_text()
+        box = lab[lab.index("  .landing-hero__art, .landing-hero__graphic\n"):lab.index("  .landing-hero__graphic svg\n")]
+        self.assertIn(f"aspect-ratio: {box_width} / {box_height}", box)
+        art = box[box.index("    img\n"):]
+        for rule in ("top: 0", "right: 0", "height: 100%"):
+            self.assertIn(rule, art)
+        with open(CSS.parent / "img" / "head_art_1.png", "rb") as image:
+            width, height = struct.unpack(">II", image.read(24)[16:24])
+        left = box_width - box_height * width / height            # the image in the box
+        outline = re.search(r'<path id="hero-brain" pathLength="100" d="(M[^"]+Z)"/>', graphic).group(1)
+        self.assertNotRegex(outline, r"[a-zA-BD-LN-Y]")              # M, C and Z: absolute points only
+        numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", outline)]
+        xs, ys = numbers[0::2], numbers[1::2]
+        self.assertGreater(min(xs), left + 0.05 * (box_width - left))    # behind the forehead
+        self.assertLess(max(xs), box_width - 8)
+        self.assertGreater(min(ys), 8)
+        self.assertLess(max(ys), 0.72 * box_height)                      # above jaw and neck
+        self.assertGreater(max(xs) - min(xs), 0.7 * (box_width - left))  # fills the skull
+        dots = [float(n) for d in re.findall(r'<path id="hero-cell-\w" d="([^"]+)"/>', graphic)
+                for n in re.findall(r"M(-?[\d.]+) (-?[\d.]+)h", d) for n in n]
+        self.assertTrue(all(min(xs) < x < max(xs) for x in dots[0::2]))
+        self.assertTrue(all(min(ys) < y < max(ys) for y in dots[1::2]))
+        for part in ("hero-glow", "hero-lens", "hero-outline", "hero-ring", "hero-ring hero-ring--level"):
+            with self.subTest(part=part):
+                self.assertEqual(graphic.count(f'<use class="{part}" href="#hero-brain"/>'), 1)
+        self.assertNotIn("<circle class=\"hero-lens\"", graphic)
+        # under reduced motion the agreement line rests at the agreement: its rule must be as
+        # strong as the rule of the moving line
+        hero = (CSS / "designs" / "_lab_hero.sass").read_text()
+        still = hero[hero.index("@media (prefers-reduced-motion: reduce)"):hero.index("@keyframes")]
+        self.assertIn("    .hero-ring.hero-ring--level\n      stroke-dashoffset: calc(101px - 101px * var(--a0))", still)
+        self.assertIn("&.hero-ring--level", hero[:hero.index("@media (prefers-reduced-motion: reduce)")])
+
     def test_the_pause_rule_is_the_last_animation_rule_of_lab(self, _):
         lab = (CSS / "designs" / "_lab.sass").read_text()
         rules = lab.split("@media (prefers-reduced-motion: reduce)")[0]
