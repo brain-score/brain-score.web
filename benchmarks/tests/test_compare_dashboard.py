@@ -1,3 +1,4 @@
+import datetime
 import json
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -79,6 +80,37 @@ class TestCompareDashboardPayload(SimpleTestCase):
             [version["value"] for version in result["models"][0]["scores"]["Example.V1-pls"]],
             [0.6, ".700"],
         )
+
+    def _versioned_payload(self, changes):
+        benchmarks = [self._benchmark("Example.V1-pls", version=2)]
+        models = [self._model(7, "example", [{
+            "benchmark_type_id": "Example.V1-pls",
+            "versioned_benchmark_identifier": "Example.V1-pls_v2",
+            "score_ceiled": 0.7,
+            "version_valid_from": "2024-01-01T00:00:00Z",
+            "historical_versions": {"1": {"version": 1, "value": 0.6}},
+        }])]
+        with patch("benchmarks.views.compare_models.load_benchmark_changes", return_value=changes):
+            return _build_compare_dashboard_payload(benchmarks, models, "vision", {})
+
+    def test_recorded_change_is_attached_to_its_version_only_with_a_safe_link(self):
+        baseline = self._versioned_payload([])
+        for link, shown in (("/blog/example/", "/blog/example/"), ("//example.invalid/x", "")):
+            with self.subTest(link):
+                payload = self._versioned_payload([
+                    {"date": datetime.date(2024, 1, 2), "version": 2, "summary": "Ceiling corrected.",
+                     "link": link, "benchmarks": ["Example.*-pls"]},
+                    {"date": datetime.date(2024, 1, 2), "version": 3, "summary": "Not this version.",
+                     "link": "/blog/other/", "benchmarks": ["Example.V1-pls"]},
+                ])
+                versions = payload["benchmarks"][0]["versions"]
+                self.assertNotIn("change", versions[0])
+                self.assertEqual(versions[1]["change"],
+                                 {"date": "2024-01-02", "summary": "Ceiling corrected.", "link": shown})
+                # Without the change keys the payload equals the one without a record.
+                for version in versions:
+                    version.pop("change", None)
+                self.assertEqual(payload, baseline)
 
     def test_architecture_attaches_to_exact_checkpoint_only(self):
         self.compare_metadata.return_value = {

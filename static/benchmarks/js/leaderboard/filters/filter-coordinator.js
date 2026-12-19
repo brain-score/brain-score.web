@@ -118,6 +118,8 @@ function applyCombinedFilters(skipColumnToggle = false, skipAutoSort = false) {
 
   // Apply wayback timestamp filtering first
   let timestampFilteredData = filteredData;
+  // Past date for the version-change notice (null when no past date is selected)
+  let versionNoticeWaybackMs = null;
   // Cache benchmarks hidden by wayback filtering (all X values set by wayback, not originally X)
   window.waybackHiddenBenchmarks = new Set();
   
@@ -131,6 +133,7 @@ function applyCombinedFilters(skipColumnToggle = false, skipAutoSort = false) {
     const fullRangeMin = ranges?.min_unix;
     const fullRangeMax = ranges?.max_unix;
     const isWaybackActive = minTimestamp && maxTimestamp && !(minTimestamp <= fullRangeMin && maxTimestamp >= fullRangeMax);
+    if (isWaybackActive) versionNoticeWaybackMs = maxTimestamp * 1000;
     
     if (isWaybackActive && timestampFilteredData.length > 0) {
       // Collect leaf benchmark IDs (only leaves have version_valid_from)
@@ -200,6 +203,15 @@ function applyCombinedFilters(skipColumnToggle = false, skipAutoSort = false) {
   // Additional pass: Remove models where global score is 'X'
   if (typeof applyGlobalScoreModelRemoval === 'function') {
     finalData = applyGlobalScoreModelRemoval(finalData);
+  }
+
+  // Recorded reasons for version changes after the past date (benchmark_changes.yaml):
+  // only earlier-version scores that the final rows really show, in columns not excluded.
+  if (window.LeaderboardVersionChanges) {
+    const shown = versionNoticeWaybackMs == null ? null :
+      window.LeaderboardVersionChanges.shownEarlierVersions(
+        finalData, window.filteredOutBenchmarks, window.waybackHiddenBenchmarks);
+    window.LeaderboardVersionChanges.updateNotice(versionNoticeWaybackMs, shown);
   }
 
   // Recalculate colors after filtering (skip benchmarks with blue colors from excluded children)
@@ -388,6 +400,7 @@ function applyWaybackTimestampFilter(rowData) {
 
       // Step 1: Determine which version was active at wayback date
       let activeVersionData = null;
+      let activeVersionKey = null;
 
       // Check if this score has version timeline data (leaf benchmarks only)
       if (scoreObj.version_valid_from !== undefined && scoreObj.version_valid_from !== null) {
@@ -410,6 +423,7 @@ function applyWaybackTimestampFilter(rowData) {
 
               if (waybackMs >= hvFrom && waybackMs < hvTo) {
                 activeVersionData = data;
+                activeVersionKey = ver;
                 break;
               }
             }
@@ -468,6 +482,14 @@ function applyWaybackTimestampFilter(rowData) {
           } catch (error) {
             newRow[key] = { ...newRow[key], value: "X", color: "#E0E1E2", waybackExcluded: true };
           }
+        }
+
+        // An earlier version's value (the copy made above): attach the recorded reason.
+        if (activeVersionData !== scoreObj && !newRow[key].waybackExcluded) {
+          newRow[key].waybackShownVersion = activeVersionKey;
+          const note = window.LeaderboardVersionChanges?.noteForField(
+            window.DJANGO_DATA?.benchmark_changes, key, waybackMs, activeVersionKey);
+          if (note) newRow[key].versionNote = note;
         }
       } else {
         // Parent benchmarks (no version timeline) - leave as-is for re-aggregation from children.

@@ -13,6 +13,7 @@ from django.views.decorators.gzip import gzip_page
 from .index import get_context, display_model, display_submitter, get_visibility
 from .leaderboard import get_ag_grid_context
 from .model_trends import load_and_build_score_trend, load_and_build_rank_trend
+from .. import benchmark_changes  # noqa: F401 -- registers the version-change template filters
 from ..badges import badges_for_model_page
 from ..benchmark_metadata.filters import model_page_meta
 from ..models import FinalModelContext, Model, ModelMetadataRelationship
@@ -634,9 +635,11 @@ def view(request, id: int, domain: str):
                 'meta': meta if meta else None,
             }
         # Score / rank trend plots (trendMeta for sidebar lives inside plot JSON)
-        score_trend_plot_json = load_and_build_score_trend(model.model_id, domain)
+        version_markers = {}  # one first-score query for both plots of this request
+        score_trend_plot_json = load_and_build_score_trend(model.model_id, domain, version_markers)
         rank_trend_plot_json = load_and_build_rank_trend(
             model.model_id, domain, focal_is_public=bool(getattr(model_obj, 'public', False)),
+            version_markers=version_markers,
         )
         _score_tm = (score_trend_plot_json or {}).get('trendMeta') or {}
         _rank_tm = (rank_trend_plot_json or {}).get('trendMeta') or {}

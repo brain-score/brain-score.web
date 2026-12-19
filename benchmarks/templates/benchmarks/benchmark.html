@@ -66,6 +66,25 @@
         </div>
     </div>
 
+    {# recorded reasons for version changes (benchmark_changes.yaml) #}
+    {% if version_history %}
+    <div class="box model-sidebar-card">
+        <div class="card-content">
+            <h2 class="subtitle is-5 model-sidebar-title">Version history</h2>
+            <p>This page shows version {{ benchmark.version }}.</p>
+            <ul>
+                {% for change in version_history %}
+                <li>
+                    <strong>v{{ change.version }}</strong>, <time datetime="{{ change.date|date:'Y-m-d' }}">{{ change.date|date:'Y-m-d' }}</time>:
+                    {{ change.summary }}
+                    {% if change.link %}<a href="{{ change.link }}" aria-label="Details on version {{ change.version }}">Details</a>{% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+    {% endif %}
+
     {# score distribution: a side box under the ceiling (Layout round 5) #}
     {% include "benchmarks/_benchmark_score_violin.html" %}
 
