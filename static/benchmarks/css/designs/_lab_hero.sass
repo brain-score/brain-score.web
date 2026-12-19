@@ -121,14 +121,16 @@ $lab-share: 20%
       &.hero-step-#{$s}
         animation-delay: calc(var(--motion-stimulus) * #{$s})
 
-  // a signal that travels along a line: from the stimulus to the model and to the brain, and
-  // through the network
+  // a signal that travels along a line: from the stimulus to the model and to the brain (two
+  // paths of one length, so the two signals arrive together), and through the network. A line
+  // has the length 100 (pathLength); the gap is longer than the line, and the offsets at rest
+  // and at the end are past its ends, so the round cap of the signal does not show there
   .hero-pulse
     fill: none
     stroke-width: 3
     stroke-linecap: round
-    stroke-dasharray: 5 100
-    stroke-dashoffset: 5
+    stroke-dasharray: 5 120
+    stroke-dashoffset: 8
 
     &.hero-pulse--input
       stroke: var(--hero-ink)
@@ -205,11 +207,12 @@ $lab-share: 20%
       opacity: 0
       animation: lab-match var(--loop) ease-in-out infinite
 
-  // the predicted brain: the same outline and the same dots, small, beside the network; it
-  // slides onto the recorded brain to be compared with it
+  // the predicted brain: the same outline and the same dots, small, beside the network and on
+  // the level of the recorded brain (the origin is the middle of the outline); it slides level
+  // onto the recorded brain to be compared with it
   .hero-map--model
     transform-origin: 507px 146px
-    transform: translate(-287px, 106px) scale(0.34)
+    transform: translate(-280px, 0) scale(0.34)
     animation: lab-slide var(--motion-stimulus) cubic-bezier(0.45, 0, 0.2, 1) infinite
 
     .hero-cell
@@ -270,21 +273,21 @@ $lab-share: 20%
 
 @keyframes lab-pulse-input
   0%
-    stroke-dashoffset: 5
+    stroke-dashoffset: 8
   14%, 100%
-    stroke-dashoffset: -100
+    stroke-dashoffset: -103
 
 @keyframes lab-pulse-model
   0%, 6%
-    stroke-dashoffset: 5
+    stroke-dashoffset: 8
   26%, 100%
-    stroke-dashoffset: -100
+    stroke-dashoffset: -103
 
-// the predicted brain waits beside the network, slides onto the head, and returns while it
-// is not visible
+// the predicted brain waits beside the network, slides level onto the head, and returns while
+// it is not visible
 @keyframes lab-slide
   0%, 30%, 96.01%, 100%
-    transform: translate(-287px, 106px) scale(0.34)
+    transform: translate(-280px, 0) scale(0.34)
   58%, 96%
     transform: translate(0, 0) scale(1)
 

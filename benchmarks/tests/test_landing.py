@@ -525,6 +525,74 @@ class DesignDirectionTests(SimpleTestCase):
         self.assertIn("    .hero-ring.hero-ring--level\n      stroke-dashoffset: calc(101px - 101px * var(--a0))", still)
         self.assertIn("&.hero-ring--level", hero[:hero.index("@media (prefers-reduced-motion: reduce)")])
 
+    def test_the_lab_stimulus_paths_are_straight_mirror_images_on_the_level_of_the_brain(self, _):
+        """The network, the predicted brain and the recorded brain lie on one level line. The
+        stimulus is between the network and the brain, and its two paths are straight and mirror
+        images: one ends on the top node of the input layer, the other on the outline of the brain."""
+        graphic = (TEMPLATES / "hero" / "_lab.html").read_text()
+        hero = (CSS / "designs" / "_lab_hero.sass").read_text()
+        outline = re.search(r'<path id="hero-brain" pathLength="100" d="(M[^"]+Z)"/>', graphic).group(1)
+        numbers = [float(n) for n in re.findall(r"-?\d+(?:\.\d+)?", outline)]
+        points = list(zip(numbers[0::2], numbers[1::2]))
+        curve = []                                                   # points on the outline
+        for start in range(0, len(points) - 3, 3):
+            (x0, y0), (x1, y1), (x2, y2), (x3, y3) = points[start:start + 4]
+            for step in range(201):
+                t = step / 200
+                u = 1 - t
+                curve.append((u ** 3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x3,
+                              u ** 3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y3))
+        brain_left = min(x for x, _ in curve)
+        level = (min(y for _, y in curve) + max(y for _, y in curve)) / 2
+
+        # one level line: the middle of the network and the origin of the predicted brain
+        nodes = [(float(x), float(y), float(r)) for x, y, r in re.findall(
+            r'<circle class="hero-node hero-node--model" cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/>', graphic)]
+        layers = sorted({x for x, _, _ in nodes})
+        self.assertEqual([sum(1 for x, _, _ in nodes if x == layer) for layer in layers], [4, 5, 3])
+        heights = [y for _, y, _ in nodes]
+        self.assertAlmostEqual((min(heights) + max(heights)) / 2, level, delta=0.5)
+        origin_x, origin_y = map(float, re.search(r"transform-origin: ([\d.]+)px ([\d.]+)px", hero).groups())
+        self.assertAlmostEqual(origin_y, level, delta=0.5)
+        slides = re.findall(r"transform: translate\((-?[\d.]+)px, (-?[\d.]+)(?:px)?\) scale\(([\d.]+)\)", hero)
+        self.assertEqual(len(slides), 2)                             # the rule and the keyframe
+        self.assertEqual(len(set(slides)), 1)
+        shift, rise, scale = map(float, slides[0])
+        self.assertEqual(rise, 0)                                    # the predicted brain slides level
+        predicted_left = origin_x + shift - float(scale) * (origin_x - brain_left)
+        self.assertGreater(predicted_left, max(layers) + nodes[0][2])    # right of the output layer
+        self.assertLess(origin_x + shift, brain_left)
+
+        # the two paths: straight, mirror images about the stimulus
+        paths = re.findall(r'<path class="hero-pulse hero-pulse--input" pathLength="100" d="([^"]+)"/>', graphic)
+        self.assertEqual(len(paths), 2)
+        ends = []
+        for path in paths:
+            self.assertEqual(graphic.count(f'<path class="hero-wire" d="{path}"/>'), 1)
+            match = re.fullmatch(r"M([\d.]+) ([\d.]+)L([\d.]+) ([\d.]+)", path)     # one straight line
+            self.assertIsNotNone(match, path)
+            ends.append([float(n) for n in match.groups()])
+        (left_x, left_y, model_x, model_y), (right_x, right_y, brain_x, brain_y) = sorted(ends, key=lambda e: e[2])
+        stimulus = float(re.search(r'<text class="hero-label" x="([\d.]+)"', graphic).group(1))
+        self.assertAlmostEqual((left_x + right_x) / 2, stimulus, delta=0.05)
+        self.assertAlmostEqual((model_x + brain_x) / 2, stimulus, delta=0.05)
+        self.assertEqual(left_y, right_y)
+        self.assertEqual(model_y, brain_y)
+        self.assertAlmostEqual(math.hypot(left_x - model_x, left_y - model_y),
+                               math.hypot(right_x - brain_x, right_y - brain_y), delta=0.05)
+        self.assertLess(left_y, model_y)                             # the stimulus is above the level line
+        self.assertLess(max(layers), stimulus)                       # and between the network and the brain
+        self.assertLess(stimulus, brain_left)
+        # the ends: the edge of the top node of the input layer, and the outline of the brain
+        top_x, top_y, radius = min((node for node in nodes if node[0] == layers[0]), key=lambda node: node[1])
+        self.assertAlmostEqual(math.hypot(model_x - top_x, model_y - top_y), radius, delta=1)
+        self.assertLess(min(math.hypot(brain_x - x, brain_y - y) for x, y in curve), 0.5)
+        # the path to the network passes clear of the other layers
+        for layer in layers[1:]:
+            top = min(y for x, y, _ in nodes if x == layer)
+            line = model_y + (layer - model_x) * (left_y - model_y) / (left_x - model_x)
+            self.assertLess(line, top - radius - 6)
+
     def test_the_pause_rule_is_the_last_animation_rule_of_lab(self, _):
         lab = (CSS / "designs" / "_lab.sass").read_text()
         rules = lab.split("@media (prefers-reduced-motion: reduce)")[0]
