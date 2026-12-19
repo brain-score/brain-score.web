@@ -76,6 +76,10 @@ class RepositoryFileTests(SimpleTestCase):
         self.assertEqual(bc.find_change('Gifford2022.IT-ridgecv', 3, changes=changes)['date'], date(2026, 2, 23))
         self.assertEqual(bc.find_change('Zerbe2026_fmri.V4-ood-ridgecv_v2', changes=changes)['date'],
                          date(2026, 12, 19))
+        self.assertEqual(bc.find_change('Zerbe2026_fmri_persubject.IT-tau-ridgecv_v2', changes=changes)['date'],
+                         date(2026, 12, 19))
+        december = [p for c in changes if c['date'] == date(2026, 12, 19) for p in c['benchmarks']]
+        self.assertEqual(len(december), 17)
         self.assertIsNone(bc.find_change('Zerbe2026_fmri.V4-ood-ridgecv_v1', changes=changes))
         self.assertIsNone(bc.find_change('Zerbe2026_fmri.V4-cka_v2', changes=changes))
         self.assertIsNone(bc.find_change('Coggan2024_fMRI.V1-rdm_v2', changes=changes))

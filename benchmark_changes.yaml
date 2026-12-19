@@ -20,6 +20,14 @@
     - Zerbe2026_fmri.V4-ood-ridgecv
     - Zerbe2026_fmri.IT-tau-ridgecv
     - Zerbe2026_fmri.IT-ood-ridgecv
+    - Zerbe2026_fmri_persubject.V1-tau-ridgecv
+    - Zerbe2026_fmri_persubject.V1-ood-ridgecv
+    - Zerbe2026_fmri_persubject.V2-tau-ridgecv
+    - Zerbe2026_fmri_persubject.V2-ood-ridgecv
+    - Zerbe2026_fmri_persubject.V4-tau-ridgecv
+    - Zerbe2026_fmri_persubject.V4-ood-ridgecv
+    - Zerbe2026_fmri_persubject.IT-tau-ridgecv
+    - Zerbe2026_fmri_persubject.IT-ood-ridgecv
   version: 2
   summary: The explained-variance score is now divided by the noise ceiling, not by its square root.
   link: /blog/noise_ceiling_corrections/
