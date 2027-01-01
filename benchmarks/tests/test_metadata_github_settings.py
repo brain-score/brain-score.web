@@ -1,4 +1,6 @@
+import importlib.util
 import json
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import requests
@@ -404,3 +406,72 @@ class ReportIssueTests(SimpleTestCase):
         with override_settings(METADATA_GITHUB_APP_PRIVATE_KEY="", GITHUB_TOKEN="other-token"):
             self.assert_refused(github, "private key is not configured")
         self.assertEqual(github.calls, [])
+
+
+class SettingsSecretsTests(SimpleTestCase):
+    """Loads a private copy of web/settings.py with a fake secret store."""
+
+    COMMON = ["brainscore-django-secret-key", "brainscore-email", "brainscore-1-ohio-cred-migrated"]
+
+    def load(self, **environ):
+        names = []
+        store = {
+            "brainscore-django-secret-key": {"SECRET_KEY": "stored-key"},
+            "brainscore-email": {"host": "smtp", "address": "a", "password": "p", "django_gmail_password": "g"},
+            "brainscore-cache-refresh": {"token": "stored-token"},
+            "brainscore-valkey-production": {"host": "valkey"},
+            "Brain-Score_Contributions_GitHub_App": {
+                "GITHUB_APP_ID": "1", "GITHUB_APP_PRIVATE_KEY": "k", "GITHUB_CLIENT_ID": "c",
+                "GITHUB_CLIENT_SECRET": "s", "GITHUB_APP_SLUG": "app",
+            },
+        }
+
+        def get_secret_value(SecretId):
+            names.append(SecretId)
+            database = {"username": "user of " + SecretId, "password": "p", "host": "h", "port": 1,
+                        "engine": "postgres", "dbInstanceIdentifier": "instance"}
+            return {"SecretString": json.dumps(store.get(SecretId, database))}
+
+        client = SimpleNamespace(get_secret_value=get_secret_value)
+        spec = importlib.util.find_spec("web.settings")
+        module = importlib.util.module_from_spec(spec)
+        with (
+            patch.dict("os.environ", environ, clear=True),
+            patch("boto3.client", return_value=client),
+            patch("boto3.session.Session", return_value=SimpleNamespace(client=lambda **kwargs: client)),
+            patch("builtins.print"),
+        ):
+            spec.loader.exec_module(module)
+        return names, module
+
+    def test_tests_read_only_the_secret_of_the_test_database(self):
+        names, config = self.load(DJANGO_ENV="test")
+        self.assertEqual(names, ["brainscore-web-tests"])
+        database = config.DATABASES["default"]
+        self.assertEqual(database["NAME"], "web_tests")
+        self.assertEqual(database["TEST"]["NAME"], "web_tests")
+        self.assertEqual(database["USER"], "user of brainscore-web-tests")
+        self.assertEqual(config.EMAIL_BACKEND, "django.core.mail.backends.locmem.EmailBackend")
+        self.assertTrue(config.SECRET_KEY)
+        # The refresh tests need a token; the Jenkins run sets neither DEBUG nor a token.
+        self.assertTrue(config.CACHE_REFRESH_TOKEN)
+
+    def test_tests_keep_the_overrides(self):
+        names, config = self.load(DJANGO_ENV="test", DB_CRED="other-database", CACHE_REFRESH_TOKEN="given")
+        self.assertEqual(names, ["other-database"])
+        self.assertEqual(config.DATABASES["default"]["USER"], "user of other-database")
+        self.assertEqual(config.CACHE_REFRESH_TOKEN, "given")
+
+    def test_production_reads_its_secrets(self):
+        names, config = self.load(DJANGO_ENV="production", DOMAIN="www.brain-score.org")
+        self.assertEqual(names, self.COMMON + [
+            "brainscore-valkey-production", "brainscore-cache-refresh", "Brain-Score_Contributions_GitHub_App"])
+        self.assertEqual(config.SECRET_KEY, "stored-key")
+        self.assertEqual(config.CACHE_REFRESH_TOKEN, "stored-token")
+        self.assertEqual(config.EMAIL_HOST, "smtp")
+        self.assertFalse(hasattr(config, "EMAIL_BACKEND"))
+        self.assertEqual(config.DATABASES["default"]["NAME"], "instance")
+
+    def test_no_environment_reads_the_same_secrets_as_before(self):
+        names, _ = self.load()
+        self.assertEqual(names, self.COMMON + ["brainscore-cache-refresh"])
