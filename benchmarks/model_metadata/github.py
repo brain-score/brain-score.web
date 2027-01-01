@@ -92,10 +92,13 @@ class GitHub:
             self.session.headers["Authorization"] = "Bearer " + token
 
     @classmethod
-    def installation(cls, config, *, read_only=False):
-        """Mint a short-lived token restricted to one configured repository."""
+    def installation(cls, config, *, read_only=False, permissions=None):
+        """Mint a short-lived token for one repository; the default permissions are for metadata."""
         import jwt
 
+        if permissions is None:
+            access = "read" if read_only else "write"
+            permissions = {"contents": access, "pull_requests": access}
         app_id = getattr(settings, "METADATA_GITHUB_APP_ID", "")
         key = getattr(settings, "METADATA_GITHUB_APP_PRIVATE_KEY", "")
         if not app_id or not key:
@@ -126,10 +129,7 @@ class GitHub:
                 f"/app/installations/{installation_id}/access_tokens",
                 json={
                     "repositories": [config["repository"].split("/")[1]],
-                    "permissions": {
-                        "contents": "read" if read_only else "write",
-                        "pull_requests": "read" if read_only else "write",
-                    },
+                    "permissions": permissions,
                 },
             )
             if not isinstance(result.get("token"), str) or not result["token"]:
