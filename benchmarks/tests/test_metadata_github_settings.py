@@ -289,9 +289,9 @@ class InstallationTokenTests(SimpleTestCase):
 class FakeGitHub:
     """Answers at the HTTP boundary and records each request, so no test uses a network."""
 
-    def __init__(self, token_status=201, issue_status=201, issue_error=None):
+    def __init__(self, token_status=201, issue_status=201, issue_error=None, message="text of GitHub"):
         self.token_status, self.issue_status = token_status, issue_status
-        self.issue_error = issue_error
+        self.issue_error, self.message = issue_error, message
         self.calls = []
 
     def __call__(self, session, method, url, **kwargs):
@@ -314,7 +314,7 @@ class FakeGitHub:
             self.issue_status,
             {"html_url": "https://github.com/issue/7", "number": 7}
             if self.issue_status == 201
-            else {"message": "text of GitHub"},
+            else {"message": self.message},
         )
 
     @staticmethod
@@ -352,13 +352,14 @@ class ReportIssueTests(SimpleTestCase):
             body,
             {
                 "success": False,
-                "error": "Your issue could not be submitted. Please try again later.",
+                "error": "Your issue could not be submitted, please try again later.",
             },
         )
         output = "\n".join(logs.output)
         self.assertIn(logged, output)
         for credential in ("installation-token", "signed-app-jwt", "test-key"):
             self.assertNotIn(credential, output)
+        return output
 
     def test_issue_uses_a_token_for_issues_of_the_website_repository_only(self):
         github = FakeGitHub()
@@ -395,6 +396,12 @@ class ReportIssueTests(SimpleTestCase):
 
     def test_refused_issue_logs_the_text_of_github(self):
         self.assert_refused(FakeGitHub(issue_status=403), "text of GitHub")
+        echo = "text of GitHub: Bearer installation-token"
+        self.assert_refused(FakeGitHub(issue_status=403, message=echo), "Bearer [token]")
+        # The cut at 500 characters falls inside this token; no part of it may stay.
+        split = "x" * (490 - len('{"message": "')) + "installation-token"
+        output = self.assert_refused(FakeGitHub(issue_status=403, message=split), "x[token]")
+        self.assertNotIn("install", output)
 
     def test_request_error_does_not_log_a_header(self):
         error = requests.exceptions.InvalidHeader("Bearer installation-token")

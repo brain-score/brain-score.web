@@ -23,7 +23,7 @@ class ReportIssueView(View):
     GITHUB_REPO_OWNER = "brain-score"
     GITHUB_REPO_NAME = "brain-score.web"
     GITHUB_API_URL = "https://api.github.com"
-    UNAVAILABLE_ERROR = "Your issue could not be submitted. Please try again later."
+    UNAVAILABLE_ERROR = "Your issue could not be submitted, please try again later."
     
     @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
@@ -126,7 +126,10 @@ class ReportIssueView(View):
                     'issue_url': issue_info.get('html_url'),
                     'issue_number': issue_info.get('number')
                 }
-            logger.error("GitHub refused the issue (HTTP %s): %r", response.status_code, response.text[:500])
+            # Replace the token before the cut, so that no part of it can stay.
+            token = api.session.headers['Authorization'].removeprefix('Bearer ')
+            reason = response.text.replace(token, '[token]')[:500]
+            logger.error("GitHub refused the issue (HTTP %s): %r", response.status_code, reason)
         except ProposalError as e:
             logger.error("No GitHub App token for the issue form: %s", e)
         except requests.RequestException as e:
