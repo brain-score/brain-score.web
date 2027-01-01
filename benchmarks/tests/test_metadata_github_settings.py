@@ -1,8 +1,12 @@
+import json
 from unittest.mock import Mock, patch
+
+import requests
 from django.core.exceptions import ImproperlyConfigured
-from django.test import SimpleTestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, override_settings
 from web.metadata_github_settings import load_metadata_github_settings
 from benchmarks.model_metadata.github import GitHub, ProposalError, metadata_available
+from benchmarks.views.report_issue import report_issue_view
 
 
 class MetadataGitHubSettingsTests(SimpleTestCase):
@@ -278,3 +282,125 @@ class InstallationTokenTests(SimpleTestCase):
             writes[0].kwargs["json"],
             {"ref": "refs/heads/" + branch, "sha": "master-head"},
         )
+
+
+class FakeGitHub:
+    """Answers at the HTTP boundary and records each request, so no test uses a network."""
+
+    def __init__(self, token_status=201, issue_status=201, issue_error=None):
+        self.token_status, self.issue_status = token_status, issue_status
+        self.issue_error = issue_error
+        self.calls = []
+
+    def __call__(self, session, method, url, **kwargs):
+        path = url.removeprefix("https://api.github.com")
+        self.calls.append(
+            (method, path, kwargs.get("json"), session.headers["Authorization"])
+        )
+        if path.endswith("/installation"):
+            return self.response(200, {"id": 456})
+        if path.endswith("/access_tokens"):
+            return self.response(
+                self.token_status,
+                {"token": "installation-token"}
+                if self.token_status == 201
+                else {"message": "text of GitHub"},
+            )
+        if self.issue_error:
+            raise self.issue_error
+        return self.response(
+            self.issue_status,
+            {"html_url": "https://github.com/issue/7", "number": 7}
+            if self.issue_status == 201
+            else {"message": "text of GitHub"},
+        )
+
+    @staticmethod
+    def response(status, body):
+        response = requests.Response()
+        response.status_code = status
+        response._content = json.dumps(body).encode()
+        return response
+
+
+@override_settings(METADATA_GITHUB_APP_ID="123", METADATA_GITHUB_APP_PRIVATE_KEY="test-key")
+@patch("jwt.encode", Mock(return_value="signed-app-jwt"))
+class ReportIssueTests(SimpleTestCase):
+    FORM = {
+        "issue_type": "bug",
+        "title": "The table does not load",
+        "description": "The leaderboard table stays empty after a reload.",
+    }
+
+    def submit(self, github):
+        request = RequestFactory().post(
+            "/report-issue/", json.dumps(self.FORM), content_type="application/json"
+        )
+        with patch.object(
+            requests.Session, "request", lambda session, *args, **kwargs: github(session, *args, **kwargs)
+        ):
+            response = report_issue_view(request)
+        return response.status_code, json.loads(response.content)
+
+    def assert_refused(self, github, logged):
+        with self.assertLogs("benchmarks.views.report_issue", "ERROR") as logs:
+            status, body = self.submit(github)
+        self.assertEqual(status, 500)
+        self.assertEqual(
+            body,
+            {
+                "success": False,
+                "error": "Your issue could not be submitted. Please try again later.",
+            },
+        )
+        output = "\n".join(logs.output)
+        self.assertIn(logged, output)
+        for credential in ("installation-token", "signed-app-jwt", "test-key"):
+            self.assertNotIn(credential, output)
+
+    def test_issue_uses_a_token_for_issues_of_the_website_repository_only(self):
+        github = FakeGitHub()
+        status, body = self.submit(github)
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            body,
+            {
+                "success": True,
+                "message": "Issue submitted successfully",
+                "issue_url": "https://github.com/issue/7",
+                "issue_number": 7,
+            },
+        )
+        lookup, token, issue = github.calls
+        self.assertEqual(lookup[:2], ("GET", "/repos/brain-score/brain-score.web/installation"))
+        self.assertEqual(
+            token[:3],
+            (
+                "POST",
+                "/app/installations/456/access_tokens",
+                {"repositories": ["brain-score.web"], "permissions": {"issues": "write"}},
+            ),
+        )
+        self.assertEqual(issue[:2], ("POST", "/repos/brain-score/brain-score.web/issues"))
+        self.assertEqual(issue[2]["title"], "[BUG] The table does not load")
+        self.assertEqual(issue[2]["labels"], ["bug", "auto-generated"])
+        self.assertEqual(issue[3], "Bearer installation-token")
+
+    def test_refused_token_creates_no_issue(self):
+        github = FakeGitHub(token_status=422)
+        self.assert_refused(github, "HTTP 422")
+        self.assertEqual(len(github.calls), 2)
+
+    def test_refused_issue_logs_the_text_of_github(self):
+        self.assert_refused(FakeGitHub(issue_status=403), "text of GitHub")
+
+    def test_request_error_does_not_log_a_header(self):
+        error = requests.exceptions.InvalidHeader("Bearer installation-token")
+        self.assert_refused(FakeGitHub(issue_error=error), "InvalidHeader")
+
+    @patch.dict("os.environ", {"GITHUB_TOKEN": "other-token"})
+    def test_missing_app_key_never_calls_github(self):
+        github = FakeGitHub()
+        with override_settings(METADATA_GITHUB_APP_PRIVATE_KEY="", GITHUB_TOKEN="other-token"):
+            self.assert_refused(github, "private key is not configured")
+        self.assertEqual(github.calls, [])
