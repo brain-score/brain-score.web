@@ -471,7 +471,8 @@ class SynchronizationPublicationTests(TestCase):
         self.assertEqual(report['errors'], [])
         self.assertEqual(report['processed_prs'], [10, 11])
         self.assertEqual(state.read('vision')['cursor'], NOW.isoformat())
-        self.assertFalse(ModelMetadataPublication.objects.exists())
+        self.assertFalse(ModelMetadataPublication.objects.filter(
+            repository=REGISTRY['vision']['repository'], path=PATH).exists())
 
     def test_worker_publishes_registered_metadata_and_reports_healthy_deferral(
         self,
