@@ -210,8 +210,17 @@ class InstallationTokenTests(SimpleTestCase):
             )
         self.assertTrue(reader.read_only)
         self.assertEqual(
-            calls[3][2]["json"]["permissions"],
-            {"contents": "read", "pull_requests": "read"},
+            calls[3],
+            (
+                "POST",
+                "/app/installations/456/access_tokens",
+                {
+                    "json": {
+                        "repositories": ["vision"],
+                        "permissions": {"contents": "read", "pull_requests": "read"},
+                    }
+                },
+            ),
         )
         self.assertEqual(
             api.session.headers["Authorization"], "Bearer installation-token"
