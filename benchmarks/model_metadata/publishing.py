@@ -57,7 +57,12 @@ def publish_pull_request(
         candidates = _without_legacy_removals(
             candidates, config, repo, pr, github, kind
         )
-    if any(item["status"] in {"removed", "renamed"} for item in candidates):
+    lock_metadata_publication(kind)
+    if any(
+        item["status"] == "renamed"
+        or (item["status"] == "removed" and not _may_go(item, repo, kind))
+        for item in candidates
+    ):
         raise ProposalError(
             "Metadata file removal/rename requires a separate reviewed migration."
         )
@@ -68,7 +73,6 @@ def publish_pull_request(
                 "Retry paths must be metadata files changed by this PR."
             )
         candidates = [item for item in candidates if item["filename"] in requested]
-    lock_metadata_publication(kind)
     registered = set()
     if kind.requires_registered_row:
         registered = set(
@@ -83,6 +87,9 @@ def publish_pull_request(
     candidate_paths = {item["filename"] for item in candidates}
     for item in pending:
         path = item["filename"]
+        if item["status"] == "removed":
+            result.append({"path": path, "status": "removed"})
+            continue
         content, merged_blob = github.file(repo, path, pr["merge_commit_sha"])
         # Legacy files continue through their existing adapter until converted.
         from brainscore_core.metadata.contract import read_yaml
@@ -134,7 +141,13 @@ def publish_pull_request(
             )
             with connection.cursor() as cursor:
                 cursor.execute("SELECT pg_advisory_xact_lock(%s)", [lock])
-            _, current_blob = github.file(repo, path, config["branch"])
+            try:
+                _, current_blob = github.file(repo, path, config["branch"])
+            except ProposalError as exc:
+                # A later PR removed the model file; the benchmark rules differ.
+                if kind is not MODEL or exc.status_code != 404:
+                    raise
+                current_blob = None
             if current_blob != merged_blob:
                 result.append({"path": path, "status": "superseded"})
                 continue
@@ -323,6 +336,19 @@ def publish_pull_request(
                 outcome["removed"] = sorted(record.identifier for record in removed)
             result.append(outcome)
     return result
+
+
+def _may_go(item, repo, kind):
+    """A removed model file without an active publication has nothing to migrate.
+
+    Benchmarks have their own rule, ``_without_legacy_removals``.
+    """
+    return (
+        kind is MODEL
+        and not kind.active(
+            kind.publications.objects.filter(repository=repo, path=item["filename"])
+        ).exists()
+    )
 
 
 def _is_v2(content):

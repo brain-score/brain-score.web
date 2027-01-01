@@ -31,6 +31,8 @@ def get_secret(secret_name, region_name):
 
 
 REGION_NAME = "us-east-2"
+# A test machine runs code of a pull request: it reads the secret of the test database only.
+is_test = os.getenv("DJANGO_ENV") == "test"
 
 # Build paths inside the project like this: os.path.join(BASE_DIR, ...)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -40,7 +42,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # SECURITY WARNING: keep the secret key used in production secret!
 try:
-    SECRET_KEY = get_secret("brainscore-django-secret-key", REGION_NAME)["SECRET_KEY"]
+    SECRET_KEY = 'web-tests-only' if is_test else get_secret("brainscore-django-secret-key", REGION_NAME)["SECRET_KEY"]
 except NoCredentialsError:
     SECRET_KEY = 'dummy'
 
@@ -61,10 +63,14 @@ ALLOWED_HOSTS = hosts_list
 # Allows E-mail use
 # After 6/1/22, Google removed login with username/password from "less secure apps" (i.e. Django)
 # django_gmail_password thus is an app-specific login for Gmail (adds Django as authorized login for Gmail)
-try:
-    email_secrets = get_secret("brainscore-email", REGION_NAME)
-except NoCredentialsError:
-    email_secrets = {'host': None, 'address': None, 'password': None, 'django_gmail_password': None}
+email_secrets = {'host': None, 'address': None, 'password': None, 'django_gmail_password': None}
+if is_test:
+    EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
+else:
+    try:
+        email_secrets = get_secret("brainscore-email", REGION_NAME)
+    except NoCredentialsError:
+        pass
 EMAIL_USE_TLS = True
 EMAIL_HOST = email_secrets["host"]
 EMAIL_PORT = 587
@@ -124,7 +130,7 @@ WSGI_APPLICATION = 'web.wsgi.application'
 
 # Database
 # https://docs.djangoproject.com/en/2.0/ref/settings/#databases
-db_secret_name = os.getenv("DB_CRED", "brainscore-1-ohio-cred-migrated")
+db_secret_name = os.getenv("DB_CRED", "brainscore-web-tests" if is_test else "brainscore-1-ohio-cred-migrated")
 
 def get_db_info():
     if os.getenv("DJANGO_ENV") == "test": # web test db
@@ -133,7 +139,7 @@ def get_db_info():
             'default': {
                 'ENGINE': 'django.db.backends.postgresql_psycopg2',
                 'NAME': 'web_tests',
-                'USER': 'postgres',
+                'USER': secrets["username"],
                 'PASSWORD': secrets["password"],
                 'HOST': secrets["host"],
                 'PORT': '5432',
@@ -388,14 +394,14 @@ LOGGING = {
 
 # Cache refresh token for triggering cache invalidation
 try:
-    # Try to get the token from AWS Secrets Manager first
-    cache_refresh_secrets = get_secret("brainscore-cache-refresh", REGION_NAME)
+    # Try to get the token from AWS Secrets Manager first (tests go to the fallback)
+    cache_refresh_secrets = {} if is_test else get_secret("brainscore-cache-refresh", REGION_NAME)
     CACHE_REFRESH_TOKEN = cache_refresh_secrets["token"]
 except Exception as e:  # Catch all exceptions, not just NoCredentialsError
     # Fall back to environment variable
     CACHE_REFRESH_TOKEN = os.getenv("CACHE_REFRESH_TOKEN")
-    # For development only - generate a token if none exists
-    if not CACHE_REFRESH_TOKEN and DEBUG:
+    # For development and tests only - generate a token if none exists
+    if not CACHE_REFRESH_TOKEN and (DEBUG or is_test):
         import secrets
         CACHE_REFRESH_TOKEN = secrets.token_hex(16)
         print(f"Generated CACHE_REFRESH_TOKEN: {CACHE_REFRESH_TOKEN}")

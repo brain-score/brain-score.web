@@ -4,14 +4,13 @@ import requests
 from datetime import datetime
 from typing import Dict, Any
 
-from django.conf import settings
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 from django.utils.decorators import method_decorator
 from django.views import View
-from botocore.exceptions import NoCredentialsError
 
+from benchmarks.model_metadata.github import GitHub, ProposalError
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +23,7 @@ class ReportIssueView(View):
     GITHUB_REPO_OWNER = "brain-score"
     GITHUB_REPO_NAME = "brain-score.web"
     GITHUB_API_URL = "https://api.github.com"
+    UNAVAILABLE_ERROR = "Your issue could not be submitted, please try again later."
     
     @method_decorator(csrf_exempt)
     def dispatch(self, request, *args, **kwargs):
@@ -111,19 +111,13 @@ class ReportIssueView(View):
         """Create a GitHub issue and return the response"""
         
         try:
-            # Get GitHub token from AWS secrets
-            github_token = self._get_github_token()
-            if not github_token:
-                return {
-                    'success': False,
-                    'error': 'GitHub authentication not available'
-                }
-            
             # Prepare issue data
             issue_data = self._prepare_issue_data(data)
             
             # Make API call to GitHub
-            response = self._make_github_api_request(github_token, issue_data)
+            repository = f"{self.GITHUB_REPO_OWNER}/{self.GITHUB_REPO_NAME}"
+            with GitHub.installation({'repository': repository}, permissions={'issues': 'write'}) as api:
+                response = self._make_github_api_request(api.session, issue_data)
             
             if response.status_code == 201:
                 issue_info = response.json()
@@ -132,58 +126,18 @@ class ReportIssueView(View):
                     'issue_url': issue_info.get('html_url'),
                     'issue_number': issue_info.get('number')
                 }
-            else:
-                error_msg = 'GitHub API error'
-                try:
-                    error_data = response.json()
-                    error_msg = error_data.get('message', error_msg)
-                except:
-                    pass
-                
-                return {
-                    'success': False,
-                    'error': f'{error_msg} (Status: {response.status_code})'
-                }
-                
+            # Replace the token before the cut, so that no part of it can stay.
+            token = api.session.headers['Authorization'].removeprefix('Bearer ')
+            reason = response.text.replace(token, '[token]')[:500]
+            logger.error("GitHub refused the issue (HTTP %s): %r", response.status_code, reason)
+        except ProposalError as e:
+            logger.error("No GitHub App token for the issue form: %s", e)
         except requests.RequestException as e:
-            logger.exception("GitHub API request failed")
-            return {
-                'success': False,
-                'error': 'Failed to connect to GitHub API'
-            }
-        except Exception as e:
+            # The text of a request error can quote a header, so log only its type.
+            logger.error("GitHub API request failed: %s", type(e).__name__)
+        except Exception:
             logger.exception("Unexpected error creating GitHub issue")
-            return {
-                'success': False,
-                'error': 'Unexpected error occurred'
-            }
-    
-    def _get_github_token(self) -> str:
-        """Get GitHub token from AWS secrets or settings"""
-        try:
-            # Try to get from AWS secrets first
-            from web.settings import get_secret
-            secrets = get_secret("web-access-github", settings.REGION_NAME)
-            return secrets.get('github-token', '')
-        except NoCredentialsError:
-            logger.warning("AWS credentials not available for GitHub token retrieval")
-        except Exception as e:
-            logger.warning(f"Could not retrieve GitHub token from AWS secrets: {e}")
-            
-        # Fallback to Django settings (for development)
-        github_token = getattr(settings, 'GITHUB_TOKEN', '')
-        if github_token:
-            return github_token
-            
-        # Final fallback to environment variable
-        import os
-        env_token = os.getenv('GITHUB_TOKEN', '')
-        if env_token:
-            logger.info("Using GitHub token from environment variable")
-            return env_token
-            
-        logger.error("No GitHub token found in AWS secrets, Django settings, or environment variables")
-        return ''
+        return {'success': False, 'error': self.UNAVAILABLE_ERROR}
     
     def _prepare_issue_data(self, data: Dict[str, Any]) -> Dict[str, Any]:
         """Prepare the issue data for GitHub API"""
@@ -260,21 +214,13 @@ class ReportIssueView(View):
     
 
     
-    def _make_github_api_request(self, token: str, issue_data: Dict[str, Any]) -> requests.Response:
+    def _make_github_api_request(self, session: requests.Session, issue_data: Dict[str, Any]) -> requests.Response:
         """Make the actual API request to GitHub"""
         
         url = f"{self.GITHUB_API_URL}/repos/{self.GITHUB_REPO_OWNER}/{self.GITHUB_REPO_NAME}/issues"
         
-        headers = {
-            'Authorization': f'token {token}',
-            'Accept': 'application/vnd.github.v3+json',
-            'Content-Type': 'application/json',
-            'User-Agent': 'Brain-Score-Website/1.0'
-        }
-        
-        return requests.post(
+        return session.post(
             url,
-            headers=headers,
             json=issue_data,
             timeout=30
         )
