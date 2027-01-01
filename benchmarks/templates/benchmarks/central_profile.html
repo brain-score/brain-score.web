@@ -32,6 +32,23 @@
             </div>
         </form>
         <br>
+        <div class="box profile-badges" id="badges">
+            <h4 class="title is-5">Your badges</h4>
+            {% if badges %}
+                {% include "benchmarks/components/contributor-badges.html" with badges=badges %}
+                <ul class="profile-badge-list">
+                    {% for badge in badges %}
+                        <li><strong>{{ badge.label }}</strong> {{ badge.description }}.</li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No badges yet. Badges come from public models only.</p>
+            {% endif %}
+            {% if badge_progress %}
+                <p class="profile-badge-progress">{{ badge_progress.count }} of {{ badge_progress.next }} public models for the {{ badge_progress.next }}+ models badge.</p>
+            {% endif %}
+            <p class="profile-badge-progress">Badges show beside your display name on the pages of your public models.</p>
+        </div>
         {% for domain in domains %}
             <div class="box">
                 <p class="benefits_info is-size-5-mobile">

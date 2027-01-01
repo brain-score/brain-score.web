@@ -1,0 +1,42 @@
+{% comment %}Researcher quotes (quotes, from testimonials.yaml). Optional: renders nothing while the key is absent or empty. 1 to 3 quotes form a static row; 4 or more rotate with static/benchmarks/js/home-quotes.js, which shows the controls. Without JavaScript the list is a scrollable row. Contract: benchmarks/views/landing.py.{% endcomment %}
+{% load static %}
+{% if quotes %}
+<section class="home-quotes{% if quotes|length > 3 %} home-quotes--rotating{% else %} home-quotes--static{% endif %}"
+         aria-labelledby="home-quotes-title"{% if quotes|length > 3 %} aria-roledescription="carousel" data-home-quotes{% endif %}>
+    <div class="landing-section-heading landing-section-heading--wide home-quotes__heading">
+        <div>
+            <h2 id="home-quotes-title">Who's using Brain-Score</h2>
+        </div>
+        {% if quotes|length > 3 %}
+        <div class="home-quotes__controls" role="group" aria-label="Quote controls" hidden data-quotes-controls>
+            <button type="button" class="home-quotes__button home-quotes__button--previous" aria-controls="home-quotes-list" data-quotes-previous>
+                <span aria-hidden="true">&larr;</span><span class="is-sr-only">Previous quote</span>
+            </button>
+            <button type="button" class="home-quotes__button home-quotes__button--pause" aria-controls="home-quotes-list" data-quotes-pause>
+                <span class="home-quotes__pause-icon" aria-hidden="true"></span><span class="is-sr-only" data-quotes-pause-label>Pause quotes</span>
+            </button>
+            <button type="button" class="home-quotes__button home-quotes__button--next" aria-controls="home-quotes-list" data-quotes-next>
+                <span aria-hidden="true">&rarr;</span><span class="is-sr-only">Next quote</span>
+            </button>
+        </div>
+        {% endif %}
+    </div>
+    <ul class="home-quotes__list" id="home-quotes-list" aria-label="Quotes from researchers"{% if quotes|length > 3 %} tabindex="0"{% endif %}>
+        {% for item in quotes %}
+        <li class="home-quotes__item"{% if quotes|length > 3 %} aria-roledescription="slide" aria-label="{{ forloop.counter }} of {{ quotes|length }}"{% endif %}>
+            <figure class="home-quotes__card">
+                <blockquote class="home-quotes__text"><p>{{ item.quote }}</p></blockquote>
+                <figcaption class="home-quotes__person">
+                    {% if item.photo %}<img class="home-quotes__photo" src="{% static item.photo %}" alt="" width="160" height="160" loading="lazy" decoding="async">{% else %}<span class="landing-avatar home-quotes__avatar" aria-hidden="true">{{ item.initials }}</span>{% endif %}
+                    <span class="home-quotes__who">
+                        {% if item.link %}<a class="home-quotes__name" href="{{ item.link }}" rel="noopener">{{ item.name }}</a>{% else %}<span class="home-quotes__name">{{ item.name }}</span>{% endif %}
+                        <span class="home-quotes__affiliation">{% if item.role %}<span class="home-quotes__role">{{ item.role }}</span>, {% endif %}<span class="home-quotes__institution">{{ item.institution }}</span></span>
+                    </span>
+                </figcaption>
+            </figure>
+        </li>
+        {% endfor %}
+    </ul>
+    {% if quotes|length > 3 %}<script defer src="{% static 'benchmarks/js/home-quotes.js' %}"></script>{% endif %}
+</section>
+{% endif %}

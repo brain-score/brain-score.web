@@ -18,6 +18,8 @@ import gzip
 import os
 import yaml
 
+from benchmarks.context_accounts import reduce_context_accounts
+
 logger = logging.getLogger(__name__)
 
 NEWS_FILE = os.path.join(settings.BASE_DIR, 'news.yaml')
@@ -59,17 +61,192 @@ def load_news():
     return entries
 
 
-def cache_page_for_public_only(timeout: int):
+TESTIMONIALS_FILE = os.path.join(settings.BASE_DIR, 'testimonials.yaml')
+TESTIMONIAL_PHOTO_DIR = 'benchmarks/img/testimonials'
+TESTIMONIAL_QUOTE_LIMIT = 280
+TESTIMONIAL_TEXT_FIELDS = ('name', 'institution', 'quote', 'role', 'photo', 'link')
+_ALLOWED_CONTROL = frozenset('\t\n\r')
+
+
+def _testimonial_text(item, field, required):
+    """The string of ``field`` with spaces collapsed; None when absent or blank.
+
+    Raises ValueError with a fixed reason when the value is not a string after YAML parsing
+    (a date, number, list or mapping), cannot be encoded as UTF-8 (a lone surrogate), or
+    holds a control, format, private-use or unassigned character other than tab or newline.
+    """
+    import unicodedata
+
+    value = item.get(field)
+    if value is None:
+        if required:
+            raise ValueError(f"missing {field}")
+        return None
+    if not isinstance(value, str):
+        raise ValueError(f"{field} is not text")
+    try:
+        value.encode('utf-8')
+    except UnicodeEncodeError:
+        raise ValueError(f"{field} is not valid text") from None
+    if any(unicodedata.category(char)[0] == 'C' and char not in _ALLOWED_CONTROL
+           for char in value):
+        raise ValueError(f"{field} holds an invisible or control character")
+    text = " ".join(value.split())
+    if not text:
+        if required:
+            raise ValueError(f"missing {field}")
+        return None
+    return text
+
+
+def _testimonial_photo(photo):
+    """The static path of a photo file name, or (None, reason) when it may not be used.
+
+    The file must be a regular file directly inside the photo folder after the path is
+    resolved: no folder part, no hidden name, no symbolic link.
+    """
+    if '/' in photo or '\\' in photo or photo.startswith('.'):
+        return None, "photo is not a plain file name"
+    folder = os.path.realpath(os.path.join(settings.BASE_DIR, 'static', TESTIMONIAL_PHOTO_DIR))
+    path = os.path.join(folder, photo)
+    if os.path.islink(path):
+        return None, "photo is a symbolic link"
+    resolved = os.path.realpath(path)
+    if os.path.dirname(resolved) != folder or not os.path.isfile(resolved):
+        return None, "photo file not found"
+    return f"{TESTIMONIAL_PHOTO_DIR}/{photo}", None
+
+
+def _testimonial_link(link):
+    """True when ``link`` is an http or https address with a host; never raises."""
+    from urllib.parse import urlsplit
+    try:
+        parsed = urlsplit(link)
+        return parsed.scheme.lower() in ('http', 'https') and bool(parsed.netloc)
+    except ValueError:
+        return False
+
+
+def _testimonial(item):
+    """One valid homepage quote from a ``testimonials.yaml`` entry; ValueError names the reason.
+
+    Every text field is checked before anything else. Problems with the optional ``photo``
+    and ``link`` drop that field and are returned as warnings; the entry itself stays.
+    """
+    from benchmarks.public_names import initials, public_display_name
+
+    if not isinstance(item, dict):
+        raise ValueError("not a mapping")
+    if item.get('consent') is not True and str(item.get('consent')).strip().lower() != 'yes':
+        raise ValueError("no consent: yes")
+    text = {field: _testimonial_text(item, field, required=field in ('name', 'institution', 'quote'))
+            for field in TESTIMONIAL_TEXT_FIELDS}
+    name = public_display_name(text['name'])
+    if not name:
+        raise ValueError("name may not be shown")
+    if len(text['quote']) > TESTIMONIAL_QUOTE_LIMIT:
+        raise ValueError(f"quote longer than {TESTIMONIAL_QUOTE_LIMIT} characters")
+
+    problems = []
+    photo = None
+    if text['photo']:
+        photo, problem = _testimonial_photo(text['photo'])
+        if problem:
+            problems.append(problem)
+    link = text['link']
+    if link and not _testimonial_link(link):
+        problems.append("link is not an http or https address")
+        link = None
+
+    entry = {
+        'quote': text['quote'], 'name': name, 'institution': text['institution'],
+        'role': text['role'], 'photo': photo, 'link': link, 'initials': initials(name),
+    }
+    return entry, problems
+
+
+def _parse_testimonials(data):
+    """The valid entries of the bytes of ``testimonials.yaml``; raises on a file-level error."""
+    raw = yaml.safe_load(data.decode('utf-8')) or []
+    if not isinstance(raw, list):
+        raise ValueError("the top level is not a list")
+
+    entries = []
+    for index, item in enumerate(raw):
+        try:
+            entry, problems = _testimonial(item)
+        except ValueError as exc:
+            logger.warning("Skipped testimonials.yaml entry %d: %s", index, exc)
+            continue
+        for problem in problems:
+            logger.warning("testimonials.yaml entry %d: %s", index, problem)
+        entries.append(entry)
+    return entries
+
+
+TESTIMONIALS_MAX_BYTES = 256 * 1024
+_testimonials_memo = {}
+_testimonials_lock = threading.Lock()
+
+
+def load_testimonials():
+    """Load the homepage quotes from ``testimonials.yaml``, in file order. Never raises.
+
+    Each call reads the bytes of the file (at most TESTIMONIALS_MAX_BYTES; a larger file gives
+    an empty list and a warning) and compares their SHA-256 digest with the memo of this
+    process: the same content is not parsed again, other content is, whatever the file's
+    modification time and size. A missing or unreadable file gives an empty list and clears
+    the memo. The memo holds only validated entries with consent (or an empty list for
+    content that could not be parsed); it is not shared between processes. Callers get copies.
+
+    Each returned entry is a dict with ``quote``, ``name`` (passed through
+    ``public_display_name``), ``institution``, ``initials``, and ``role``, ``photo`` (a static
+    path) and ``link`` (http or https), each None when absent. An invalid entry is skipped with
+    a warning that names its index and a fixed reason, never its content. A missing file gives
+    an empty list; any error while the file is read, parsed or checked (broken YAML, a
+    malformed date such as 2026-19-52) gives an empty list and one warning.
+    """
+    path = TESTIMONIALS_FILE
+    with _testimonials_lock:
+        try:
+            with open(path, 'rb') as f:
+                data = f.read(TESTIMONIALS_MAX_BYTES + 1)
+        except FileNotFoundError:
+            _testimonials_memo.pop(path, None)
+            return []
+        except Exception as exc:
+            _testimonials_memo.pop(path, None)
+            logger.warning("Could not load testimonials.yaml: %s", type(exc).__name__)
+            return []
+        if len(data) > TESTIMONIALS_MAX_BYTES:
+            _testimonials_memo.pop(path, None)
+            logger.warning("Could not load testimonials.yaml: %s", "FileTooLarge")
+            return []
+        digest = hashlib.sha256(data).digest()
+        memo = _testimonials_memo.get(path)
+        if memo is None or memo[0] != digest:
+            try:
+                entries = _parse_testimonials(data)
+            except Exception as exc:
+                logger.warning("Could not load testimonials.yaml: %s", type(exc).__name__)
+                entries = []
+            memo = (digest, entries)
+            _testimonials_memo[path] = memo
+    return [dict(entry) for entry in memo[1]]
+
+
+def cache_page_for_public_only(timeout: int, key_prefix: Optional[str] = None):
     """
     Cache decorator that only caches public leaderboard requests.
     Profile views (user_view=true) bypass the cache entirely.
 
     Args:
         timeout: Cache timeout in seconds
+        key_prefix: Optional page-cache key prefix; change it to drop pages cached before
     """
     def decorator(view_func):
         # Gzip before caching so cache hits skip re-compressing the response.
-        cached_view = cache_page(timeout)(gzip_page(view_func))
+        cached_view = cache_page(timeout, key_prefix=key_prefix)(gzip_page(view_func))
 
         @wraps(view_func)
         def wrapper(request, *args, **kwargs):
@@ -118,6 +295,13 @@ def estimate_size(obj: Any) -> int:
         return 0
 
 # Cache utility functions and decorators
+# Part of every context cache key. Change it when the cached content changes shape, so that
+# entries written by older code are never read; they expire after their timeout.
+# "accounts1": user, owner and submitter of the model rows hold only id, display_name and
+# email (migration 0037 and benchmarks.context_accounts).
+CONTEXT_KEY_VERSION = "accounts1"
+
+
 def cache_get_context(timeout=24 * 60 * 60, key_prefix: Optional[str] = None, use_compression: bool = False) -> Callable:
     """
     Decorator that caches get_context-like functions in Redis under a versioned key prefix.
@@ -198,9 +382,9 @@ def cache_get_context(timeout=24 * 60 * 60, key_prefix: Optional[str] = None, us
             
             # Include key_prefix in visible cache key structure if provided
             if key_prefix:
-                cache_key = f"{domain}:{key_prefix}:v{cache_version}:{fingerprint}"
+                cache_key = f"{domain}:{key_prefix}:{CONTEXT_KEY_VERSION}:v{cache_version}:{fingerprint}"
             else:
-                cache_key = f"{domain}:v{cache_version}:{fingerprint}"
+                cache_key = f"{domain}:{CONTEXT_KEY_VERSION}:v{cache_version}:{fingerprint}"
             
             # Add compression suffix to cache key if using compression
             if use_compression:
@@ -234,8 +418,9 @@ def cache_get_context(timeout=24 * 60 * 60, key_prefix: Optional[str] = None, us
             logger.debug(f"Context execution took {func_end - func_start:.3f}s")
             
             
-            # Store result in cache
+            # Store result in cache, with the account JSON of the model rows reduced first
             try:
+                reduce_context_accounts(result)
                 if use_compression:
                     # Compress the data before storing
                     compress_start = time.time()
@@ -409,6 +594,9 @@ def refresh_cache(request: HttpRequest, domain: str = "vision") -> JsonResponse:
     
     # Clear cache (now includes user-specific caches by default)
     result = invalidate_domain_cache(domain=domain, preserve_sessions=preserve_sessions)
+    # The homepage entry matches none of the patterns above; it never raises.
+    from benchmarks.home_cache import invalidate_landing_cache
+    invalidate_landing_cache()
     
     if result["status"] != "success":
         return JsonResponse(result, status=500 if result["status"] == "error" else 200)

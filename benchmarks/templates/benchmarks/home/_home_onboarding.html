@@ -1,0 +1,23 @@
+{% comment %}"New here?" card beside the activity panel. No context keys. Contract: benchmarks/views/landing.py.{% endcomment %}
+{% load static %}
+<aside class="landing-onboarding" aria-labelledby="landing-onboarding-title">
+    <picture class="landing-onboarding__network" aria-hidden="true">
+        <source srcset="{% static 'benchmarks/img/CNN_abstract.avif' %}" type="image/avif">
+        <source srcset="{% static 'benchmarks/img/CNN_abstract.webp' %}" type="image/webp">
+        <img src="{% static 'benchmarks/img/CNN_abstract.png' %}" alt="" decoding="async">
+    </picture>
+    <span class="landing-onboarding__icon" aria-hidden="true"><i class="fa-solid fa-compass"></i></span>
+    <p class="landing-eyebrow">New here?</p>
+    <h2 id="landing-onboarding-title">Learn how Brain-Score works</h2>
+    <p>
+        Start with the scientific idea, then explore how benchmarks turn experimental
+        measurements into executable tests for models.
+    </p>
+    <ol class="landing-onboarding__steps">
+        <li><span>1</span>Choose a model or benchmark</li>
+        <li><span>2</span>Inspect its scores and metadata</li>
+        <li><span>3</span>Compare it with the field</li>
+    </ol>
+    <a class="button landing-button" href="/tutorials/">Start with Brain-Score</a>
+    <a class="landing-text-link" href="/faq/">What is a Brain-Score?</a>
+</aside>

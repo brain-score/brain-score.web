@@ -95,12 +95,12 @@ class DockerfileTests(SimpleTestCase):
 
     def test_root_data_files_are_copied_into_the_image(self):
         from django.conf import settings
-        from benchmarks.utils import NEWS_FILE
+        from benchmarks.utils import NEWS_FILE, TESTIMONIALS_FILE
 
         with open(os.path.join(settings.BASE_DIR, 'Dockerfile'), encoding='utf-8') as f:
             sources = [line.split()[1].rstrip('/') for line in f
                        if line.split()[:1] == ['COPY'] and len(line.split()) >= 3]
-        for path in (NEWS_FILE, bc.CHANGES_FILE):
+        for path in (NEWS_FILE, bc.CHANGES_FILE, TESTIMONIALS_FILE):
             relative = os.path.relpath(path, settings.BASE_DIR)
             with self.subTest(relative):
                 self.assertTrue(any(relative == src or relative.startswith(src + os.sep) for src in sources),

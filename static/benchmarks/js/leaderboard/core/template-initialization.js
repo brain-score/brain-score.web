@@ -328,8 +328,10 @@ function setupLayoutToggleHandlers() {
   // Enhanced layout toggle functionality
   let isPanelVisible = false;
 
-  // Check for saved preference and set initial state
-  const savedLayout = localStorage.getItem('leaderboardLayout');
+  // Check for saved preference and set initial state. A phone has no sidebar mode: its
+  // filter panel is a drawer (leaderboard/core/mobile-layout.js); the saved preference stays.
+  const phone = !!window.LeaderboardMobile?.isPhone(window);
+  const savedLayout = phone ? 'horizontal' : localStorage.getItem('leaderboardLayout');
   if (savedLayout === 'sidebar') {
     container.classList.add('sidebar-mode');
     panel.classList.add('hidden');
@@ -458,6 +460,8 @@ function setupLayoutToggleHandlers() {
       }
     });
   }
+
+  window.LeaderboardMobile?.setupFilterDrawer(document, window);
 
   // Final URL parsing with delay to avoid conflicts
   setTimeout(() => {

@@ -1,0 +1,41 @@
+{% comment %}Compare entry cards. No context keys. Contract: benchmarks/views/landing.py.{% endcomment %}
+<section class="landing-compare" aria-labelledby="landing-compare-title">
+    <div class="landing-section-heading landing-section-heading--wide">
+        <div>
+            <p class="landing-eyebrow">Look beyond a single score</p>
+            <h2 id="landing-compare-title">Compare the evidence</h2>
+            <p>Move from ranking to analysis with the new comparison dashboards.</p>
+        </div>
+    </div>
+    <div class="landing-compare__grid">
+        <a class="landing-compare-card" href="/vision/compare/">
+            <div class="landing-compare-card__copy">
+                <span class="landing-tag landing-tag--benchmark">Benchmarks</span>
+                <h3>Which measurements move together?</h3>
+                <p>Build a benchmark cohort, inspect correlations, and follow their stability through time.</p>
+                <span class="landing-card-link">Compare benchmarks <span aria-hidden="true">&rarr;</span></span>
+            </div>
+            <div class="landing-mini-matrix" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+                <span></span><span></span><span></span><span></span>
+            </div>
+        </a>
+        <a class="landing-compare-card landing-compare-card--models" href="/vision/compare/?tab=models">
+            <div class="landing-compare-card__copy">
+                <span class="landing-tag landing-tag--model">Models</span>
+                <h3>Where do two models meaningfully differ?</h3>
+                <p>Compare scores, benchmark branches, ranks, and historical trajectories side by side.</p>
+                <span class="landing-card-link">Compare models <span aria-hidden="true">&rarr;</span></span>
+            </div>
+            <div class="landing-mini-differences" aria-hidden="true">
+                <span><i></i><b></b></span>
+                <span><i></i><b></b></span>
+                <span><i></i><b></b></span>
+                <span><i></i><b></b></span>
+                <span><i></i><b></b></span>
+            </div>
+        </a>
+    </div>
+</section>

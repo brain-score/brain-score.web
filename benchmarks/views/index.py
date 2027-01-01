@@ -369,9 +369,13 @@ def get_visibility(model, user):
     # Handles private competition models:
     if (not model.public) and (model.competition is not None):
         # Model is a private competition model, and user is logged in (or superuser)
-        if (user is not None) and (user.is_superuser or 
-                                  (isinstance(model.user, dict) and model.user.get('id') == user.id) or
-                                  (hasattr(model.user, 'id') and model.user.id == user.id)):
+        if isinstance(model.user, dict):
+            owner_id = model.user.get('id')
+        else:
+            owner_id = getattr(model.user, 'id', None)
+        # an absent owner id never matches, also not the absent id of an anonymous visitor
+        if (user is not None) and (user.is_superuser or
+                                  (owner_id is not None and owner_id == user.id)):
             return "private_owner"
         # Model is a private competition model, and user is NOT logged in (or NOT superuser)
         else:

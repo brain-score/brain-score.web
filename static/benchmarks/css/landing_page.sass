@@ -347,3 +347,1296 @@ button.simple_button
     margin: auto
   .text-default-small
     font-size: 100%
+
+// Dashboard landing page
+.landing-nav
+  border-bottom: 1px solid var(--c-sky-11-a08)
+  box-shadow: var(--shadow-12)
+
+  .landing-nav__links
+    align-items: center
+
+    > .navbar-item
+      color: var(--c-ink-gray4)
+      font-size: var(--fs-25)
+      font-weight: var(--fw-semibold)
+
+      &:hover
+        color: var(--c-sky-link)
+        background: transparent
+
+.landing-dashboard
+  min-height: 100vh
+
+  // the page frame (_frame.sass) gives width, gutters, gaps and the heading scale
+  > .landing-frame
+    padding-bottom: 0
+  padding-top: var(--sp-44)
+  color: var(--c-ink-gray4)
+  font-family: var(--font-sans)
+  background: var(--surface-dashboard)
+
+  h1, h2, h3, p
+    margin: 0
+
+  h1
+    max-width: 720px
+    font-size: var(--fs-home-title)
+    line-height: 1.04
+    letter-spacing: -0.045em
+    font-weight: var(--fw-bold)
+
+  h2
+    font-size: var(--title-page)
+    line-height: 1.15
+    letter-spacing: -0.03em
+    font-weight: var(--fw-bold)
+
+  h3
+    font-size: var(--title-sub)
+    line-height: 1.25
+    font-weight: var(--fw-bold)
+
+  a
+    color: inherit
+
+.landing-dashboard__intro
+  position: relative
+  display: grid
+  grid-template-columns: minmax(0, 1.08fr) minmax(360px, 0.92fr)
+  min-height: 390px
+  margin-top: var(--space-6)
+  margin-bottom: var(--frame-gap)
+  overflow: hidden
+  border: 1px solid var(--c-green-52-a16)
+  border-radius: var(--radius-12)
+  background: var(--surface-dashboard-intro)
+  box-shadow: var(--shadow-10)
+
+  &::after
+    content: ""
+    position: absolute
+    right: 27%
+    bottom: -84px
+    width: 240px
+    height: 240px
+    border: 1px solid var(--c-white-a46)
+    border-radius: var(--radius-round)
+
+.landing-hero__copy
+  position: relative
+  z-index: 2
+  display: flex
+  flex-direction: column
+  align-items: flex-start
+  justify-content: center
+  padding: var(--sp-41) var(--sp-27) var(--sp-39) 7%
+
+.landing-hero__wordmark
+  width: clamp(245px, 30vw, 410px)
+  max-width: 88%
+  height: auto
+  margin-bottom: var(--sp-20)
+
+.landing-hero__summary
+  max-width: 600px
+  margin-top: var(--sp-22) !important
+  color: var(--c-sky-34)
+  font-size: var(--fs-27)
+  line-height: 1.7
+
+.landing-hero__art
+  position: relative
+  z-index: 1
+  min-height: 390px
+
+  &::before
+    content: ""
+    position: absolute
+    inset: 28px 30px 28px 0
+    border: 1px solid var(--c-white-a45)
+    border-radius: var(--radius-round)
+
+  img
+    position: absolute
+    right: -12%
+    bottom: -6%
+    width: auto
+    height: 112%
+    max-width: none
+    opacity: 0.94
+
+.landing-bridge
+  display: grid
+  grid-template-columns: auto minmax(116px, 190px) auto
+  gap: var(--sp-13)
+  align-items: center
+  width: min(100%, 510px)
+  margin-top: var(--sp-33)
+
+.landing-bridge__endpoint
+  font-size: var(--fs-8)
+  font-weight: var(--fw-heavy)
+  letter-spacing: 0.08em
+  text-transform: uppercase
+
+  &.landing-bridge__endpoint--models
+    color: var(--c-sky-39)
+
+  &.landing-bridge__endpoint--brain
+    color: var(--c-green-32)
+    text-align: right
+
+.landing-bridge__line
+  position: relative
+  display: block
+  height: 2px
+  background: var(--surface-bridge-line)
+
+  &::before, &::after
+    content: ""
+    position: absolute
+    top: 50%
+    width: 8px
+    height: 8px
+    border-radius: var(--radius-round)
+    transform: translateY(-50%)
+
+  &::before
+    left: 0
+    background: var(--brand-blue)
+
+  &::after
+    right: 0
+    background: var(--brand-green)
+
+  img
+    position: absolute
+    top: 50%
+    left: 50%
+    width: 29px
+    height: 29px
+    padding: var(--sp-5)
+    border-radius: var(--radius-round)
+    background: var(--c-white-a92)
+    transform: translate(-50%, -50%)
+    box-shadow: var(--shadow-11)
+
+.landing-eyebrow
+  margin-bottom: var(--sp-11) !important
+  color: var(--c-green-32)
+  font-size: var(--fs-13)
+  font-weight: var(--fw-heavy)
+  letter-spacing: 0.13em
+  text-transform: uppercase
+
+.landing-button.button
+  min-height: 42px
+  padding: var(--sp-12) var(--sp-21)
+  border: 1px solid transparent
+  border-radius: var(--radius-5)
+  background: var(--surface-button)
+  color: var(--c-white)
+  font-weight: var(--fw-bold)
+  box-shadow: none
+  transition: transform var(--motion-4) ease, box-shadow var(--motion-4) ease, background var(--motion-4) ease
+
+  &:hover, &:focus
+    border-color: transparent
+    background: var(--surface-button-hover)
+    color: var(--c-white)
+    transform: translateY(-1px)
+    box-shadow: var(--shadow-14)
+
+  &.landing-button--compact
+    min-height: 34px
+    padding: var(--sp-7) var(--sp-18)
+    font-size: var(--fs-20)
+
+  &.landing-button--outline
+    border-color: var(--c-gray-75)
+    background: var(--c-white-a74)
+    color: var(--c-sky-32)
+
+    &:hover, &:focus
+      border-color: var(--brand-blue)
+      background: var(--c-white-a94)
+      color: var(--c-sky-28)
+
+  &.landing-button--full
+    width: 100%
+    margin-top: var(--sp-23)
+
+.landing-text-link
+  display: inline-flex
+  align-items: center
+  color: var(--c-sky-34b) !important
+  font-size: var(--fs-23)
+  font-weight: var(--fw-bold)
+  text-decoration: none
+
+  &:hover
+    text-decoration: underline
+
+.landing-panel
+  position: relative
+  overflow: hidden
+  border: 1px solid var(--c-gray-89)
+  border-radius: var(--radius-8)
+  background: var(--c-white-a94)
+  box-shadow: var(--shadow-4)
+
+  &::before
+    content: ""
+    position: absolute
+    z-index: 2
+    top: 0
+    right: 0
+    left: 0
+    height: 4px
+    background: var(--surface-panel-before)
+
+  &.landing-panel--models::before
+    background: var(--brand-blue)
+
+  &.landing-panel--benchmarks::before
+    background: var(--brand-green)
+
+.landing-opening
+  display: grid
+  grid-template-columns: minmax(0, 2.15fr) minmax(290px, 0.85fr)
+  gap: var(--frame-gap)
+  align-items: stretch
+
+.landing-activity
+  padding: var(--sp-31)
+
+.landing-section-heading
+  display: flex
+  align-items: flex-start
+  justify-content: space-between
+  gap: var(--sp-31)
+
+  > a
+    flex: 0 0 auto
+    margin-top: var(--sp-9)
+    color: var(--c-sky-34b)
+    font-size: var(--fs-21)
+    font-weight: var(--fw-bold)
+
+  &.landing-section-heading--wide
+    align-items: flex-end
+    margin-bottom: var(--sp-29)
+
+    > div > p:not(.landing-eyebrow)
+      max-width: 700px
+      margin-top: var(--sp-11)
+      color: var(--c-sky-41)
+      line-height: 1.65
+
+.landing-update-grid
+  display: grid
+  grid-template-columns: repeat(3, minmax(0, 1fr))
+  gap: var(--sp-14)
+  margin-top: var(--sp-25)
+
+.landing-update-card
+  min-height: 132px
+  padding: var(--sp-17)
+  border: 1px solid var(--c-gray-91)
+  border-radius: var(--radius-6)
+  background: var(--c-gray-98)
+
+  > a, > span
+    display: -webkit-box
+    overflow: hidden
+    color: var(--c-ink-gray4)
+    font-size: var(--fs-24)
+    font-weight: var(--fw-bold)
+    line-height: 1.45
+    text-decoration: none
+    -webkit-box-orient: vertical
+    -webkit-line-clamp: 3
+
+  > a:hover
+    color: var(--c-sky-34b)
+
+.landing-update-card__meta
+  display: flex
+  align-items: center
+  justify-content: space-between
+  gap: var(--sp-9)
+  margin-bottom: var(--sp-16)
+
+  time
+    color: var(--c-sky-54)
+    font-size: var(--fs-13)
+    font-weight: var(--fw-semibold)
+
+.landing-tag
+  display: inline-flex
+  align-items: center
+  width: fit-content
+  padding: var(--sp-3) var(--sp-9)
+  border-radius: var(--radius-pill)
+  background: var(--c-gray-94)
+  color: var(--c-green-26)
+  font-size: var(--fs-6)
+  font-weight: var(--fw-heavy)
+  letter-spacing: 0.05em
+  text-transform: uppercase
+
+  &.landing-tag--model
+    background: var(--c-gray-94b)
+    color: var(--c-sky-34b)
+
+  &.landing-tag--story
+    background: var(--c-gray-95)
+    color: var(--c-violet-43)
+
+  &.landing-tag--platform
+    background: var(--c-gray-95b)
+    color: var(--c-blue-45)
+
+.landing-tag-select
+  padding-right: var(--sp-23)
+  border: 0
+  cursor: pointer
+  font-family: inherit
+  appearance: none
+  -webkit-appearance: none
+  background: var(--c-gray-94) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%23137340' stroke-opacity='.45' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 8px center
+
+  &:hover
+    background-color: var(--c-gray-91b)
+
+  &:focus-visible
+    outline: 2px solid var(--c-green-32-a32)
+    outline-offset: 2px
+
+.landing-space-toggle[hidden]
+  display: none
+
+.landing-submissions-heading
+  display: flex
+  align-items: baseline
+  justify-content: space-between
+  gap: var(--sp-23)
+  margin: var(--sp-31) 0 var(--sp-9)
+  padding-top: var(--sp-23)
+  border-top: 1px solid var(--c-gray-91c)
+
+  h3
+    color: var(--c-sky-39)
+    font-size: var(--fs-26)
+
+  a
+    color: var(--c-sky-34b)
+    font-size: var(--fs-16)
+    font-weight: var(--fw-bold)
+
+.landing-submission-list
+  display: grid
+  grid-template-columns: repeat(2, minmax(0, 1fr))
+  gap: var(--sp-6) var(--sp-25)
+
+.landing-submission
+  display: grid
+  grid-template-columns: 34px minmax(0, 1fr) auto
+  gap: var(--sp-11)
+  align-items: center
+  min-width: 0
+  padding: var(--sp-9) var(--sp-5)
+  border-radius: var(--radius-4)
+  text-decoration: none
+
+  &:hover
+    background: var(--c-gray-96)
+
+  > time
+    color: var(--c-sky-56)
+    font-size: var(--fs-9)
+
+.landing-avatar
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 34px
+  height: 34px
+  border: 1px solid var(--c-sky-83)
+  border-radius: var(--radius-round)
+  background: var(--c-gray-95c)
+  color: var(--c-sky-35)
+  font-size: var(--fs-8)
+  font-weight: var(--fw-heavy)
+
+.landing-submission__body
+  min-width: 0
+
+  strong, span
+    display: block
+    overflow: hidden
+    text-overflow: ellipsis
+    white-space: nowrap
+
+  strong
+    color: var(--c-sky-19)
+    font-size: var(--fs-17)
+
+  span
+    margin-top: var(--sp-2)
+    color: var(--c-sky-49)
+    font-size: var(--fs-8)
+
+.landing-onboarding
+  position: relative
+  display: flex
+  flex-direction: column
+  min-height: 100%
+  overflow: hidden
+  padding: var(--sp-32)
+  border-radius: var(--radius-8)
+  background: var(--surface-onboarding)
+  color: var(--c-white)
+  box-shadow: var(--shadow-5)
+
+  .landing-eyebrow
+    position: relative
+    z-index: 1
+    color: var(--c-green-70)
+
+  h2
+    position: relative
+    z-index: 1
+    max-width: 300px
+    font-size: var(--fs-29)
+
+  > p:not(.landing-eyebrow)
+    position: relative
+    z-index: 1
+    margin-top: var(--sp-17)
+    color: var(--c-gray-87)
+    font-size: var(--fs-24)
+    line-height: 1.65
+
+  .landing-button
+    position: relative
+    z-index: 1
+    margin-top: auto
+    border-color: var(--c-green-64)
+    background: var(--c-green-64)
+    color: var(--c-green-12)
+
+  .landing-text-link
+    position: relative
+    z-index: 1
+    justify-content: center
+    margin-top: var(--sp-17)
+    color: var(--c-teal-83) !important
+
+.landing-onboarding__icon
+  position: relative
+  z-index: 1
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 44px
+  height: 44px
+  margin-bottom: var(--sp-32)
+  border: 1px solid var(--c-white-a20)
+  border-radius: var(--radius-7)
+  color: var(--c-green-70)
+  background: var(--c-white-a08)
+
+.landing-onboarding__steps
+  margin: var(--sp-26) 0 var(--sp-31)
+  padding: 0
+  list-style: none
+
+  li
+    display: flex
+    align-items: center
+    gap: var(--sp-11)
+    margin: var(--sp-11) 0
+    color: var(--c-gray-92)
+    font-size: var(--fs-18)
+
+    span
+      display: inline-flex
+      align-items: center
+      justify-content: center
+      width: 22px
+      height: 22px
+      border-radius: var(--radius-round)
+      background: var(--c-green-70-a13)
+      color: var(--c-green-73)
+      font-size: var(--fs-9)
+      font-weight: var(--fw-heavy)
+
+.landing-onboarding__network
+  position: absolute
+  right: -92px
+  bottom: -58px
+  width: 300px
+  pointer-events: none
+  opacity: 0.13
+  transform: rotate(-8deg)
+
+  img
+    display: block
+    width: 100%
+
+.landing-onboarding__steps
+  position: relative
+  z-index: 1
+
+.landing-explore, .landing-compare
+  padding-top: calc(2 * var(--frame-section))
+
+.landing-explore__grid
+  display: grid
+  grid-template-columns: minmax(0, 1.75fr) minmax(300px, 0.75fr)
+  gap: var(--frame-gap)
+
+.landing-space-card, .landing-leaderboard-preview
+  padding: var(--sp-27)
+
+.landing-card-heading
+  display: flex
+  align-items: flex-start
+  justify-content: space-between
+  gap: var(--sp-23)
+  margin-bottom: var(--sp-17)
+
+  h3
+    margin-top: var(--sp-9)
+
+.landing-card-heading__hint
+  color: var(--c-sky-53)
+  font-size: var(--fs-11)
+
+.landing-card-heading__tools
+  display: flex
+  align-items: center
+  gap: var(--sp-11)
+  margin-top: var(--sp-2)
+
+.landing-space-toggle
+  display: inline-flex
+  padding: var(--sp-2)
+  border: 1px solid var(--c-gray-84)
+  border-radius: var(--radius-4)
+  background: var(--c-gray-97)
+
+  button
+    min-width: 34px
+    height: 24px
+    padding: 0 var(--sp-9)
+    cursor: pointer
+    border: 0
+    border-radius: var(--radius-2)
+    background: transparent
+    color: var(--c-gray-45)
+    font: inherit
+    font-size: var(--fs-7)
+    font-weight: var(--fw-heavy)
+
+    &[aria-pressed="true"]
+      background: var(--c-white)
+      color: var(--c-green-32)
+      box-shadow: var(--shadow-8)
+
+    &:focus-visible
+      outline: 2px solid var(--c-green-32-a35)
+      outline-offset: 1px
+
+.landing-icon-button
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 30px
+  height: 30px
+  padding: 0
+  cursor: pointer
+  border: 1px solid var(--c-gray-84)
+  border-radius: var(--radius-3)
+  background: var(--c-white)
+  color: var(--c-teal-39)
+  transition: border-color var(--motion-2) ease, color var(--motion-2) ease, background var(--motion-2) ease
+
+  &[hidden]
+    display: none
+
+  &:hover, &:focus
+    border-color: var(--c-green-32)
+    background: var(--c-gray-96b)
+    color: var(--c-green-32)
+    outline: none
+
+.landing-space
+  position: relative
+  min-height: 390px
+  overflow: hidden
+  user-select: none
+  border: 1px solid var(--c-gray-90)
+  border-radius: var(--radius-5)
+  background: var(--surface-space)
+
+  &.is-2d
+    background: var(--surface-space-is-2d)
+    background-size: 54px 54px
+
+    .landing-space__axis
+      stroke: var(--c-gray-71)
+      stroke-width: 1
+
+    .landing-space__axis-label
+      fill: var(--c-sky-46)
+      font-size: var(--fs-10)
+      font-weight: var(--fw-semibold)
+
+  svg
+    display: block
+    width: 100%
+    min-height: 390px
+    touch-action: none
+
+    &:focus
+      outline: 2px solid var(--c-green-32-a32)
+      outline-offset: -2px
+
+    &.is-3d
+      cursor: grab
+
+    &.is-3d.is-dragging
+      cursor: grabbing
+
+.landing-space__empty
+  display: flex
+  align-items: center
+  justify-content: center
+  min-height: 390px
+  color: var(--c-gray-54)
+  font-size: var(--fs-22)
+
+.landing-space__axis
+  stroke: var(--c-green-32)
+  stroke-linecap: round
+  stroke-width: 1.35
+
+  &.landing-space__axis--2
+    stroke: var(--c-sky-47)
+
+  &.landing-space__axis--3
+    stroke: var(--c-sky-53b)
+
+.landing-space__grid-line
+  stroke: var(--c-gray-87b)
+  stroke-width: 0.75
+
+.landing-space__axis-label
+  fill: var(--c-sky-38)
+  font-size: var(--fs-3)
+  font-weight: var(--fw-bold)
+  paint-order: stroke
+  stroke: var(--c-white-a94)
+  stroke-linejoin: round
+  stroke-width: 3px
+
+.landing-space__point
+  cursor: pointer
+  transition: r var(--motion-1) ease, opacity var(--motion-1) ease, stroke-width var(--motion-1) ease
+
+  &:hover, &:focus
+    r: 7
+    opacity: 1
+    stroke-width: 2.5
+    outline: none
+
+.landing-space__legend
+  position: absolute
+  right: 13px
+  bottom: 11px
+  z-index: 1
+  display: grid
+  grid-template-columns: auto 1fr auto
+  gap: var(--sp-3) var(--sp-6)
+  align-items: center
+  padding: var(--sp-8) var(--sp-10)
+  pointer-events: none
+  border: 1px solid var(--c-gray-84-a88)
+  border-radius: var(--radius-3)
+  background: var(--c-white-a88)
+  backdrop-filter: blur(4px)
+  color: var(--c-sky-44)
+
+  &[hidden]
+    display: none
+
+  > span
+    grid-column: 1 / -1
+    font-size: var(--fs-2)
+    font-weight: var(--fw-bold)
+
+  > i
+    display: block
+    grid-column: 1 / -1
+    width: 84px
+    height: 5px
+    border-radius: var(--radius-pill)
+    background: var(--surface-space-legend-scale)
+
+  > small
+    color: var(--c-gray-52)
+    font-size: var(--fs-1)
+
+    & + small
+      grid-column: 3
+      text-align: right
+
+.landing-space__legend-completion
+  display: grid
+  grid-column: 1 / -1
+  grid-template-columns: repeat(4, 1fr)
+  gap: var(--sp-2) var(--sp-4)
+  margin-top: var(--sp-5)
+  padding-top: var(--sp-6)
+  border-top: 1px solid var(--c-gray-91c)
+  text-align: center
+
+  > span
+    grid-column: 1 / -1
+    font-size: var(--fs-2)
+    font-weight: var(--fw-bold)
+    text-align: left
+
+  b
+    display: block
+    width: 8px
+    height: 8px
+    margin: 0 auto var(--sp-1)
+    border-radius: var(--radius-round)
+    background: var(--c-green-41)
+
+  small
+    color: var(--c-gray-52)
+    font-size: var(--fs-1)
+
+.landing-space__tooltip
+  position: absolute
+  z-index: 2
+  max-width: 245px
+  padding: var(--sp-10) var(--sp-13)
+  pointer-events: none
+  border: 1px solid var(--c-gray-83)
+  border-radius: var(--radius-3)
+  background: var(--c-white-a97)
+  color: var(--c-sky-21)
+  font-size: var(--fs-12)
+  line-height: 1.45
+  box-shadow: var(--shadow-15)
+
+  strong
+    display: block
+    max-width: 220px
+    overflow: hidden
+    margin-bottom: var(--sp-3)
+    text-overflow: ellipsis
+    white-space: nowrap
+
+  em
+    display: block
+    margin-top: var(--sp-4)
+    color: var(--c-sky-44)
+    font-style: normal
+    font-size: var(--fs-5)
+
+  i
+    display: block
+    height: 4px
+    margin-top: var(--sp-3)
+    overflow: hidden
+    border-radius: var(--radius-pill)
+    background: var(--c-gray-91c)
+
+    b
+      display: block
+      height: 100%
+      background: var(--c-green-41)
+
+.landing-method
+  margin-top: var(--sp-14) !important
+  color: var(--c-sky-51)
+  font-size: var(--fs-12)
+  line-height: 1.5
+
+.landing-leaderboard-list
+  border-top: 1px solid var(--c-gray-91c)
+
+.landing-leaderboard-row
+  display: grid
+  grid-template-columns: 28px minmax(0, 1fr) 48px
+  gap: var(--sp-10)
+  align-items: center
+  min-width: 0
+  padding: var(--sp-15) 0
+  border-bottom: 1px solid var(--c-gray-91c)
+  text-decoration: none
+
+  &:hover .landing-leaderboard-row__model strong
+    color: var(--c-sky-34b)
+
+.landing-leaderboard-row__rank
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  width: 24px
+  height: 24px
+  border-radius: var(--radius-round)
+  background: var(--c-gray-95d)
+  color: var(--c-sky-35b)
+  font-size: var(--fs-11)
+  font-weight: var(--fw-heavy)
+
+.landing-leaderboard-row__model
+  min-width: 0
+
+  strong, span
+    display: block
+    overflow: hidden
+    text-overflow: ellipsis
+    white-space: nowrap
+
+  strong
+    font-size: var(--fs-14)
+    transition: color var(--motion-1) ease
+
+  span
+    margin-top: var(--sp-3)
+    color: var(--c-sky-53c)
+    font-size: var(--fs-4)
+
+.landing-leaderboard-row__score
+  color: var(--c-sky-35b)
+  font-size: var(--fs-20)
+  font-variant-numeric: tabular-nums
+  font-weight: var(--fw-heavy)
+  text-align: right
+
+.landing-leaderboard-preview__footer
+  display: flex
+  flex-wrap: wrap
+  gap: var(--sp-6) var(--sp-17)
+  margin-top: var(--sp-16)
+  color: var(--c-sky-53d)
+  font-size: var(--fs-7)
+
+.landing-compare__grid
+  position: relative
+  z-index: 1
+  display: grid
+  grid-template-columns: repeat(2, minmax(0, 1fr))
+  gap: var(--frame-gap)
+
+.landing-compare-card
+  display: grid
+  grid-template-columns: minmax(0, 1fr) 210px
+  gap: var(--sp-32)
+  align-items: center
+  min-height: 285px
+  padding: var(--sp-33)
+  overflow: hidden
+  border: 1px solid var(--c-gray-89)
+  border-top: 4px solid var(--brand-green)
+  border-radius: var(--radius-8)
+  background: var(--c-white)
+  text-decoration: none
+  box-shadow: var(--shadow-3)
+  transition: transform var(--motion-5) ease, box-shadow var(--motion-5) ease
+
+  &:hover
+    transform: translateY(-3px)
+    box-shadow: var(--shadow-7)
+
+  &.landing-compare-card--models
+    border-top-color: var(--brand-blue)
+
+    .landing-card-link
+      color: var(--c-sky-34b)
+
+.landing-compare-card__copy
+  h3
+    margin-top: var(--sp-16)
+    font-size: var(--title-box)
+    line-height: 1.28
+
+  p
+    margin-top: var(--sp-14)
+    color: var(--c-sky-45)
+    font-size: var(--fs-21)
+    line-height: 1.65
+
+.landing-card-link
+  display: inline-block
+  margin-top: var(--sp-27)
+  color: var(--c-green-32)
+  font-size: var(--fs-20)
+  font-weight: var(--fw-heavy)
+
+.landing-mini-matrix
+  display: grid
+  grid-template-columns: repeat(4, 37px)
+  grid-template-rows: repeat(4, 37px)
+  gap: var(--sp-4)
+  justify-content: center
+  padding: var(--sp-25)
+  border-radius: var(--radius-9)
+  background: var(--c-gray-96c)
+  transform: rotate(-3deg)
+
+  span
+    border-radius: var(--radius-1)
+    background: var(--c-gray-93)
+
+    &:nth-child(1), &:nth-child(6), &:nth-child(11), &:nth-child(16)
+      background: var(--c-green-32)
+    &:nth-child(2), &:nth-child(5), &:nth-child(12), &:nth-child(15)
+      background: var(--c-green-62)
+    &:nth-child(3), &:nth-child(9), &:nth-child(8), &:nth-child(14)
+      background: var(--c-green-81)
+    &:nth-child(4), &:nth-child(7), &:nth-child(10), &:nth-child(13)
+      background: var(--c-gray-86)
+
+.landing-mini-differences
+  display: flex
+  flex-direction: column
+  gap: var(--sp-24)
+  padding: var(--sp-28) var(--sp-16)
+
+  span
+    position: relative
+    display: block
+    height: 2px
+    background: var(--c-gray-85)
+
+    &::before, &::after
+      content: ""
+      position: absolute
+      top: 50%
+      width: 7px
+      height: 7px
+      border-radius: var(--radius-round)
+      background: var(--c-gray-85)
+      transform: translateY(-50%)
+
+    &::before
+      left: 0
+    &::after
+      right: 0
+
+    i, b
+      position: absolute
+      top: 50%
+      width: 13px
+      height: 13px
+      border: 3px solid var(--c-white)
+      border-radius: var(--radius-round)
+      transform: translate(-50%, -50%)
+      box-shadow: var(--shadow-1)
+
+    i
+      left: 28%
+      background: var(--brand-blue)
+
+    b
+      left: 66%
+      background: var(--brand-green)
+
+    &:nth-child(2) i
+      left: 45%
+    &:nth-child(2) b
+      left: 78%
+    &:nth-child(3) i
+      left: 67%
+    &:nth-child(3) b
+      left: 36%
+    &:nth-child(4) i
+      left: 22%
+    &:nth-child(4) b
+      left: 55%
+    &:nth-child(5) i
+      left: 75%
+    &:nth-child(5) b
+      left: 48%
+
+.landing-participate
+  position: relative
+  overflow: hidden
+  display: grid
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr)
+  gap: var(--sp-42)
+  align-items: center
+  margin-top: calc(2 * var(--frame-section))
+  padding: var(--sp-40)
+  border-radius: var(--radius-11)
+  background: var(--surface-participate)
+  color: var(--c-white)
+
+.landing-participate__code
+  overflow: hidden
+  border: 1px solid var(--c-white-a15)
+  border-radius: var(--radius-7)
+  background: var(--c-teal-8)
+  box-shadow: var(--shadow-9)
+
+  // tutorial.sass styles every pre (border, 90 % width, grey surface)
+  pre
+    width: auto
+    overflow-x: auto
+    margin: 0
+    padding: var(--sp-29)
+    border: 0
+    background: transparent
+    color: var(--c-gray-87c)
+    font-size: var(--fs-15)
+    line-height: 1.8
+
+  code span
+    color: var(--c-green-68)
+
+.landing-code-heading
+  display: flex
+  justify-content: space-between
+  gap: var(--sp-23)
+  padding: var(--sp-13) var(--sp-19)
+  border-bottom: 1px solid var(--c-white-a10)
+  color: var(--c-teal-67)
+  font-size: var(--fs-7)
+
+  i
+    margin-right: var(--sp-8)
+    color: var(--c-green-68)
+
+.landing-participate__copy
+  .landing-eyebrow
+    color: var(--c-green-68)
+
+  > p:not(.landing-eyebrow)
+    margin-top: var(--sp-19)
+    color: var(--c-gray-82)
+    font-size: var(--fs-25)
+    line-height: 1.7
+
+.landing-participate__actions
+  display: flex
+  flex-wrap: wrap
+  align-items: center
+  gap: var(--sp-14)
+  margin-top: var(--sp-28)
+
+  .landing-button.landing-button--outline
+    border-color: var(--c-white-a35)
+    background: transparent
+    color: var(--c-white)
+
+  .landing-text-link
+    margin-left: var(--sp-5)
+    color: var(--c-sky-78) !important
+
+.landing-footer
+  display: grid
+  grid-template-columns: 180px minmax(0, 1fr) auto
+  gap: var(--sp-32)
+  align-items: center
+  margin-top: var(--frame-gap)
+  padding: var(--sp-35) var(--sp-37)
+  border-radius: var(--radius-11) var(--radius-11) 0 0
+  background: var(--surface-footer)
+  color: var(--c-white)
+
+  img
+    width: 155px
+
+  p
+    color: var(--c-white-a84)
+    font-size: var(--fs-16)
+
+  nav
+    display: flex
+    flex-wrap: wrap
+    gap: var(--sp-22)
+
+    a
+      color: var(--c-white)
+      font-size: var(--fs-13)
+      font-weight: var(--fw-bold)
+
+.landing-empty
+  padding: var(--sp-25) 0
+  color: var(--c-gray-53)
+  font-size: var(--fs-19)
+
+@media (max-width: 1215px)
+  .landing-opening, .landing-explore__grid
+    grid-template-columns: minmax(0, 1.7fr) minmax(280px, 0.8fr)
+
+  .landing-compare-card
+    grid-template-columns: minmax(0, 1fr) 145px
+    gap: var(--sp-20)
+    padding: var(--sp-29)
+
+  .landing-mini-matrix
+    grid-template-columns: repeat(4, 28px)
+    grid-template-rows: repeat(4, 28px)
+    padding: var(--sp-17)
+
+// the no-script fallback of the homepage menu (landing_page.html); hidden on a wide screen
+.navbar-menu-toggle
+  display: none
+
+@media (max-width: 1023px)
+  // the navbar with the burger (Bulma touch range): the logo stays inside the 52 px bar
+  .navbar.updated #navbar-logo-colored
+    max-height: 36px
+
+  // Without script (no navbar-ready on <html>): the checkbox and its label open the menu.
+  // The menu starts closed, so nothing covers the page. With script (navbar.js), the
+  // button opens it and the checkbox and label are not shown.
+  html:not(.navbar-ready) .navbar-burger-script, html.navbar-ready .navbar-burger-fallback
+    display: none
+
+  html:not(.navbar-ready) .navbar-menu-toggle
+    position: absolute
+    display: block
+    width: 1px
+    height: 1px
+    margin: -1px
+    overflow: hidden
+    clip: rect(0 0 0 0)
+    white-space: nowrap
+
+  html:not(.navbar-ready) .navbar-menu-toggle:focus-visible ~ .navbar-brand .navbar-burger-fallback
+    outline: 2px solid var(--c-green-32)
+    outline-offset: -2px
+
+  html:not(.navbar-ready) .navbar-menu-toggle:checked ~ .navbar-menu
+    display: block
+
+  .landing-dashboard__intro
+    grid-template-columns: minmax(0, 1fr) minmax(285px, 0.72fr)
+
+  .landing-hero__copy
+    padding-left: 9%
+
+  .landing-hero__art img
+    right: -12%
+    width: auto
+    height: 108%
+
+  .landing-opening, .landing-explore__grid, .landing-participate
+    grid-template-columns: 1fr
+
+  .landing-onboarding
+    min-height: 450px
+
+  .landing-compare__grid
+    grid-template-columns: 1fr
+
+  .landing-compare-card
+    grid-template-columns: minmax(0, 1fr) 210px
+
+  .landing-footer
+    grid-template-columns: 160px 1fr
+
+    nav
+      grid-column: 1 / -1
+
+@media (max-width: 760px)
+  // under the fixed 52 px navbar
+  .landing-dashboard
+    padding-top: var(--sp-41)
+
+  // the opening section stays small on a phone (issue 599): the first community content
+  // shows in the first screen; the head art is left out
+  .landing-dashboard__intro
+    grid-template-columns: 1fr
+    min-height: 0
+    margin-top: var(--sp-9)
+    border-radius: var(--radius-10)
+
+    &::after
+      display: none
+
+  .landing-hero__copy
+    justify-content: flex-start
+    padding: var(--sp-23) var(--sp-20)
+
+  .landing-hero__wordmark
+    width: 200px
+    margin-bottom: var(--sp-11)
+
+  .landing-hero__summary
+    margin-top: var(--sp-9) !important
+    font-size: var(--fs-25)
+    line-height: 1.5
+
+  .landing-hero__art
+    display: none
+
+  .landing-bridge
+    grid-template-columns: auto minmax(70px, 1fr) auto
+
+  .landing-opening
+    grid-template-columns: 1fr
+
+  .landing-update-grid, .landing-submission-list
+    grid-template-columns: 1fr
+
+  .landing-compare-card
+    grid-template-columns: 1fr
+
+  .landing-mini-matrix, .landing-mini-differences
+    display: none
+
+  .landing-participate
+    gap: var(--sp-35)
+    padding: var(--sp-34) var(--sp-27)
+
+  .landing-footer
+    grid-template-columns: 1fr
+    padding: var(--sp-33) var(--sp-27)
+
+    nav
+      grid-column: auto
+
+  .landing-bridge
+    margin-top: var(--sp-17)
+
+  // a section title and its link or button stack, so the title keeps the full width
+  .landing-section-heading, .landing-section-heading.landing-section-heading--wide
+    flex-direction: column
+    align-items: flex-start
+    gap: var(--sp-9)
+
+    > a
+      display: inline-flex
+      align-items: center
+      min-height: 44px
+      margin-top: 0
+
+  // the benchmark map on a phone: the 2D view only (the 3D view needs a pointer to turn it)
+  .landing-card-heading__tools
+    display: none
+
+  .landing-tag-select
+    min-height: 44px
+
+  .landing-text-link, .landing-footer nav a
+    display: inline-flex
+    align-items: center
+    min-height: 44px
+
+  .landing-nav .navbar-menu .landing-nav__links > a.navbar-item
+    display: flex
+    align-items: center
+    min-height: 44px

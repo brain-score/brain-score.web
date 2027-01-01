@@ -1,0 +1,303 @@
+// Shared visual language for the primary Brain-Score application pages.
+.app-shell-page
+  min-height: 100vh
+  color: var(--c-sky-21)
+  background: var(--surface-shell-app-shell-page)
+
+  #main-content
+    min-height: 100vh
+
+  .content-container
+    padding-top: var(--sp-1)
+    padding-bottom: var(--sp-38)
+
+  .social-icons
+    align-items: center
+    min-height: 34px
+
+    a
+      display: inline-flex
+      align-items: center
+      justify-content: center
+      width: 30px
+      height: 30px
+      margin-left: var(--sp-9)
+      border: 1px solid var(--c-gray-87d)
+      border-radius: var(--radius-4)
+      background: var(--c-white-a90)
+      color: var(--c-teal-39)
+      transition: color var(--motion-3) ease, border-color var(--motion-3) ease, transform var(--motion-3) ease
+
+      &:hover, &:focus
+        border-color: var(--c-green-32)
+        color: var(--c-green-32)
+        outline: none
+        transform: translateY(-1px)
+
+      i.fa-brands
+        font-size: var(--fs-28)
+
+  .banner.box.gradient
+    position: relative
+    overflow: hidden
+    margin: var(--sp-16) 0 var(--sp-27)
+    padding: var(--sp-30) var(--sp-32)
+    border: 1px solid var(--shell-banner-border)
+    border-radius: var(--radius-8)
+    background: var(--shell-banner-surface)
+    box-shadow: var(--shell-banner-shadow)
+    backdrop-filter: var(--shell-card-filter)
+
+    &::before
+      content: ''
+      position: absolute
+      top: 0
+      right: 0
+      left: 0
+      z-index: 2
+      height: 4px
+      background: var(--surface-shell-gradient-before)
+
+    &::after
+      content: ''
+      position: absolute
+      top: -70px
+      right: -45px
+      width: 220px
+      height: 180px
+      pointer-events: none
+      border-radius: var(--radius-round)
+      background: var(--surface-shell-gradient-after)
+
+    h1, h2, h3, h4, h5
+      position: relative
+      z-index: 1
+      margin: 0
+      color: var(--shell-banner-title)
+      font-family: var(--font-display)
+      line-height: 1.15
+      letter-spacing: -0.025em
+
+    h1
+      font-size: var(--fs-shell-title)
+      font-weight: var(--fw-bold)
+
+    p
+      position: relative
+      z-index: 1
+      max-width: 850px
+      margin-top: var(--sp-9)
+      color: var(--shell-banner-text)
+      font-size: var(--fs-25)
+      line-height: 1.6
+
+  &.app-shell-page--model .banner.box.gradient::before
+    background: var(--brand-blue)
+
+  &.app-shell-page--brain .banner.box.gradient::before
+    background: var(--brand-green)
+
+  .box:not(.banner)
+    border: 1px solid var(--shell-card-border)
+    border-radius: var(--radius-8)
+    background-color: var(--shell-card-surface)
+    box-shadow: var(--shell-card-shadow)
+    backdrop-filter: var(--shell-card-filter)
+
+  .title, .subtitle
+    color: var(--c-sky-21)
+    letter-spacing: -0.015em
+
+  a:not(.button):not(.tag)
+    transition: color var(--motion-2) ease
+
+  .button
+    border-radius: var(--radius-5)
+    font-weight: var(--fw-bold)
+    box-shadow: none
+    transition: transform var(--motion-3) ease, box-shadow var(--motion-3) ease, border-color var(--motion-3) ease, background var(--motion-3) ease
+
+    &:hover, &:focus
+      transform: translateY(-1px)
+
+    &.is-primary, &.button-primary
+      border-color: var(--c-green-32)
+      background: var(--c-green-32)
+      color: var(--c-white)
+
+      &:hover, &:focus
+        border-color: var(--c-green-27)
+        background: var(--c-green-27)
+        box-shadow: var(--shadow-13)
+
+    &.is-outlined, &.button-ghost
+      border-color: var(--c-gray-75)
+      background: var(--c-white)
+      color: var(--c-green-24)
+
+      &:hover, &:focus
+        border-color: var(--c-green-32)
+        background: var(--c-gray-97b)
+        color: var(--c-green-24)
+
+  .input, .textarea, .select select, select
+    border-color: var(--c-gray-83)
+    border-radius: var(--radius-4)
+    color: var(--c-sky-27)
+    box-shadow: none
+
+    &:hover
+      border-color: var(--c-green-68b)
+
+    &:focus
+      border-color: var(--c-green-32)
+      box-shadow: var(--shadow-2)
+
+  .tabs
+    margin-bottom: var(--sp-25)
+
+    a
+      color: var(--c-sky-45b)
+      font-weight: var(--fw-bold)
+
+    li.is-active a
+      border-color: var(--c-green-32)
+      color: var(--c-green-24)
+
+    &.is-boxed li.is-active a
+      border-bottom-color: var(--c-white)
+      background: var(--c-white)
+
+  .notification
+    border: 1px solid var(--c-gray-89)
+    border-radius: var(--radius-6)
+    box-shadow: none
+
+  .tag
+    border-radius: var(--radius-pill)
+
+  .table
+    border-radius: var(--radius-6)
+    color: var(--c-sky-27b)
+
+    thead th
+      border-color: var(--c-gray-89b)
+      color: var(--c-sky-38b)
+      font-size: var(--fs-13)
+      letter-spacing: 0.04em
+      text-transform: uppercase
+
+    td
+      border-color: var(--c-gray-92b)
+
+  .info-section .box .title
+    color: var(--c-green-32)
+
+  .left-sidebar
+    border-right: 1px solid var(--c-green-70-a16)
+    background: var(--surface-shell-left-sidebar)
+    box-shadow: var(--shadow-16)
+
+    .sidebar-toggle
+      border-bottom-color: var(--c-white-a12)
+
+      .toggle-btn
+        border-radius: var(--radius-4)
+        color: var(--c-gray-88)
+
+        &:hover, &:focus
+          background: var(--c-green-70-a12)
+          color: var(--c-green-73)
+          outline: none
+
+    > a, > .dropdown > a
+      margin: var(--sp-3) var(--sp-11)
+      padding-left: var(--sp-16)
+      border-radius: var(--radius-5)
+      color: var(--c-gray-88b)
+      line-height: 46px
+      transition: color var(--motion-2) ease, background var(--motion-2) ease
+
+      &:hover
+        background: var(--c-white-a07)
+        color: var(--c-white)
+
+      &.selected
+        border-right: 0
+        background: var(--c-green-70-a14)
+        color: var(--c-green-73)
+
+      img.menu-icon
+        width: 31px
+        opacity: 0.9
+
+    > a.brainscore-logo
+      margin: var(--sp-26) var(--sp-11) var(--sp-28)
+      background: transparent
+
+    &.collapsed
+      > a:not(.brainscore-logo), > .dropdown > a
+        display: flex
+        align-items: center
+        justify-content: center
+        height: 46px
+        margin-right: var(--sp-9)
+        margin-left: var(--sp-9)
+        padding: 0
+        line-height: normal
+        text-align: center
+
+        img.menu-icon
+          margin-right: 0
+
+    .dropdown-content, .nested-dropdown-content
+      overflow: hidden
+      border: 1px solid var(--c-gray-89)
+      border-radius: var(--radius-6)
+      background: var(--c-white)
+      box-shadow: var(--shadow-6)
+
+      a
+        color: var(--c-sky-27b)
+
+        &:hover
+          background: var(--c-gray-96d)
+          color: var(--c-green-24)
+
+  #reportIssueText
+    color: var(--c-teal-77)
+
+    &:hover
+      color: var(--c-green-73)
+
+  // Frame pages (_frame.sass) take the banner's spacing, the icon row and the page title
+  // size from the frame; the shell gives only surface, border and colour.
+  .frame-container
+    > .social-icons a
+      margin-left: 0
+
+    > .banner.box.gradient
+      margin: 0 0 var(--frame-gap)
+      padding: var(--frame-pad)
+
+      h1
+        font-size: var(--title-page)
+
+  @media (min-width: 769px) and (max-width: 1024px)
+    .left-sidebar
+      > a:not(.brainscore-logo), > .dropdown > a
+        display: flex
+        align-items: center
+        justify-content: center
+        height: 46px
+        margin-right: var(--sp-9)
+        margin-left: var(--sp-9)
+        padding: 0
+        line-height: normal
+        text-align: center
+
+        img.menu-icon
+          margin-right: 0
+
+    :not(.frame-container) > .banner.box.gradient
+      padding: var(--sp-26) var(--sp-28)

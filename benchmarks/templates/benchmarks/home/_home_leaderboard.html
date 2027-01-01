@@ -1,0 +1,34 @@
+{% comment %}Leaderboard preview: leaderboard_models, public_model_count, benchmark_count. Contract: benchmarks/views/landing.py.{% endcomment %}
+<aside class="landing-panel landing-panel--models landing-leaderboard-preview" aria-labelledby="landing-leaderboard-title">
+    <div class="landing-card-heading">
+        <div>
+            <span class="landing-tag landing-tag--platform">Live ranking</span>
+            <h3 id="landing-leaderboard-title">Leaderboard preview</h3>
+        </div>
+    </div>
+    <div class="landing-leaderboard-list">
+        {% for model in leaderboard_models %}
+        <a class="landing-leaderboard-row" href="/model/vision/{{ model.id }}">
+            <span class="landing-leaderboard-row__rank">{{ model.rank }}</span>
+            <span class="landing-leaderboard-row__model">
+                <strong>{{ model.name }}</strong>
+                <span>{{ model.submitter }}</span>
+            </span>
+            <span class="landing-leaderboard-row__score">
+                {% if model.score is not None %}{{ model.score|floatformat:3 }}{% else %}&mdash;{% endif %}
+            </span>
+        </a>
+        {% empty %}
+        <p class="landing-empty">Leaderboard data is temporarily unavailable.</p>
+        {% endfor %}
+    </div>
+    <div class="landing-leaderboard-preview__footer">
+        {% if public_model_count %}
+        <span>{{ public_model_count }} public models</span>
+        {% endif %}
+        {% if benchmark_count %}
+        <span>{{ benchmark_count }} active benchmark entries</span>
+        {% endif %}
+    </div>
+    <a class="button landing-button landing-button--full" href="/vision/leaderboard/">Explore the full leaderboard</a>
+</aside>

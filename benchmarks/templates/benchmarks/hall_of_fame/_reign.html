@@ -1,0 +1,11 @@
+<div class="hof-reign">
+  <div class="hof-reign-name">
+    <a href="/model/{{ domain }}/{{ reign.model_id }}">{{ reign.model_name }}</a>
+    {% if reign.submitter %}<span class="hof-submitter">by {{ reign.submitter }}</span>{% endif %}
+  </div>
+  <div class="hof-reign-facts">
+    <span class="hof-range">{{ reign.first_label }} &ndash; {% if reign.is_current %}present{% else %}{{ reign.last_label }}{% endif %}</span>
+    <span class="hof-months">{{ reign.months }} month{{ reign.months|pluralize }}{% if reign.skipped_months %} ({{ reign.skipped_months }} without data){% endif %}</span>
+    <span class="hof-score">Score {{ reign.start_score|floatformat:3 }}{% if reign.months > 1 %} &rarr; {{ reign.end_score|floatformat:3 }}{% endif %}</span>
+  </div>
+</div>

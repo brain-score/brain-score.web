@@ -47,6 +47,7 @@
 {% endblock %}
 
 {% block main_content %}
+    {% include "benchmarks/components/narrow-screen-note.html" %}
     <script type="text/javascript">
         var benchmark_domain_map = {{ benchmark_domain_map|safe }};
         var model_metadata = {{ model_metadata|safe }};

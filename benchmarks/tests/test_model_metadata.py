@@ -211,6 +211,7 @@ class MetadataTests(TestCase):
         context = dict(models=[model], benchmarks=[], benchmark_parents={},
                        uniform_parents={}, not_shown_set=set(), BASE_DEPTH=1)
         with patch('benchmarks.views.model.FinalModelContext.objects.get', return_value=model), \
+                patch('benchmarks.views.model.model_live_state', return_value=(True, None, None)), \
                 patch('benchmarks.views.model.get_context', return_value=context), \
                 patch('benchmarks.views.model.load_and_build_score_trend', return_value=None), \
                 patch('benchmarks.views.model.load_and_build_rank_trend', return_value=None), \
@@ -243,6 +244,7 @@ class MetadataTests(TestCase):
                 context = dict(models=[model], benchmarks=[], benchmark_parents={},
                                uniform_parents={}, not_shown_set=set(), BASE_DEPTH=1)
                 with patch('benchmarks.views.model.FinalModelContext.objects.get', return_value=model), \
+                        patch('benchmarks.views.model.model_live_state', return_value=(True, None, None)), \
                         patch('benchmarks.views.model.get_context', return_value=context), \
                         patch('benchmarks.views.model.load_and_build_score_trend', return_value=None), \
                         patch('benchmarks.views.model.load_and_build_rank_trend', return_value=None):
@@ -322,6 +324,7 @@ class MetadataTests(TestCase):
         context = dict(models=[model], benchmarks=[], benchmark_parents={},
                        uniform_parents={}, not_shown_set=set(), BASE_DEPTH=1)
         with patch('benchmarks.views.model.FinalModelContext.objects.get', return_value=model), \
+                patch('benchmarks.views.model.model_live_state', return_value=(True, None, None)), \
                 patch('benchmarks.views.model.get_context', return_value=context), \
                 patch('benchmarks.views.model.load_and_build_score_trend', return_value=None), \
                 patch('benchmarks.views.model.load_and_build_rank_trend', return_value=None):
@@ -490,11 +493,12 @@ class PublicLineageTests(TestCase):
         self.assertEqual(card['lineage']['related_models'], [])
         self.assertEqual(card['lineage']['hidden_related_count'], 0)
 
-    def test_private_page_does_not_render_curated_metadata_for_anonymous_users(self):
+    def test_private_page_is_not_found_for_anonymous_users(self):
+        # a visitor without rights gets the response of an unknown id (views/model.py)
         response = self.client.get(f'/model/vision/{self.site_models["private-sibling"].pk}')
-        self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, 'data-model-metadata')
-        self.assertNotContains(response, 'data-model-lineage')
+        self.assertEqual(response.status_code, 404)
+        self.assertNotContains(response, 'data-model-metadata', status_code=404)
+        self.assertNotContains(response, 'data-model-lineage', status_code=404)
 
     @skipUnless(metadata_available(), 'Install core with metadata support')
     def test_public_check_reports_unmatched_identifiers_without_writes(self):
@@ -1031,16 +1035,17 @@ class SameArchitecturePageTests(TestCase):
         for page in ('zzsa_resnet50_hiddenpriv', 'zzsa_resnet50_ownprivate'):
             for viewer, user in self.viewers():
                 with self.subTest(page=page, viewer=viewer):
+                    if viewer in ('anonymous', 'other account'):
+                        # no rights: the response of an unknown id (views/model.py)
+                        cache.clear()
+                        self.client.logout()
+                        if user:
+                            self.client.force_login(user)
+                        self.assertEqual(self.client.get(f'/model/vision/{self.site[page].pk}').status_code, 404)
+                        continue
                     html = self.visit(page, user)
                     soup = BeautifulSoup(html, 'html.parser')
                     card = soup.select_one('[data-model-lineage]')
-                    if viewer in ('anonymous', 'other account'):
-                        self.assertNotIn('data-model-metadata', html)
-                        self.assertIsNone(card)
-                        for model in private.values():
-                            self.assertNotIn(f'model_a={model.pk}&', html)
-                            self.assertNotIn(f'model_b={model.pk}"', html)
-                        continue
                     # owner and superuser: the card of the owner's own model, public relatives only
                     self.assertIsNotNone(card)
                     if page == 'zzsa_resnet50_hiddenpriv':  # recorded parent: related rows, no list

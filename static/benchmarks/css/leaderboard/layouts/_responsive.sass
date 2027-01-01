@@ -20,3 +20,140 @@
       margin-bottom: 1rem
       border-left: none
       border-top: 1px solid #ddd
+
+// ======================
+// PHONE (768 px and less, the narrow layout of the site)
+// ======================
+// The drawer bar of the filter panel shows only on a phone.
+.leaderboard-container .filters-drawer-bar
+  display: none
+
+@media (max-width: 768px)
+  .leaderboard-container
+    padding: 0
+    min-height: 0
+
+  // a phone has no sidebar mode (template-initialization.js); this also covers a page
+  // that was set up before a rotation
+  .leaderboard-container.sidebar-mode
+    display: block
+
+  #leaderboardSearchWrapper
+    flex-wrap: wrap
+    gap: 8px
+
+    #modelSearchInput
+      flex: 1 1 100%
+      min-height: 44px
+      // 16 px keeps iOS Safari from zooming in when the field takes focus
+      font-size: 16px
+
+    button
+      min-height: 44px
+
+  // the layout switch and the guided tour need a wide screen; the top scrollbar
+  // duplicates the touch scroll of the grid
+  #toggleLayoutBtn, #tutorialBtn, #topScrollbar
+    display: none !important
+
+  // the filter panel as a full-screen drawer
+  .leaderboard-container #advancedFiltersPanel.hidden,
+  .leaderboard-container.sidebar-mode #advancedFiltersPanel.hidden
+    display: none !important
+
+  .leaderboard-container #advancedFiltersPanel:not(.hidden),
+  .leaderboard-container.sidebar-mode #advancedFiltersPanel:not(.hidden)
+    position: fixed
+    inset: 0
+    z-index: 1100
+    display: block !important
+    max-height: none !important
+    margin: 0
+    padding: 0 12px 16px
+    overflow-y: auto !important
+    overscroll-behavior: contain
+    border: 0
+    border-radius: 0
+    background: #f8f9fa
+
+    .filters-container
+      display: block
+      min-height: 0
+
+      .filter-column
+        margin-bottom: 12px
+
+    .filter-actions
+      position: sticky
+      bottom: 0
+
+  .leaderboard-container .filters-drawer-bar
+    position: sticky
+    top: 0
+    z-index: 2
+    display: flex
+    align-items: center
+    justify-content: space-between
+    margin: 0 -12px 12px
+    padding: 6px 6px 6px 16px
+    background: #f8f9fa
+    border-bottom: 1px solid #e1e5e9
+
+  .filters-drawer-title
+    font-size: 1.1rem
+    font-weight: 700
+
+  .filters-drawer-close
+    display: inline-flex
+    align-items: center
+    justify-content: center
+    width: 44px
+    height: 44px
+    padding: 0
+    border: 0
+    border-radius: 8px
+    background: transparent
+    color: #333
+    cursor: pointer
+
+    svg
+      width: 24px
+      height: 24px
+
+  html.filters-drawer-open
+    overflow: hidden
+
+  // the Hall of Fame link in the page title box: a 44 px touch target
+  .hof-link
+    display: inline-flex
+    align-items: center
+    min-height: 44px
+
+  .leaderboard-container #advancedFiltersPanel
+    .filter-actions
+      margin: 0 -12px -16px
+      padding: 12px
+      background: #f8f9fa
+      border-top: 1px solid #e1e5e9
+
+    .filter-header
+      flex-wrap: wrap
+      gap: 6px
+
+    .range-values
+      flex-wrap: wrap
+
+    input[type="date"], input[type="number"], .filter-input
+      min-height: 44px
+      font-size: 16px
+
+    input[type="date"]
+      min-width: 140px
+
+    .checkbox-label, .tree-node-header
+      min-height: 44px
+
+  // the rank column is narrow on a phone: less padding keeps its title visible
+  #leaderboardGrid .ag-header-cell[col-id="rank"], #leaderboardGrid .ag-cell[col-id="rank"]
+    padding-left: 6px
+    padding-right: 4px
