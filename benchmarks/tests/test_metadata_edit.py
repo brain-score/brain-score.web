@@ -253,10 +253,15 @@ class PublicationTests(TestCase):
     def test_retry_paths_cannot_bypass_pr_validation(self) -> None:
         with self.assertRaisesRegex(ProposalError, "Retry paths"):
             publish_pull_request("vision", 10, FakeGitHub(), paths=["other.yaml"])
+        removed_path = PATH.replace("/example/", "/removed/")
+        ModelMetadataPublication.objects.create(
+            domain="vision", identifier="removed", repository="brain-score/vision",
+            path=removed_path, commit_sha="f" * 40, blob_sha="x", pull_request=1, document={},
+        )
         api = FakeGitHub()
         api.pages = lambda *args: [
             {"filename": PATH, "status": "modified"},
-            {"filename": PATH.replace("/example/", "/removed/"), "status": "removed"},
+            {"filename": removed_path, "status": "removed"},
         ]
         with self.assertRaisesRegex(ProposalError, "removal/rename"):
             publish_pull_request("vision", 10, api, paths=[PATH])
@@ -509,6 +514,126 @@ class PublicationTests(TestCase):
         with self.assertRaises(MetadataError):
             publish_pull_request("vision", 10, api)
         self.assertFalse(ModelMetadataRecord.objects.exists())
+
+
+class RemovedFileGitHub(FakeGitHub):
+    """One file per model; ``failures`` maps (path, ref) to the HTTP status."""
+
+    def __init__(self, files, failures=None):
+        from brainscore_core.metadata import dump
+
+        super().__init__()
+        self.files, self.failures, self.contents = files, failures or {}, {}
+        for item in files:
+            identifier = item["filename"].split("/")[-2]
+            value = document()
+            value["models"][identifier] = value["models"].pop("example")
+            self.contents[item["filename"]] = dump(value)
+
+    def pages(self, *args, **kwargs):
+        return self.files
+
+    def file(self, repository, path, ref):
+        status = self.failures.get((path, ref))
+        if status:
+            raise ProposalError(f"GitHub rejected GET (HTTP {status}).", status)
+        return self.contents[path], "blob"
+
+
+@skipUnless(metadata_available(), "Install core with metadata support")
+@override_settings(MODEL_METADATA_REPOSITORIES=REGISTRY)
+class RemovedFileTests(TestCase):
+    """A merged PR whose metadata file left the branch, or that removes one."""
+
+    NAMES = ["metadata_removed_test_a", "metadata_removed_test_b", "metadata_removed_test_c"]
+    PATHS = [f"brainscore_vision/models/{name}/metadata.yaml" for name in NAMES]
+    MERGE, HEAD = "a" * 40, "e" * 40
+
+    def setUp(self):
+        owner = User.objects.create(email="metadata-removed@example.invalid")
+        for name in self.NAMES:
+            Model.objects.create(name=name, domain="vision", owner=owner)
+
+    def publish(self, statuses, failures=None, **kwargs):
+        files = [{"filename": path, "status": status}
+                 for path, status in zip(self.PATHS, statuses)]
+        return publish_pull_request("vision", 10, RemovedFileGitHub(files, failures), **kwargs)
+
+    def rows(self):
+        """Every row of these models, to compare before and after."""
+        return [
+            list(queryset.order_by("pk").values())
+            for queryset in (
+                ModelMetadataRecord.objects.filter(identifier__in=self.NAMES),
+                ModelMetadataPublication.objects.filter(identifier__in=self.NAMES),
+                ModelMetadataRevision.objects.filter(publication__identifier__in=self.NAMES),
+            )
+        ]
+
+    def published(self):
+        return sorted(ModelMetadataPublication.objects.filter(
+            identifier__in=self.NAMES).values_list("identifier", flat=True))
+
+    def test_file_that_left_the_branch_is_superseded_between_published_files(self):
+        result = self.publish(["added"] * 3, {(self.PATHS[1], "master"): 404})
+        self.assertEqual([(item["path"], item["status"]) for item in result],
+                         list(zip(self.PATHS, ["published", "superseded", "published"])))
+        self.assertEqual(self.published(), [self.NAMES[0], self.NAMES[2]])
+        self.assertEqual([len(rows) for rows in self.rows()], [2, 2, 2])
+
+    def test_file_that_left_the_branch_keeps_its_published_rows(self):
+        self.publish(["added"])
+        before = self.rows()
+        result = self.publish(["added"], {(self.PATHS[0], "master"): 404})
+        self.assertEqual(result, [{"path": self.PATHS[0], "status": "superseded"}])
+        self.assertEqual(self.rows(), before)
+
+    def test_other_github_failures_remain_errors(self):
+        for failure in [
+            {(self.PATHS[1], "master"): 403},
+            {(self.PATHS[1], "master"): 500},
+            # A file missing from the merge or head commit is not superseded.
+            {(self.PATHS[1], self.MERGE): 404},
+            {(self.PATHS[1], self.HEAD): 404},
+        ]:
+            with self.subTest(failure=failure), self.assertRaisesRegex(ProposalError, "HTTP"):
+                self.publish(["added"] * 3, failure)
+            self.assertEqual(self.published(), [])
+
+    def test_network_failure_remains_an_error(self):
+        github = RemovedFileGitHub([{"filename": self.PATHS[0], "status": "added"}])
+        read = github.file
+
+        def file(repository, path, ref):
+            if ref == "master":
+                raise ProposalError("GitHub is unavailable.")
+            return read(repository, path, ref)
+
+        github.file = file
+        with self.assertRaisesRegex(ProposalError, "unavailable"):
+            publish_pull_request("vision", 10, github)
+
+    def test_removed_file_without_a_publication_is_skipped(self):
+        missing = {(self.PATHS[1], ref): 404 for ref in ("master", self.MERGE, self.HEAD)}
+        result = self.publish(["added", "removed", "added"], missing)
+        self.assertEqual([(item["path"], item["status"]) for item in result],
+                         list(zip(self.PATHS, ["published", "removed", "published"])))
+        self.assertEqual(self.published(), [self.NAMES[0], self.NAMES[2]])
+
+    def test_retry_of_another_path_does_not_report_the_removed_file(self):
+        result = self.publish(["added", "removed"], paths=[self.PATHS[0]])
+        self.assertEqual([item["path"] for item in result], [self.PATHS[0]])
+
+    def test_removed_or_renamed_published_file_is_rejected(self):
+        self.publish(["added", "added"])
+        before = self.rows()
+        with self.assertRaisesRegex(ProposalError, "removal/rename"):
+            self.publish(["modified", "removed"])
+        renamed = RemovedFileGitHub([{"filename": self.PATHS[2], "status": "renamed",
+                                      "previous_filename": self.PATHS[1]}])
+        with self.assertRaisesRegex(ProposalError, "removal/rename"):
+            publish_pull_request("vision", 10, renamed)
+        self.assertEqual(self.rows(), before)
 
 
 @skipUnless(

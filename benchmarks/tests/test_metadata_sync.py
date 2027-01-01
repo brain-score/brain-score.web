@@ -440,6 +440,39 @@ class SynchronizationPublicationTests(TestCase):
             self.assertEqual(second['processed_prs'], [10])
             self.assertEqual(ModelMetadataRevision.objects.count(), 1)
 
+    def test_added_then_removed_file_completes_both_pull_requests(self):
+        from benchmarks.models import Model, User, ModelMetadataPublication
+
+        owner = User.objects.create(email='removed-sync@example.org')
+        Model.objects.create(name='example', domain='vision', owner=owner)
+        files = {number: [{'filename': PATH, 'status': status}]
+                 for number, status in [(10, 'added'), (11, 'removed')]}
+        discovery = Mock()
+        discovery.request.return_value = [pull(10), pull(11)]
+        discovery.pages.side_effect = lambda path: files[int(path.split('/')[-2])]
+        state = State()
+
+        def publish(domain, number, github):
+            api = FakeGitHub()
+            api.session = SimpleNamespace(headers={'Authorization': 'Bearer temporary-test-token'})
+            api.pages = lambda *args: files[number]
+            read = api.file
+
+            def file(repository, path, ref):
+                if ref == 'master':
+                    raise ProposalError('GitHub rejected GET (HTTP 404).', 404)
+                return read(repository, path, ref)
+
+            api.file = file
+            with patch('benchmarks.management.commands.publish_model_metadata_pr.GitHub', return_value=api):
+                return Command.publish(domain, number, api)
+
+        report = sync_domain('vision', REGISTRY['vision'], discovery, state, START, NOW, publish)
+        self.assertEqual(report['errors'], [])
+        self.assertEqual(report['processed_prs'], [10, 11])
+        self.assertEqual(state.read('vision')['cursor'], NOW.isoformat())
+        self.assertFalse(ModelMetadataPublication.objects.exists())
+
     def test_worker_publishes_registered_metadata_and_reports_healthy_deferral(
         self,
     ) -> None:
